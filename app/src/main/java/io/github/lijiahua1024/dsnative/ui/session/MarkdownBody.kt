@@ -211,20 +211,23 @@ private fun prefixIsClosed(text: String): Boolean {
     return fenceCount % 2 == 0
 }
 
-private fun getParsedMarkdownChunk(rawChunk: String): ParsedMarkdownChunk {
+private fun getParsedMarkdownChunk(rawChunk: String, streaming: Boolean): ParsedMarkdownChunk {
     synchronized(markdownChunkCache) {
         markdownChunkCache.get(rawChunk)?.let { return it }
     }
     // 前缀复用：上一版完整文本是本版前缀、旧前缀已闭合且有足够长度时，复用上一版 AST。
     // 复用块的 source 仍指向上一版文本，覆盖不到的新增尾部由外层 rawTail 纯文本平铺兜底；
-    // 完成态（非流式）同样需要补偿，否则尾部正文会被整体丢失。
-    lastChunk?.let { (prevText, prevParsed) ->
-        if (prevText.length >= 64 &&
-            rawChunk.length > prevText.length &&
-            rawChunk.startsWith(prevText) &&
-            prefixIsClosed(prevText)
-        ) {
-            return prevParsed
+    // 完成态（非流式，含历史消息挂载）不走复用，强制全量解析：否则复用上一版 AST 后
+    // source 覆盖不到的尾部以纯文本平铺，代码围栏 / 标题 / 分隔线等 markdown 结构会裸露成符号。
+    if (streaming) {
+        lastChunk?.let { (prevText, prevParsed) ->
+            if (prevText.length >= 64 &&
+                rawChunk.length > prevText.length &&
+                rawChunk.startsWith(prevText) &&
+                prefixIsClosed(prevText)
+            ) {
+                return prevParsed
+            }
         }
     }
     val prep = preprocessMarkdownMath(rawChunk)
@@ -370,18 +373,20 @@ fun MarkdownBody(
     // 新到的尾部先用纯文本平铺，避免解析与正则扫描压在帧上造成卡顿后整段冒出。
     // 首帧兜底同步解析一次，历史消息挂载不闪纯文本；流式结束（DONE）切换时
     // 也沿用上一版后台 AST，不在主线程补一次整段重解析。
+    // key 含 streaming：流结束 streaming 翻 false 时重跑一次，完成态全量解析接管，
+    // 不能只依赖 text（结束瞬间 text 不变，否则会停留在流式复用的旧 AST）。
     var asyncChunks by remember { mutableStateOf<List<ParsedMarkdownChunk>?>(null) }
-    LaunchedEffect(text) {
+    LaunchedEffect(text, streaming) {
         val t0 = System.nanoTime()
         val chunks = withContext(Dispatchers.Default) {
-            splitMarkdownChunks(text).map(::getParsedMarkdownChunk)
+            splitMarkdownChunks(text).map { getParsedMarkdownChunk(it, streaming) }
         }
         FrameTrace.record("mdBgParse", System.nanoTime() - t0, "len=${text.length}")
         asyncChunks = chunks
     }
     val parsedChunks = asyncChunks ?: run {
         val t0 = System.nanoTime()
-        val chunks = splitMarkdownChunks(text).map(::getParsedMarkdownChunk)
+        val chunks = splitMarkdownChunks(text).map { getParsedMarkdownChunk(it, streaming) }
         FrameTrace.record("mdSyncParse", System.nanoTime() - t0,
             "len=${text.length} chunks=${chunks.size}")
         chunks
