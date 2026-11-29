@@ -1363,7 +1363,7 @@ fun AssistantView(
                 verticalAlignment = Alignment.CenterVertically) {
                 BranchSwitcher(sessionId, siblingIds, msg.id, chatStore)
                 Row(modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                 val clipboard = remember(ctx) {
                     ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -1451,7 +1451,6 @@ fun AssistantView(
                         tint = if (msg.usage != null) iconTint else iconTint.copy(alpha = 0.4f),
                         modifier = Modifier.size(18.dp))
                 }
-                Spacer(Modifier.weight(1f))
                 IconButton({ chatStore.regenerateReply(sessionId, msg.id) }, modifier = Modifier.size(32.dp)) {
                     Icon(painterResource(R.drawable.ic_refresh), Strings.get("regenerate"), tint = iconTint, modifier = Modifier.size(18.dp))
                 }
