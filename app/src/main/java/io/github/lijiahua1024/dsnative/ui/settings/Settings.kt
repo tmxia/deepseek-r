@@ -805,6 +805,7 @@ private fun SettingsRow(
 
 // ---- subpages (skeleton parity; per-entry polish tracked in .agent/inventory.json) ----
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: Color, muted: Color, settings: SettingsStore, onPopup: (String) -> Unit) {
     val savedProfile by settings.accountProfile.collectAsState()
@@ -1115,19 +1116,16 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
         }
 
         // 连接测试：跟随已保存的接口地址与 API Key。
+        // 测试连接行：按压态对齐标准行（pressTint 背景、无 ripple），避免整行灰条。
+        val testSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        val testPressed by testSrc.collectIsPressedAsState()
+        val testEnabled = apiKey != null && !testing
         Row(
             Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
-                .padding(start = 16.dp, end = 15.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                Strings.get("connectionTest"),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                color = if (apiKey != null && !testing) c.brandPrimary else muted,
-                modifier = Modifier.weight(1f).clickable(enabled = apiKey != null && !testing) {
-                    val key = apiKey ?: return@clickable
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (testEnabled) DsTheme.pressTint(testPressed, c.interactiveBgHover) else Color.Transparent)
+                .combinedClickable(testSrc, null, enabled = testEnabled) {
+                    val key = apiKey ?: return@combinedClickable
                     testing = true; testError = null; testOkMs = null
                     val started = System.currentTimeMillis()
                     scope.launch {
@@ -1139,17 +1137,29 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
                         }
                         testing = false
                     }
-                },
+                }
+                .padding(start = 16.dp, end = 15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                Strings.get("connectionTest"),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (testEnabled) c.brandPrimary else muted,
+                modifier = Modifier.weight(1f),
             )
             if (testing) Text(Strings.get("connectionTesting"), fontSize = 14.sp, color = muted)
         }
-        testOkMs?.let { ms ->
-            Text(Strings.get("connectionOk", "ms" to ms), fontSize = 13.sp, color = c.labelPrimary,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
-        }
-        testError?.let { msg ->
-            if (!editingOrigin) Text(msg, fontSize = 13.sp, color = c.stateErrorPrimary,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
+        // 固定等高结果槽位：成功 / 失败 / 空态占位高度一致，避免下方余额区被上下推挤。
+        Box(Modifier.fillMaxWidth().defaultMinSize(minHeight = 18.dp)
+            .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) {
+            when {
+                testError != null && !editingOrigin ->
+                    Text(testError!!, fontSize = 13.sp, color = c.stateErrorPrimary)
+                testOkMs != null ->
+                    Text(Strings.get("connectionOk", "ms" to testOkMs!!), fontSize = 13.sp, color = c.labelPrimary)
+            }
         }
         if (apiKey != null) {
             // ref BalancePanel：总余额 + 赠金/充值分项，支持手动刷新；后台刷新失败保留旧值。
