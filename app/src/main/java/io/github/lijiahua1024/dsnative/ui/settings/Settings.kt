@@ -181,6 +181,7 @@ fun AndroidSettings(
     val c = DsTheme.colors
     val themePref by settings.themePreference.collectAsState()
     val localePref by settings.localePreference.collectAsState()
+    val providerPref by settings.providerId.collectAsState()
     val ttsVoice by settings.ttsVoice.collectAsState()
     var popup by remember { mutableStateOf<String?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
@@ -438,6 +439,29 @@ fun AndroidSettings(
                 popup = null
             },
         )
+        "provider" -> ChoicePopup(
+            c, card, muted, Strings.get("settingsProviderLabel"),
+            options = io.github.lijiahua1024.dsnative.api.BUILTIN_PROVIDERS.map {
+                it.id.name.lowercase() to Strings.get(it.labelKey)
+            },
+            selected = providerPref.name.lowercase(),
+            onProgress = {
+                modalTargetBlurDp = 0.40f
+                modalBlurFraction = it
+            },
+            onConfirm = { v ->
+                settings.setProvider(
+                    if (v == "custom") io.github.lijiahua1024.dsnative.api.ProviderId.CUSTOM
+                    else io.github.lijiahua1024.dsnative.api.ProviderId.DEEPSEEK,
+                )
+                modalBlurFraction = 0f
+                popup = null
+            },
+            onDismiss = {
+                modalBlurFraction = 0f
+                popup = null
+            },
+        )
         "voice" -> VoiceSheet(
             c, card, muted, current = ttsVoice,
             apiKey = settings.apiKey.collectAsState().value,
@@ -575,7 +599,7 @@ private fun SettingsLayerBody(
             checkingUpdate = checkingUpdate,
             onCheckUpdate = onCheckUpdate,
         )
-        "account" -> AccountPage(c, card, muted, settings)
+        "account" -> AccountPage(c, card, muted, settings, onPopup = onPopup)
         "data" -> DataPage(c, card, muted, settings, chatStore, onPage = onPage, onModalBlur = onModalBlur)
         "font" -> FontPage(c, card, muted, settings)
         "personalization" -> PersonalizationPage(c, card, muted, settings)
@@ -780,7 +804,7 @@ private fun SettingsRow(
 // ---- subpages (skeleton parity; per-entry polish tracked in .agent/inventory.json) ----
 
 @Composable
-private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: Color, muted: Color, settings: SettingsStore) {
+private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: Color, muted: Color, settings: SettingsStore, onPopup: (String) -> Unit) {
     val savedProfile by settings.accountProfile.collectAsState()
     var draftName by remember(savedProfile) { mutableStateOf(savedProfile.username) }
     var draftAvatar by remember(savedProfile) { mutableStateOf(savedProfile.avatarDataUrl) }
@@ -969,7 +993,8 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
             }
         }
 
-        // ── 模型 / 接口地址 / 连接测试 ──────────────────────────────
+        // ── 服务商 / 模型 / 接口地址 / 连接测试 ──────────────────────
+        val provider by settings.providerId.collectAsState()
         val savedModel by settings.modelName.collectAsState()
         val savedOrigin by settings.customOrigin.collectAsState()
         var editingModel by remember { mutableStateOf(false) }
@@ -980,6 +1005,17 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
         var testError by remember { mutableStateOf<String?>(null) }
         var testOkMs by remember { mutableStateOf<Long?>(null) }
 
+        val isCustom = provider == io.github.lijiahua1024.dsnative.api.ProviderId.CUSTOM
+
+        SettingsRow(c, muted, Strings.get("settingsProviderLabel"),
+            value = Strings.get(io.github.lijiahua1024.dsnative.api.providerDef(provider).labelKey)) {
+            editingModel = false
+            editingOrigin = false
+            testError = null; testOkMs = null
+            onPopup("provider")
+        }
+
+        if (isCustom) {
         SettingsRow(c, muted, Strings.get("settingsModelLabel"),
             value = savedModel.ifBlank { Strings.get("settingsModelDefault") }) {
             draftModel = savedModel
@@ -1067,6 +1103,12 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
                 }
             }
+        }
+        } else {
+            SettingsRow(c, muted, Strings.get("settingsModelLabel"), arrow = false,
+                value = Strings.get("settingsModelDefault")) {}
+            SettingsRow(c, muted, Strings.get("settingsOriginLabel"), arrow = false,
+                value = Strings.get("settingsOriginDefault")) {}
         }
 
         // 连接测试：跟随已保存的接口地址与 API Key。

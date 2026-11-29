@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import io.github.lijiahua1024.dsnative.api.ApiBase
 import io.github.lijiahua1024.dsnative.api.MODEL
+import io.github.lijiahua1024.dsnative.api.ProviderId
 
 enum class ThemePreference { LIGHT, DARK, SYSTEM }
 enum class LocalePreference { SYSTEM, ZH_CN, EN_US }
@@ -92,20 +93,27 @@ class SettingsStore(context: Context) {
     private val _idleTimeoutSec = MutableStateFlow(readIdleTimeoutSec())
     val idleTimeoutSec: StateFlow<Int> = _idleTimeoutSec
 
-    /** 模型 ID；空串回落内置默认 [MODEL]。仅手动填写，不做拉取下拉。 */
+    /** 模型 ID；空串回落内置默认 [MODEL]。仅在自定义服务商下手动填写。 */
     private val _modelName = MutableStateFlow(prefs.getString("model-name", "") ?: "")
     val modelName: StateFlow<String> = _modelName
 
-    /** 自定义接口地址（scheme://host[:port]）；空串走官方默认。 */
+    /** 自定义接口地址（scheme://host[:port]）；空串走官方默认。仅自定义服务商生效。 */
     private val _customOrigin = MutableStateFlow(prefs.getString("custom-origin", "") ?: "")
     val customOrigin: StateFlow<String> = _customOrigin
 
-    /** 当前生效模型：配置为空时回落内置默认模型。 */
-    val currentModel: String get() = _modelName.value.ifBlank { MODEL }
+    /**
+     * 当前服务商。旧版本无该标记时做迁移：已填自定义端点视为自定义，否则官方默认。
+     */
+    private val _providerId = MutableStateFlow(readProvider())
+    val providerId: StateFlow<ProviderId> = _providerId
+
+    /** 当前生效模型：自定义服务商用手填模型（空回落默认），官方服务商固定默认模型。 */
+    val currentModel: String
+        get() = if (_providerId.value == ProviderId.CUSTOM) _modelName.value.ifBlank { MODEL } else MODEL
 
     init {
-        // 启动时把已保存的自定义端点注入 API 层；空值由 ApiBase 归一化为回落官方。
-        ApiBase.setCustomOrigin(_customOrigin.value)
+        // 启动时按服务商注入 API 层；官方预设回落 ApiOrigin，自定义用已存端点。
+        ApiBase.setCustomOrigin(if (_providerId.value == ProviderId.CUSTOM) _customOrigin.value else null)
     }
 
     private fun readAccountProfile(): AccountProfile = try {
@@ -140,6 +148,16 @@ class SettingsStore(context: Context) {
 
     private fun readIdleTimeoutSec(): Int =
         prefs.getInt("idle-timeout-sec", 300).coerceIn(30, 600)
+
+    /** 旧版本迁移：无 provider 标记时，已填自定义端点归为自定义，否则官方预设。 */
+    private fun readProvider(): ProviderId {
+        return when (prefs.getString("provider-id", null)) {
+            "custom" -> ProviderId.CUSTOM
+            "deepseek" -> ProviderId.DEEPSEEK
+            else -> if (!(prefs.getString("custom-origin", "") ?: "").isBlank())
+                ProviderId.CUSTOM else ProviderId.DEEPSEEK
+        }
+    }
 
     fun setApiKey(value: String?): Boolean {
         if (!apiKeyStore.write(value)) return false
@@ -239,6 +257,26 @@ class SettingsStore(context: Context) {
         prefs.edit { putString("custom-origin", cleaned) }
         _customOrigin.value = cleaned
         ApiBase.setCustomOrigin(cleaned)
+    }
+
+    /**
+     * 切换服务商。切回官方预设时清空手填端点与模型，回落内置默认；
+     * 切到自定义仅切换标记，保留已存端点/模型供继续编辑。
+     */
+    fun setProvider(id: ProviderId) {
+        prefs.edit { putString("provider-id", id.name.lowercase()) }
+        _providerId.value = id
+        if (id == ProviderId.DEEPSEEK) {
+            prefs.edit {
+                remove("model-name")
+                remove("custom-origin")
+            }
+            _modelName.value = ""
+            _customOrigin.value = ""
+            ApiBase.setCustomOrigin(null)
+        } else {
+            ApiBase.setCustomOrigin(_customOrigin.value)
+        }
     }
 
     fun setAccountProfile(profile: AccountProfile): Boolean {
