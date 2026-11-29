@@ -12,7 +12,8 @@ import io.github.lijiahua1024.dsnative.api.MANY_IMAGES_COUNT
 import io.github.lijiahua1024.dsnative.api.MANY_IMAGES_MAX_EDGE
 import io.github.lijiahua1024.dsnative.api.MAX_IMAGE_EDGE
 import io.github.lijiahua1024.dsnative.api.MAX_OUTPUT_TOKENS
-import io.github.lijiahua1024.dsnative.api.SYSTEM_PROMPT
+import io.github.lijiahua1024.dsnative.api.isKnownRoleId
+import io.github.lijiahua1024.dsnative.api.systemPromptFor
 import io.github.lijiahua1024.dsnative.api.StreamSession
 import io.github.lijiahua1024.dsnative.api.TRANSIENT_RETRY_LIMIT
 import io.github.lijiahua1024.dsnative.api.backoffDelayMs
@@ -637,6 +638,15 @@ class ChatStore(
         }
     }
 
+    /** 设置会话级角色覆盖；roleId 为 null 表示跟随全局默认角色。 */
+    fun setSessionRole(sessionId: String, roleId: String?) {
+        val safe = roleId?.takeIf { isKnownRoleId(it) }
+        scope.launch {
+            updateSession(sessionId) { it.copy(roleId = safe) }
+            persist(sessionId)
+        }
+    }
+
     fun removeSession(id: String) {
         titleSessions.remove(id)
         scope.launch {
@@ -1174,6 +1184,8 @@ class ChatStore(
 
             val key = settings.apiKey.value ?: ""
             val activeModel = initial.model ?: settings.currentModel
+            // 会话级角色覆盖全局默认；未覆盖时跟随全局默认角色。
+            val effectiveRoleId = _sessionCache.value[sessionId]?.roleId ?: settings.defaultRoleId.value
             val prefixThinking = prefix?.thinking ?: settings.thinking.value
             val fallbackOutputCap = if (initial.thinking) {
                 FALLBACK_THINKING_OUTPUT_TOKENS
@@ -1268,7 +1280,7 @@ class ChatStore(
                     }
                     val built = buildCreateMessageRequest(
                         model = activeModel,
-                        systemPrompt = SYSTEM_PROMPT,
+                        systemPrompt = systemPromptFor(settings.providerId.value, effectiveRoleId),
                         history = preparedHistory,
                         question = sendQuestion,
                         latestReminder = reminder,
@@ -1289,7 +1301,7 @@ class ChatStore(
                         if (isExtendedInputTooLong(e)) {
                             val basic = buildCreateMessageRequest(
                                 model = activeModel,
-                                systemPrompt = SYSTEM_PROMPT,
+                                systemPrompt = systemPromptFor(settings.providerId.value, effectiveRoleId),
                                 history = preparedHistory,
                                 question = sendQuestion,
                                 latestReminder = reminder,

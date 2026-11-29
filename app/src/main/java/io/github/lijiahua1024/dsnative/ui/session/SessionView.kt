@@ -1,6 +1,6 @@
 package io.github.lijiahua1024.dsnative.ui.session
 
-import io.github.lijiahua1024.dsnative.api.SYSTEM_PROMPT
+import io.github.lijiahua1024.dsnative.api.systemPromptFor
 import io.github.lijiahua1024.dsnative.api.estimateRequestInputTokens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -354,7 +354,7 @@ fun SessionView(
                     val question = path.getOrNull(lastUserIdx) as? Message.User
                     val history = if (lastUserIdx > 0) path.subList(0, lastUserIdx) else emptyList()
                     val ctxTokens = if (question != null)
-                        estimateRequestInputTokens(SYSTEM_PROMPT, history, question) else null
+                        estimateRequestInputTokens(systemPromptFor(settings.providerId.value, session?.roleId ?: settings.defaultRoleId.value), history, question) else null
                     billPanel = amsg to (ctxTokens ?: 0)
                 }
             }

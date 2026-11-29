@@ -53,6 +53,8 @@ import io.github.lijiahua1024.dsnative.api.cacheAccountBalance
 import io.github.lijiahua1024.dsnative.api.fetchAccountBalance
 import io.github.lijiahua1024.dsnative.api.lastCachedBalance
 import io.github.lijiahua1024.dsnative.api.normalizeOrigin
+import io.github.lijiahua1024.dsnative.api.BUILTIN_ROLES
+import io.github.lijiahua1024.dsnative.api.roleById
 import io.github.lijiahua1024.dsnative.data.ChatStore
 import io.github.lijiahua1024.dsnative.data.CrashLog
 import io.github.lijiahua1024.dsnative.data.DebugLog
@@ -1423,6 +1425,9 @@ private fun AgreementsPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, ca
 @Composable
 private fun PersonalizationPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: Color, muted: Color, settings: SettingsStore) {
     val foldThinking by settings.foldThinking.collectAsState()
+    val defaultRoleId by settings.defaultRoleId.collectAsState()
+    var rolePopup by remember { mutableStateOf(false) }
+    fun roleLabel(id: String): String = roleById(id).let { if (Strings.isZh()) it.labelZh else it.labelEn }
     // ref: single card with 思考内容自动折叠 switch + caption below
     SettingsGroup(null, card, muted) {
         Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
@@ -1434,6 +1439,25 @@ private fun PersonalizationPage(c: io.github.lijiahua1024.dsnative.theme.DsColor
     }
     Text(Strings.get("settingsAutoFoldCaption"), fontSize = 13.sp, lineHeight = 19.sp, color = muted,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp))
+
+    SettingsGroup(null, card, muted, topGap = 12.dp) {
+        SettingsRow(c, muted, Strings.get("settingsDefaultRole"),
+            value = roleLabel(defaultRoleId), arrow = true,
+            onClick = { rolePopup = true })
+    }
+
+    if (rolePopup) {
+        ChoicePopup(
+            c, card, muted, Strings.get("settingsDefaultRole"),
+            options = BUILTIN_ROLES.map { it.id to roleLabel(it.id) },
+            selected = defaultRoleId,
+            onConfirm = { v ->
+                settings.setDefaultRoleId(v)
+                rolePopup = false
+            },
+            onDismiss = { rolePopup = false },
+        )
+    }
 }
 
 @Composable
@@ -1641,7 +1665,7 @@ private fun themeLabel(t: io.github.lijiahua1024.dsnative.data.ThemePreference) 
 // ref .overlay+.choice: 60% dim, centered card w-56 max290 r20, radio rows h54,
 // border 1px line top/bottom, confirm row brand-text 16/48.
 @Composable
-private fun ChoicePopup(
+internal fun ChoicePopup(
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
     card: Color, muted: Color,
     title: String,

@@ -162,6 +162,8 @@ data class Session(
     /** null 表示空会话 */
     val rootMessageId: String? = null,
     val contextCheckpoints: List<ContextCheckpoint> = emptyList(),
+    /** 会话级角色覆盖；null 跟随全局默认角色。 */
+    val roleId: String? = null,
 )
 
 @Immutable

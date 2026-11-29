@@ -39,6 +39,10 @@ import io.github.lijiahua1024.dsnative.data.ChatStore
 import io.github.lijiahua1024.dsnative.data.SessionSummary
 import io.github.lijiahua1024.dsnative.data.SettingsStore
 import io.github.lijiahua1024.dsnative.data.groupSessions
+import io.github.lijiahua1024.dsnative.api.BUILTIN_ROLES
+import io.github.lijiahua1024.dsnative.api.roleById
+import io.github.lijiahua1024.dsnative.api.ROLE_FOLLOW_DEFAULT
+import io.github.lijiahua1024.dsnative.ui.settings.ChoicePopup
 import io.github.lijiahua1024.dsnative.theme.DsTheme
 import io.github.lijiahua1024.dsnative.theme.Strings
 import io.github.lijiahua1024.dsnative.ui.DrawerGestureBlocker
@@ -125,6 +129,7 @@ fun Sider(
     var selected by remember { mutableStateOf(setOf<String>()) }
     var menuFor by remember { mutableStateOf<SessionSummary?>(null) }
     var renameFor by remember { mutableStateOf<SessionSummary?>(null) }
+    var roleFor by remember { mutableStateOf<SessionSummary?>(null) }
     var deleteFor by remember { mutableStateOf<SessionSummary?>(null) }
     var pinning by remember { mutableStateOf<Pair<Set<String>, Boolean>?>(null) }
     var deletingSel by remember { mutableStateOf<Set<String>?>(null) }
@@ -145,7 +150,7 @@ fun Sider(
         }
     }
 
-    DrawerGestureBlocker(menuFor != null || renameFor != null || deleteFor != null || pinning != null || deletingSel != null)
+    DrawerGestureBlocker(menuFor != null || renameFor != null || roleFor != null || deleteFor != null || pinning != null || deletingSel != null)
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 0.dp)) {
         if (isWideLayout && !selectionMode) {
             Row(
@@ -362,6 +367,7 @@ fun Sider(
                         menuOpen = menuFor?.id == s.id,
                         onMenuDismiss = { menuFor = null },
                         onRename = { renameFor = s; menuFor = null },
+                        onRole = { roleFor = s; menuFor = null },
                         onPin = {
                             settings.setPinnedSessions(
                                 if (pinned.contains(s.id)) pinned - s.id else pinned + s.id)
@@ -526,6 +532,26 @@ fun Sider(
                 }
             }
         }
+    }
+
+    roleFor?.let { s ->
+        val snapshot = chatStore.sessionSnapshot(s.id)
+        val currentRole = snapshot?.roleId ?: ROLE_FOLLOW_DEFAULT
+        fun roleLabel(id: String): String = when {
+            id == ROLE_FOLLOW_DEFAULT -> Strings.get("roleFollowDefault")
+            else -> roleById(id).let { if (Strings.isZh()) it.labelZh else it.labelEn }
+        }
+        ChoicePopup(
+            c, c.bgLayer2, c.labelSecondary, Strings.get("sessionItemMenuRoleOption"),
+            options = listOf(ROLE_FOLLOW_DEFAULT to roleLabel(ROLE_FOLLOW_DEFAULT)) +
+                BUILTIN_ROLES.map { it.id to roleLabel(it.id) },
+            selected = currentRole,
+            onConfirm = { v ->
+                chatStore.setSessionRole(s.id, v.takeIf { it != ROLE_FOLLOW_DEFAULT })
+                roleFor = null
+            },
+            onDismiss = { roleFor = null },
+        )
     }
 
     deleteFor?.let { s ->
@@ -781,7 +807,7 @@ private fun SiderRow(s: SessionSummary, active: Boolean, selectionMode: Boolean,
                      onClick: () -> Unit, onLongClick: () -> Unit,
                      onMenuClick: () -> Unit = {},
                      menuOpen: Boolean = false, onMenuDismiss: () -> Unit = {},
-                     onRename: () -> Unit = {}, onPin: () -> Unit = {},
+                     onRename: () -> Unit = {}, onRole: () -> Unit = {}, onPin: () -> Unit = {},
                      onMultiSelect: () -> Unit = {}, onDelete: () -> Unit = {}) {
     val c = DsTheme.colors
     Box {
@@ -887,6 +913,7 @@ private fun SiderRow(s: SessionSummary, active: Boolean, selectionMode: Boolean,
             ) {
                 Column(Modifier.padding(4.dp)) {
                     SiderMenuOption(R.drawable.ic_edit, Strings.get("sessionItemMenuRenameOption"), c.labelPrimary, onRename)
+                    SiderMenuOption(R.drawable.ic_wand, Strings.get("sessionItemMenuRoleOption"), c.labelPrimary, onRole)
                     SiderMenuOption(
                         R.drawable.ic_pin,
                         Strings.get(if (isPinned) "androidUnpin" else "androidPinned"),

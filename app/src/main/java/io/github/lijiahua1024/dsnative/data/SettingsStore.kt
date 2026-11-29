@@ -10,6 +10,8 @@ import io.github.lijiahua1024.dsnative.api.ApiBase
 import io.github.lijiahua1024.dsnative.api.MODEL
 import io.github.lijiahua1024.dsnative.api.ProviderId
 import io.github.lijiahua1024.dsnative.api.builtinModel
+import io.github.lijiahua1024.dsnative.api.GENERAL_ROLE_ID
+import io.github.lijiahua1024.dsnative.api.isKnownRoleId
 
 enum class ThemePreference { LIGHT, DARK, SYSTEM }
 enum class LocalePreference { SYSTEM, ZH_CN, EN_US }
@@ -109,6 +111,10 @@ class SettingsStore(context: Context) {
     private val _providerId = MutableStateFlow(readProvider())
     val providerId: StateFlow<ProviderId> = _providerId
 
+    /** 全局默认角色；旧版本/未知值回落通用助手。会话级未覆盖时使用该角色。 */
+    private val _defaultRoleId = MutableStateFlow(readDefaultRoleId())
+    val defaultRoleId: StateFlow<String> = _defaultRoleId
+
     /** 当前生效模型：配置为空时回落内置默认模型。 */
     val currentModel: String get() = _modelName.value.ifBlank { MODEL }
 
@@ -158,6 +164,11 @@ class SettingsStore(context: Context) {
             else -> if (!(prefs.getString("custom-origin", "") ?: "").isBlank())
                 ProviderId.CUSTOM else ProviderId.DEEPSEEK
         }
+    }
+
+    private fun readDefaultRoleId(): String {
+        val stored = prefs.getString("default-role-id", GENERAL_ROLE_ID) ?: GENERAL_ROLE_ID
+        return if (isKnownRoleId(stored)) stored else GENERAL_ROLE_ID
     }
 
     fun setApiKey(value: String?): Boolean {
@@ -251,6 +262,13 @@ class SettingsStore(context: Context) {
         val cleaned = value.trim()
         prefs.edit { putString("model-name", cleaned) }
         _modelName.value = cleaned
+    }
+
+    /** 设置全局默认角色；未知值回落通用助手。 */
+    fun setDefaultRoleId(id: String) {
+        val safe = if (isKnownRoleId(id)) id else GENERAL_ROLE_ID
+        prefs.edit { putString("default-role-id", safe) }
+        _defaultRoleId.value = safe
     }
 
     fun setCustomOrigin(value: String) {

@@ -74,7 +74,22 @@ internal fun normalizeOrigin(raw: String?): String? {
 
 const val MODEL = "deepseek-flash"
 const val MAX_OUTPUT_TOKENS = 393_216
-const val SYSTEM_PROMPT = "该助手为DeepSeek，由深度求索公司创造。"
+
+/** 官方内置通道人设：DeepSeek 官方助手口吻，绑定品牌身份。 */
+const val SYSTEM_PROMPT = "你是 DeepSeek，由深度求索公司开发的 AI 助手。使用与用户相同的语言作答，回答简洁、准确；涉及代码时用 Markdown 代码块呈现，不编造未提供的信息。"
+
+/** 自定义端点人设：不绑定具体品牌身份，通用专业助手口吻。 */
+const val SYSTEM_PROMPT_CUSTOM = "你是一名专业的 AI 助手。使用与用户相同的语言作答，回答简洁、准确；涉及代码时用 Markdown 代码块呈现，不编造未提供的信息。"
+
+/** 按当前对话通道与所选角色组合系统人设提示词；roleId 为空回落通用助手。 */
+fun systemPromptFor(provider: ProviderId, roleId: String? = null): String {
+    val base = when (provider) {
+        ProviderId.DEEPSEEK -> SYSTEM_PROMPT
+        ProviderId.CUSTOM -> SYSTEM_PROMPT_CUSTOM
+    }
+    val directive = roleById(roleId).directive
+    return if (directive.isBlank()) base else "$base\n$directive"
+}
 
 enum class ApiErrorKind { HTTP, STREAM, NETWORK, INTERRUPTED, PROTOCOL, UPLOAD }
 
