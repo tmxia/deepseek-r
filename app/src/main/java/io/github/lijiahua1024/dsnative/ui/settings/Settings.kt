@@ -186,6 +186,8 @@ fun AndroidSettings(
     val providerPref by settings.providerId.collectAsState()
     val modelPref by settings.modelName.collectAsState()
     val ttsVoice by settings.ttsVoice.collectAsState()
+    val defaultRoleId by settings.defaultRoleId.collectAsState()
+    fun roleLabel(id: String): String = roleById(id).let { if (Strings.isZh()) it.labelZh else it.labelEn }
     var popup by remember { mutableStateOf<String?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
     var showLogDialog by remember { mutableStateOf(false) }
@@ -493,6 +495,24 @@ fun AndroidSettings(
                 popup = null
             },
         )
+        "role" -> ChoicePopup(
+            c, card, muted, Strings.get("settingsDefaultRole"),
+            options = BUILTIN_ROLES.map { it.id to roleLabel(it.id) },
+            selected = defaultRoleId,
+            onProgress = {
+                modalTargetBlurDp = 0.40f
+                modalBlurFraction = it
+            },
+            onConfirm = { v ->
+                settings.setDefaultRoleId(v)
+                modalBlurFraction = 0f
+                popup = null
+            },
+            onDismiss = {
+                modalBlurFraction = 0f
+                popup = null
+            },
+        )
     }
 
     if (confirmLogout) {
@@ -606,7 +626,7 @@ private fun SettingsLayerBody(
         "account" -> AccountPage(c, card, muted, settings, onPopup = onPopup)
         "data" -> DataPage(c, card, muted, settings, chatStore, onPage = onPage, onModalBlur = onModalBlur)
         "font" -> FontPage(c, card, muted, settings)
-        "personalization" -> PersonalizationPage(c, card, muted, settings)
+        "personalization" -> PersonalizationPage(c, card, muted, settings, onPopup = onPopup)
         "agreements" -> AgreementsPage(c, card, muted)
         "export" -> ExportPage(c, card, muted, chatStore)
     }
@@ -1423,10 +1443,9 @@ private fun AgreementsPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, ca
 }
 
 @Composable
-private fun PersonalizationPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: Color, muted: Color, settings: SettingsStore) {
+private fun PersonalizationPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: Color, muted: Color, settings: SettingsStore, onPopup: (String) -> Unit) {
     val foldThinking by settings.foldThinking.collectAsState()
     val defaultRoleId by settings.defaultRoleId.collectAsState()
-    var rolePopup by remember { mutableStateOf(false) }
     fun roleLabel(id: String): String = roleById(id).let { if (Strings.isZh()) it.labelZh else it.labelEn }
     // ref: single card with 思考内容自动折叠 switch + caption below
     SettingsGroup(null, card, muted) {
@@ -1443,20 +1462,7 @@ private fun PersonalizationPage(c: io.github.lijiahua1024.dsnative.theme.DsColor
     SettingsGroup(null, card, muted, topGap = 12.dp) {
         SettingsRow(c, muted, Strings.get("settingsDefaultRole"),
             value = roleLabel(defaultRoleId), arrow = true,
-            onClick = { rolePopup = true })
-    }
-
-    if (rolePopup) {
-        ChoicePopup(
-            c, card, muted, Strings.get("settingsDefaultRole"),
-            options = BUILTIN_ROLES.map { it.id to roleLabel(it.id) },
-            selected = defaultRoleId,
-            onConfirm = { v ->
-                settings.setDefaultRoleId(v)
-                rolePopup = false
-            },
-            onDismiss = { rolePopup = false },
-        )
+            onClick = { onPopup("role") })
     }
 }
 
@@ -1711,6 +1717,24 @@ internal fun ChoicePopup(
         }
     }
 
+    // 独立窗口 Popup：遮罩与卡片铺满整个窗口，不受抽屉/子页父级尺寸约束。
+    val atWindowOrigin = remember {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: androidx.compose.ui.unit.IntRect,
+                windowSize: androidx.compose.ui.unit.IntSize,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+                popupContentSize: androidx.compose.ui.unit.IntSize,
+            ) = androidx.compose.ui.unit.IntOffset(-anchorBounds.left, -anchorBounds.top)
+        }
+    }
+    androidx.compose.ui.window.Popup(
+        popupPositionProvider = atWindowOrigin,
+        onDismissRequest = { dismissAnimated() },
+        properties = androidx.compose.ui.window.PopupProperties(
+            focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true,
+        ),
+    ) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.48f * eff))
         .statusBarsPadding()
         .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
@@ -1776,6 +1800,7 @@ internal fun ChoicePopup(
                 Text(Strings.get("confirm"), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c.brandText)
             }
         }
+    }
     }
 }
 
