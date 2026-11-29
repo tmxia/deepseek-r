@@ -74,6 +74,10 @@ import io.github.lijiahua1024.dsnative.ui.input.VoiceOverlay
 // perf 结构计数复用的静态正则，避免每个文本块重复编译。
 private val FENCE_RE = Regex("```")
 
+// 思考小步渐进释放：每 tick 间隔与平稳期每批字符数；积压时按缺口自动加速追平。
+private const val THINK_TRICKLE_INTERVAL_MS = 28L
+private const val THINK_TRICKLE_CHARS_PER_TICK = 2
+
 @Composable
 fun SessionView(
     settings: SettingsStore,
@@ -1560,6 +1564,32 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
     LaunchedEffect(block.thinking, previewActive, streamExpanded) {
         if (previewActive && !streamExpanded) scrollState.scrollTo(scrollState.maxValue)
     }
+    // 思考小步渐进释放（对齐官方 trickle）：store 全文是快速累积的目标值，这里按 tick 逐批
+    // 追赶已显示长度，平稳期小步呈现、积压时加速追平；非流式 / 历史消息直接显示全文。
+    val thinkingFull = block.thinking
+    val thinkingStreaming = msg.status == ReplyStatus.STREAMING
+    var targetLen by remember(msg.id) { mutableStateOf(thinkingFull.length) }
+    targetLen = thinkingFull.length
+    var revealedLen by remember(msg.id) { mutableStateOf(thinkingFull.length) }
+    LaunchedEffect(thinkingStreaming, msg.id) {
+        if (!thinkingStreaming) {
+            revealedLen = targetLen
+            return@LaunchedEffect
+        }
+        while (true) {
+            kotlinx.coroutines.delay(THINK_TRICKLE_INTERVAL_MS)
+            if (revealedLen >= targetLen) continue
+            val gap = targetLen - revealedLen
+            val step = when {
+                gap > 40 -> 6
+                gap > 16 -> 4
+                else -> THINK_TRICKLE_CHARS_PER_TICK
+            }
+            revealedLen = minOf(targetLen, revealedLen + step)
+        }
+    }
+    if (revealedLen > targetLen) revealedLen = targetLen
+    val visibleThinking = thinkingFull.take(revealedLen.coerceIn(0, targetLen))
     val inPreview = previewActive && !streamExpanded
     val titleColor = c.thinkingDot
     val titleStyle = if (titleActive) {
@@ -1640,7 +1670,7 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
                                     .onSizeChanged { size -> previewOverflow = size.height > previewHeightPx }
                             ) {
                                 Text(
-                                    thinkingPlainText(block.thinking),
+                                    thinkingPlainText(visibleThinking),
                                     fontSize = 13.sp, lineHeight = 20.sp, color = c.thinkingText,
                                     softWrap = true,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
