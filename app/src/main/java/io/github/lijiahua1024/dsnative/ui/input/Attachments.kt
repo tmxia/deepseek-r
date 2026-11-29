@@ -51,6 +51,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
@@ -73,15 +74,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.activity.ComponentDialog
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -89,6 +87,9 @@ import androidx.compose.material3.IconButton
 import io.github.lijiahua1024.dsnative.R
 import io.github.lijiahua1024.dsnative.data.DraftAttachment
 import io.github.lijiahua1024.dsnative.theme.DsTheme
+import io.github.lijiahua1024.dsnative.theme.DsColors
+import io.github.lijiahua1024.dsnative.theme.LocalDsColors
+import io.github.lijiahua1024.dsnative.theme.LocalDsFontFamily
 import io.github.lijiahua1024.dsnative.theme.Strings
 import io.github.lijiahua1024.dsnative.theme.softShadow
 import io.github.lijiahua1024.dsnative.ui.excludeFromDrawerGesture
@@ -795,6 +796,15 @@ private suspend fun exportCroppedAttachment(
     }
 }
 
+private fun Context.resolvePreviewActivity(): android.app.Activity? {
+    var c: Context? = this
+    while (c is android.content.ContextWrapper) {
+        if (c is android.app.Activity) return c
+        c = c.baseContext
+    }
+    return null
+}
+
 @Composable
 fun ImagePreviewDialog(
     item: DraftAttachment,
@@ -805,6 +815,64 @@ fun ImagePreviewDialog(
     onReplace: (() -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
 ) {
+    val context = LocalContext.current
+    // 独立 ComposeView 不继承主组合的 CompositionLocal，需在主树内先取当前配色/字体，
+    // 再在子树重新 provide，避免裁剪编辑器落到默认浅色。
+    val previewColors = DsTheme.colors
+    val previewFontFamily = DsTheme.fontFamily
+    // 自管 ComponentDialog：挂纯黑全屏主题（R.style.ImagePreviewTheme）。窗口背景在主题层
+    // 于构造时生效，首帧即纯黑、不透出宿主浅色底；windowFullscreen 隐藏状态栏实现真全屏。
+    // Compose 公开 Dialog 无法注入自定义窗口主题，故不走 androidx.compose.ui.window.Dialog。
+    DisposableEffect(item.id, item.localPath) {
+        val activity = context.resolvePreviewActivity()
+        if (activity == null) return@DisposableEffect onDispose {}
+        val dialog = ComponentDialog(activity, R.style.ImagePreviewTheme)
+        val composeView = ComposeView(activity).apply {
+            setContent {
+                PreviewContent(
+                    item = item,
+                    colors = previewColors,
+                    fontFamily = previewFontFamily,
+                    onClose = onClose,
+                    onCrop = onCrop,
+                    onConfirmCrop = onConfirmCrop,
+                    onDownload = onDownload,
+                    onReplace = onReplace,
+                    onRemove = onRemove,
+                )
+            }
+        }
+        dialog.setContentView(
+            composeView,
+            android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        dialog.setOnDismissListener { onClose() }
+        dialog.show()
+        onDispose {
+            if (dialog.isShowing) dialog.dismiss()
+        }
+    }
+}
+
+@Composable
+private fun PreviewContent(
+    item: DraftAttachment,
+    colors: DsColors,
+    fontFamily: androidx.compose.ui.text.font.FontFamily,
+    onClose: () -> Unit,
+    onCrop: () -> Unit,
+    onConfirmCrop: ((DraftAttachment) -> Unit)?,
+    onDownload: (() -> Unit)?,
+    onReplace: (() -> Unit)?,
+    onRemove: (() -> Unit)?,
+) {
+    CompositionLocalProvider(
+        LocalDsColors provides colors,
+        LocalDsFontFamily provides fontFamily,
+    ) {
     val dlgCtx = LocalContext.current
     val dlgScope = rememberCoroutineScope()
     var downloadStatus by remember { mutableStateOf<String?>(null) }
@@ -815,6 +883,8 @@ fun ImagePreviewDialog(
     // 预览态双指缩放 / 平移 / 双击复位（ref MermaidBlock 手势模型）。
     var zoom by remember(item.id, item.localPath) { mutableStateOf(1f) }
     var pan by remember(item.id, item.localPath) { mutableStateOf(Offset.Zero) }
+    // 裁剪态按返回键先退出裁剪，而非直接关闭预览。
+    BackHandler(enabled = cropState != null) { cropState = null; cropError = null }
     LaunchedEffect(downloadStatus) {
         if (downloadStatus != null) {
             kotlinx.coroutines.delay(2500)
@@ -827,33 +897,6 @@ fun ImagePreviewDialog(
             cropError = null
         }
     }
-    Dialog(
-        onDismissRequest = { if (cropState != null) cropState = null else onClose() },
-        properties = DialogProperties(usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false),
-    ) {
-        // ref preview is fully immersive: the WebView overlay hides both system
-        // bars and sits under a black status scrim
-        val overlayView = LocalView.current
-        val dialogWindow = (overlayView.parent as? DialogWindowProvider)?.window
-        DisposableEffect(dialogWindow) {
-            val w = dialogWindow ?: return@DisposableEffect onDispose {}
-            WindowCompat.setDecorFitsSystemWindows(w, false)
-            // 窗口底与系统栏一律纯黑，显式关闭浅色状态栏/导航栏外观，避免顶部开槽露浅色。
-            w.setBackgroundDrawable(
-                android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK)
-            )
-            w.statusBarColor = android.graphics.Color.BLACK
-            w.navigationBarColor = android.graphics.Color.BLACK
-            // 关闭系统弹窗默认进出场动画：动画期间内容/底色叠加缩放淡入，首帧会透出浅色
-            // 主题底，是打开跳闪与关闭闪屏的主要来源；windowAnimations=0 即不播窗口动画。
-            w.attributes = w.attributes.apply { windowAnimations = 0 }
-            WindowInsetsControllerCompat(w, w.decorView).apply {
-                isAppearanceLightStatusBars = false
-                isAppearanceLightNavigationBars = false
-            }
-            onDispose { }
-        }
         // 根背景首帧即不透明纯黑：不再做整体 alpha 淡入/缩放，避免打开过程的跳变。
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             val activeCrop = cropState
@@ -1043,7 +1086,7 @@ fun ImagePreviewDialog(
             }
         }
     }
-}
+    }
 
 @Composable
 private fun CropEditorOverlay(
