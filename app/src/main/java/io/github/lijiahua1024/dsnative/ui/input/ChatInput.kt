@@ -362,6 +362,36 @@ fun ChatInput(
             .background(c.inputMajor)
             .border(0.6.dp, cardBorder, cardShape)
     ) {
+        if (editing) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .padding(start = 17.dp, end = 8.dp, top = 8.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    Strings.get("editMessageTitle"),
+                    fontSize = 16.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = c.labelPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    Modifier.size(44.dp)
+                        .clip(CircleShape)
+                        .semantics { contentDescription = Strings.get("discard") }
+                        .clickable { cancelEdit() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_close),
+                        Strings.get("discard"),
+                        tint = c.labelSecondary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
         DraftAttachmentsRow(
             items = atts,
             showSuggestions = !editing && text.isBlank() && atts.any { it.isImage },
@@ -535,17 +565,6 @@ fun ChatInput(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (editing) {
-                    Text(
-                        Strings.get("cancel"),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = c.labelSecondary,
-                        modifier = Modifier
-                            .clickable { cancelEdit() }
-                            .padding(horizontal = 4.dp, vertical = 6.dp),
-                    )
-                }
                 TogglePill(Strings.get("thinkingSwitch"), thinking, { settings.setThinking(!thinking) }, R.drawable.ic_think)
                 TogglePill(Strings.get("search"), search, { settings.setSearch(!search) }, R.drawable.ic_globe)
             }
