@@ -1339,7 +1339,7 @@ fun AssistantView(
                             msg.error?.let { errorText(it) } ?: Strings.get("unknownError")))
                         DsToast.show(Strings.get("copied"))
                     }, modifier = Modifier.size(32.dp)) {
-                        Icon(painterResource(R.drawable.ic_copy), Strings.get("copy"), tint = iconTint, modifier = Modifier.size(18.dp))
+                        Icon(painterResource(R.drawable.ic_copy), Strings.get("copy"), tint = c.labelTertiary, modifier = Modifier.size(18.dp))
                     }
                     IconButton({ chatStore.regenerateReply(sessionId, msg.id) }, modifier = Modifier.size(32.dp)) {
                         Icon(painterResource(R.drawable.ic_refresh), null, tint = c.labelTertiary, modifier = Modifier.size(16.dp))
@@ -1368,7 +1368,7 @@ fun AssistantView(
                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("reply", txt))
                     DsToast.show(Strings.get("copied"))
                 }, modifier = Modifier.size(32.dp)) {
-                    Icon(painterResource(R.drawable.ic_copy), Strings.get("copy"), tint = iconTint, modifier = Modifier.size(18.dp))
+                    Icon(painterResource(R.drawable.ic_copy), Strings.get("copy"), tint = c.labelTertiary, modifier = Modifier.size(18.dp))
                 }
                 val liked = msg.reaction == "like"
                 val disliked = msg.reaction == "dislike"
