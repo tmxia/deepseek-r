@@ -203,6 +203,44 @@ class AssistantParamSerializationTest {
         assertEquals("tu1", content[2].jsonObject["tool_use_id"]!!.jsonPrimitive.content)
         assertEquals("part2", content[3].jsonObject["text"]!!.jsonPrimitive.content)
     }
+
+    @Test
+    fun trimsLongHistoryToolResultButKeepsCurrentRound() {
+        val longText = "x".repeat(2000)
+        val use = ReplyBlock.Tool(buildJsonObject {
+            put("type", "server_tool_use")
+            put("id", "tu1")
+            put("kind", "read_link")
+            putJsonObject("input") { put("url", "https://example.com") }
+        })
+        val res = ReplyBlock.Tool(buildJsonObject {
+            put("type", "web_fetch_tool_result")
+            put("tool_use_id", "tu1")
+            put("kind", "read_link")
+            put("signature", "sig-ok")
+            putJsonObject("content") {
+                put("type", "web_fetch_result")
+                putJsonObject("content") { put("text", longText) }
+            }
+        })
+        val msg = Message.Assistant(
+            id = "a3", createdAt = 0, status = ReplyStatus.DONE, blocks = listOf(use, res),
+        )
+
+        fun extracted(trim: Boolean): String {
+            val content = toAssistantMessageParam(msg, trimLongToolResults = trim)["content"]!!.jsonArray
+            val resBlock = content.first {
+                it.jsonObject["tool_use_id"]?.jsonPrimitive?.content == "tu1"
+            }
+            return resBlock.jsonObject["content"]!!.jsonObject["content"]!!
+                .jsonObject["text"]!!.jsonPrimitive.content
+        }
+
+        val trimmed = extracted(true)
+        assertTrue(trimmed.length < longText.length)
+        assertTrue(trimmed.contains("已截断"))
+        assertEquals(longText, extracted(false))
+    }
 }
 
 class ReplyGrowthKeyTest {

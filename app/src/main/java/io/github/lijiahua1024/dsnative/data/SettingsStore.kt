@@ -86,6 +86,10 @@ class SettingsStore(context: Context) {
     private val _debugMode = MutableStateFlow(prefs.getBoolean("debug-mode", false))
     val debugMode: StateFlow<Boolean> = _debugMode
 
+    /** SSE 空闲超时（秒）：长时间 reasoning 不会被总时长硬切；阈值可配，默认 300s，范围 30–600s。 */
+    private val _idleTimeoutSec = MutableStateFlow(readIdleTimeoutSec())
+    val idleTimeoutSec: StateFlow<Int> = _idleTimeoutSec
+
     private fun readAccountProfile(): AccountProfile = try {
         val raw = prefs.getString("account-profile", null) ?: return AccountProfile()
         val obj = org.json.JSONObject(raw)
@@ -115,6 +119,9 @@ class SettingsStore(context: Context) {
             prefs.getInt("font-size", -1).takeIf { it >= 0 }?.coerceIn(0, 6)
         }
     }
+
+    private fun readIdleTimeoutSec(): Int =
+        prefs.getInt("idle-timeout-sec", 300).coerceIn(30, 600)
 
     fun setApiKey(value: String?): Boolean {
         if (!apiKeyStore.write(value)) return false
@@ -195,6 +202,12 @@ class SettingsStore(context: Context) {
     fun setDebugMode(value: Boolean) {
         prefs.edit { putBoolean("debug-mode", value) }
         _debugMode.value = value
+    }
+
+    fun setIdleTimeoutSec(value: Int) {
+        val clamped = value.coerceIn(30, 600)
+        prefs.edit { putInt("idle-timeout-sec", clamped) }
+        _idleTimeoutSec.value = clamped
     }
 
     fun setAccountProfile(profile: AccountProfile): Boolean {

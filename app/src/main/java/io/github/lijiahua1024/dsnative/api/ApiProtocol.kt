@@ -4,6 +4,7 @@ import io.github.lijiahua1024.dsnative.data.FileAttachment
 import io.github.lijiahua1024.dsnative.data.Message
 import io.github.lijiahua1024.dsnative.data.ReplyBlock
 import io.github.lijiahua1024.dsnative.data.ReplyStatus
+import io.github.lijiahua1024.dsnative.data.TokenUsage
 import io.github.lijiahua1024.dsnative.data.replyText
 import io.github.lijiahua1024.dsnative.data.toAssistantMessageParam
 import kotlinx.serialization.json.JsonArray
@@ -62,6 +63,28 @@ fun estimateTextTokens(text: String): Int {
     }
     val ascii = text.length - nonAscii
     return ceil(ascii / 3.0 + nonAscii * 1.25).toInt()
+}
+
+/**
+ * 字段级合并用量：新帧出现的非空字段覆盖，缺失保留上一帧。
+ * 用于 message_delta 仅带 output_tokens 累计值时，不丢失 message_start 带来的 input/cache 用量。
+ */
+internal fun mergeTokenUsage(
+    prev: TokenUsage?,
+    inputTokens: Int?,
+    outputTokens: Int?,
+    cacheReadTokens: Int?,
+    cacheCreationTokens: Int?,
+): TokenUsage? {
+    val next = TokenUsage(
+        inputTokens = inputTokens ?: prev?.inputTokens,
+        outputTokens = outputTokens ?: prev?.outputTokens,
+        cacheReadTokens = cacheReadTokens ?: prev?.cacheReadTokens,
+        cacheCreationTokens = cacheCreationTokens ?: prev?.cacheCreationTokens,
+    )
+    return if (next.inputTokens == null && next.outputTokens == null &&
+        next.cacheReadTokens == null && next.cacheCreationTokens == null
+    ) prev else next
 }
 
 private fun estimateAttachmentTokens(file: FileAttachment): Int {
@@ -250,7 +273,7 @@ internal fun buildRequestMessages(
             if (user.content.isNotEmpty() || user.files.any { !it.serverId.isNullOrEmpty() }) {
                 appendReminder(reply.latestReminder)
                 list.add(toUserMessageJson(user))
-                val assistantJson = toAssistantMessageParam(reply)
+                val assistantJson = toAssistantMessageParam(reply, trimLongToolResults = true)
                 lastHistoryAssistantIdx = list.size
                 list.add(assistantJson)
             }

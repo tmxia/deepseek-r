@@ -84,6 +84,16 @@ data class Source(
     val siteIcon: String? = null,
 )
 
+/** 服务端本轮用量（Anthropic 协议口径，字段缺失时为 null）。 */
+@Immutable
+@Serializable
+data class TokenUsage(
+    val inputTokens: Int? = null,
+    val outputTokens: Int? = null,
+    val cacheReadTokens: Int? = null,
+    val cacheCreationTokens: Int? = null,
+)
+
 @Immutable
 @Serializable
 data class ReplyError(
@@ -127,6 +137,7 @@ sealed class Message {
         val stopReason: String? = null,
         val error: ReplyError? = null,
         val reaction: String? = null,
+        val usage: TokenUsage? = null,
         override val parentId: String? = null,
         override val selectedChildId: String? = null,
     ) : Message()

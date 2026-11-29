@@ -23,11 +23,13 @@ import io.github.lijiahua1024.dsnative.api.isStandardJpegOrPng
 import io.github.lijiahua1024.dsnative.api.isTransientRetryableError
 import io.github.lijiahua1024.dsnative.api.isUnauthorizedError
 import io.github.lijiahua1024.dsnative.api.latestReminderText
+import io.github.lijiahua1024.dsnative.api.mergeTokenUsage
 import io.github.lijiahua1024.dsnative.api.webpFilename
 import io.github.lijiahua1024.dsnative.data.FileAttachment
 import io.github.lijiahua1024.dsnative.data.Message
 import io.github.lijiahua1024.dsnative.data.ReplyBlock
 import io.github.lijiahua1024.dsnative.data.ReplyStatus
+import io.github.lijiahua1024.dsnative.data.TokenUsage
 import io.github.lijiahua1024.dsnative.data.atomicWriteText
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -211,6 +213,27 @@ class ApiProtocolTest {
         assertTrue(isInsufficientBalanceError(ApiError(ApiErrorKind.HTTP, "no money", status = 402)))
         assertFalse(isTransientRetryableError(ApiError(ApiErrorKind.HTTP, "forbidden", status = 403)))
         assertTrue(FALLBACK_THINKING_OUTPUT_TOKENS > FALLBACK_NON_THINKING_OUTPUT_TOKENS)
+    }
+
+    @Test
+    fun mergeTokenUsageKeepsInputCacheWhenDeltaOnlyCarriesOutput() {
+        // message_start：带 input 与 cache 用量，output 初始为 0（按缺失处理）。
+        val start = mergeTokenUsage(null, 1200, null, 800, 100)
+        assertEquals(1200, start?.inputTokens)
+        assertEquals(800, start?.cacheReadTokens)
+        assertEquals(100, start?.cacheCreationTokens)
+        assertNull(start?.outputTokens)
+
+        // message_delta：仅带 output 累计值，不应丢掉首帧的 input/cache。
+        val delta = mergeTokenUsage(start, null, 350, null, null)
+        assertEquals(1200, delta?.inputTokens)
+        assertEquals(800, delta?.cacheReadTokens)
+        assertEquals(100, delta?.cacheCreationTokens)
+        assertEquals(350, delta?.outputTokens)
+
+        // 全空帧保留上一帧；prev 为 null 且全空时返回 null。
+        assertEquals(delta, mergeTokenUsage(delta, null, null, null, null))
+        assertNull(mergeTokenUsage(null, null, null, null, null))
     }
 
     @Test

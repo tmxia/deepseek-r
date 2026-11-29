@@ -31,6 +31,7 @@ import io.github.lijiahua1024.dsnative.api.isTransientRetryableError
 import io.github.lijiahua1024.dsnative.api.isUnauthorizedError
 import io.github.lijiahua1024.dsnative.api.isUploadParseFailed
 import io.github.lijiahua1024.dsnative.api.latestReminderText
+import io.github.lijiahua1024.dsnative.api.mergeTokenUsage
 import io.github.lijiahua1024.dsnative.api.openMessageStreamRaw
 import io.github.lijiahua1024.dsnative.api.prepareImageForUpload
 import io.github.lijiahua1024.dsnative.api.uploadFile
@@ -52,6 +53,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -72,7 +74,6 @@ import java.util.concurrent.ConcurrentHashMap
 private const val STREAM_FLUSH_INTERVAL_MS = 100L
 
 /** 流式空闲超时：连续这段时间收不到任何 SSE 帧（含 ping 保活）判定连接卡死。 */
-private const val IDLE_STREAM_TIMEOUT_MS = 120_000L
 
 /** sessions 排序：updatedAt 新→旧 */
 private fun sortSessions(sessions: List<SessionSummary>) = sessions.sortedByDescending { it.updatedAt }
@@ -129,10 +130,34 @@ internal fun atomicWriteText(target: File, content: String) {
     }
 }
 
+/** 历史回传时，单个工具结果块内长文本叶子的字符上限（ref GitHubM context.ts 1500 字符裁剪）。 */
+private const val HISTORY_TOOL_RESULT_MAX_CHARS = 1500
+
+/** 递归裁剪 Json 内超长字符串叶子：保留首尾并标注截断；非字符串值与短文本原样保留。 */
+private fun trimLongToolText(element: JsonElement, maxChars: Int): JsonElement = when (element) {
+    is JsonPrimitive -> {
+        if (!element.isString) element
+        else {
+            val text = element.content
+            if (text.length <= maxChars) element
+            else JsonPrimitive(
+                text.take(maxChars / 2) +
+                    "\n\n…（较早工具结果已截断，原长度 ${text.length} 字符）\n\n" +
+                    text.takeLast(maxChars / 2),
+            )
+        }
+    }
+    is JsonArray -> JsonArray(element.map { trimLongToolText(it, maxChars) })
+    is JsonObject -> JsonObject(element.mapValues { (_, value) -> trimLongToolText(value, maxChars) })
+    else -> element
+}
+
 internal fun toAssistantMessageParam(
     reply: Message.Assistant,
     prefix: Boolean = false,
     thinking: Boolean = false,
+    /** 历史回传时裁剪较早轮次超长工具结果文本；当前轮续接（prefix）不裁剪。 */
+    trimLongToolResults: Boolean = false,
 ): JsonObject {
     val content = mutableListOf<JsonObject>()
     val unsignedReadLinks = HashSet<String>()
@@ -193,15 +218,18 @@ internal fun toAssistantMessageParam(
                 val payload = block.payload
                 val pType = (payload["type"] as? JsonPrimitive)?.content
                 val pKind = (payload["kind"] as? JsonPrimitive)?.content
+                val trimmedPayload = if (trimLongToolResults) {
+                    trimLongToolText(payload, HISTORY_TOOL_RESULT_MAX_CHARS) as JsonObject
+                } else payload
                 if (pType == "server_tool_use" && pKind == "read_link") {
                     val id = (payload["id"] as? JsonPrimitive)?.content
                     if (id == null || id !in unsignedReadLinks) {
-                        content.add(payload)
+                        content.add(trimmedPayload)
                     }
                 } else if (pType == "web_fetch_tool_result" && pKind == "read_link") {
                     val toolUseId = (payload["tool_use_id"] as? JsonPrimitive)?.content
                     if (toolUseId == null || toolUseId !in unsignedReadLinks) {
-                        content.add(payload)
+                        content.add(trimmedPayload)
                     }
                 }
             }
@@ -1275,9 +1303,10 @@ class ChatStore(
                     }
                     activeStreams[sessionId] = stream
                     try {
+                        val idleTimeoutMs = settings.idleTimeoutSec.value.coerceIn(30, 600) * 1000L
                         val blockIndexes = mutableMapOf<Int, Int>()
                         while (true) {
-                            val event = withTimeoutOrNull(IDLE_STREAM_TIMEOUT_MS) { stream.nextEvent() }
+                            val event = withTimeoutOrNull(idleTimeoutMs) { stream.nextEvent() }
                             ?: run {
                                 stream.close()
                                 throw ApiError(ApiErrorKind.NETWORK, "idle_timeout")
@@ -1470,6 +1499,20 @@ class ChatStore(
         }
     }
 
+    /** 字段级合并用量：新帧出现且为正的字段覆盖，缺失/0 保留上一帧，避免 message_delta 只带 output 时丢掉 input/cache。 */
+    private fun mergeUsage(prev: TokenUsage?, raw: JSONObject?): TokenUsage? {
+        if (raw == null) return prev
+        fun num(key: String): Int? =
+            if (raw.has(key) && !raw.isNull(key)) raw.optInt(key).takeIf { it > 0 } else null
+        return mergeTokenUsage(
+            prev,
+            num("input_tokens"),
+            num("output_tokens"),
+            num("cache_read_input_tokens"),
+            num("cache_creation_input_tokens"),
+        )
+    }
+
     private fun applyEvent(
         reply: Message.Assistant,
         type: String,
@@ -1479,7 +1522,10 @@ class ChatStore(
         val next = if (reply.status == ReplyStatus.STREAMING) reply else reply.copy(status = ReplyStatus.STREAMING)
         val now = System.currentTimeMillis()
         return when (type) {
-            "message_start" -> next
+            "message_start" -> {
+                val raw = payload.optJSONObject("message")?.optJSONObject("usage")
+                next.copy(usage = mergeUsage(next.usage, raw))
+            }
             "content_block_start" -> {
                 val index = payload.optInt("index")
                 blockIndexes.remove(index)
@@ -1535,7 +1581,10 @@ class ChatStore(
             }
             "message_delta" -> {
                 val delta = payload.optJSONObject("delta")
-                next.copy(stopReason = delta?.optString("stop_reason") ?: next.stopReason)
+                next.copy(
+                    stopReason = delta?.optString("stop_reason") ?: next.stopReason,
+                    usage = mergeUsage(next.usage, payload.optJSONObject("usage")),
+                )
             }
             else -> next
         }
