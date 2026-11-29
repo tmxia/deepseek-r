@@ -76,9 +76,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import android.view.WindowManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -851,34 +849,10 @@ fun ImagePreviewDialog(
             // 主题底，是打开跳闪与关闭闪屏的主要来源；windowAnimations=0 即不播窗口动画。
             w.attributes = w.attributes.apply { windowAnimations = 0 }
             WindowInsetsControllerCompat(w, w.decorView).apply {
-                systemBarsBehavior =
-                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 isAppearanceLightStatusBars = false
                 isAppearanceLightNavigationBars = false
-                hide(WindowInsetsCompat.Type.systemBars())
             }
-            // 进入即铺满窗口，避免首帧仍按 wrap_content 测量、再被布局回调撑满造成的尺寸跳变；
-            // 监听回调仅作兜底，防止 DialogWrapper 后续再次改写窗口尺寸。
-            w.setLayout(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
-            )
-            val fill = {
-                val lp = w.attributes
-                if (lp.width != WindowManager.LayoutParams.MATCH_PARENT ||
-                    lp.height != WindowManager.LayoutParams.MATCH_PARENT) {
-                    w.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
-                        WindowManager.LayoutParams.MATCH_PARENT)
-                }
-            }
-            val fillRunnable = Runnable { fill() }
-            val layoutListener = android.view.View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fill() }
-            w.decorView.post(fillRunnable)
-            w.decorView.addOnLayoutChangeListener(layoutListener)
-            onDispose {
-                w.decorView.removeCallbacks(fillRunnable)
-                w.decorView.removeOnLayoutChangeListener(layoutListener)
-            }
+            onDispose { }
         }
         // 根背景首帧即不透明纯黑：不再做整体 alpha 淡入/缩放，避免打开过程的跳变。
         Box(Modifier.fillMaxSize().background(Color.Black)) {
