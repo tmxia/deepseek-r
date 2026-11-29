@@ -735,7 +735,7 @@ private fun SettingsGroup(label: String?, card: Color, muted: Color, topGap: and
         }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(card)) { content() }
     }
-    Spacer(Modifier.height(28.dp))
+    Spacer(Modifier.height(14.dp))
 }
 
 // ref .row: minH48, padding 0 15px 0 16px, gap 12, font 16; icon box 22 (svg 18)
@@ -1099,28 +1099,23 @@ private fun DataPage(
             append(if (Strings.isZh()) "。" else ".")
         },
         fontSize = 13.sp, lineHeight = 21.sp, color = muted,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 29.3.dp)
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)
             .clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(privacyUrl))) })
-    // caption text metrics land the first card ~7px higher than the reference; extra ~2.3dp compensates
     SettingsGroup(null, card, muted) {
         SettingsRow(c, muted, Strings.get("exportAllLabel"), enabled = !busy) { onPage("export") }
-    }
-    SettingsGroup(null, card, muted) {
         SettingsRow(c, muted, Strings.get("settingsDeleteAll"), danger = true, arrow = false, enabled = !busy) { confirmDeleteAll = true }
-    }
-    SettingsGroup(null, card, muted) {
         SettingsRow(c, muted, Strings.get("historyImport"), arrow = false, enabled = !busy) {
             importLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
         }
     }
     if (busy) {
         Text(Strings.get("historyImporting"), fontSize = 13.sp, lineHeight = 21.sp,
-            color = muted, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 27.dp))
+            color = muted, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp))
     } else importOutcome?.let { outcome ->
         val (msg, isError) = formatImportOutcome(outcome)
         Text(msg, fontSize = 13.sp, lineHeight = 21.sp,
             color = if (isError) c.stateErrorPrimary else muted,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 27.dp))
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp))
     }
     if (confirmDeleteAll) {
         DsConfirmDialog(
@@ -1243,8 +1238,8 @@ private fun PersonalizationPage(c: io.github.lijiahua1024.dsnative.theme.DsColor
             RefSwitch(foldThinking) { settings.setFoldThinking(it) }
         }
     }
-    Text(Strings.get("settingsAutoFoldCaption"), fontSize = 16.sp, lineHeight = 24.sp, color = muted,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 27.dp))
+    Text(Strings.get("settingsAutoFoldCaption"), fontSize = 13.sp, lineHeight = 19.sp, color = muted,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp))
 }
 
 @Composable
@@ -1304,9 +1299,7 @@ private fun ExportPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: 
                 busy = false
             }
         }
-    }
-    if (archive != null) {
-        SettingsGroup(null, card, muted) {
+        if (archive != null) {
             SettingsRow(c, muted, Strings.get("exportSaveDevice"), arrow = false, enabled = !busy) {
                 saveLauncher.launch(archive!!)
             }
@@ -1319,7 +1312,7 @@ private fun ExportPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: 
             else -> Strings.get(if (sessions.isEmpty()) "androidNoChats" else "historyExportDescription")
         },
         fontSize = 13.sp, lineHeight = 21.sp, color = muted,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 27.dp))
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp))
 }
 
 @Composable
