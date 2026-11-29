@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  允许明文 HTTP：用户可在设置中填写 http:// 自建/中转端点。
+  官方地址 api.deepseek.com 仍走 HTTPS；仅信任系统 CA。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

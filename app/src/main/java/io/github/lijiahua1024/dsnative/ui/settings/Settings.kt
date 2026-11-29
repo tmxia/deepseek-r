@@ -52,6 +52,7 @@ import io.github.lijiahua1024.dsnative.api.balanceCurrencySymbol
 import io.github.lijiahua1024.dsnative.api.cacheAccountBalance
 import io.github.lijiahua1024.dsnative.api.fetchAccountBalance
 import io.github.lijiahua1024.dsnative.api.lastCachedBalance
+import io.github.lijiahua1024.dsnative.api.normalizeOrigin
 import io.github.lijiahua1024.dsnative.data.ChatStore
 import io.github.lijiahua1024.dsnative.data.CrashLog
 import io.github.lijiahua1024.dsnative.data.DebugLog
@@ -966,6 +967,144 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
                     )
                 }
             }
+        }
+
+        // ── 模型 / 接口地址 / 连接测试 ──────────────────────────────
+        val savedModel by settings.modelName.collectAsState()
+        val savedOrigin by settings.customOrigin.collectAsState()
+        var editingModel by remember { mutableStateOf(false) }
+        var editingOrigin by remember { mutableStateOf(false) }
+        var draftModel by remember { mutableStateOf("") }
+        var draftOrigin by remember { mutableStateOf("") }
+        var testing by remember { mutableStateOf(false) }
+        var testError by remember { mutableStateOf<String?>(null) }
+        var testOkMs by remember { mutableStateOf<Long?>(null) }
+
+        SettingsRow(c, muted, Strings.get("settingsModelLabel"),
+            value = savedModel.ifBlank { Strings.get("settingsModelDefault") }) {
+            draftModel = savedModel
+            editingOrigin = false
+            testError = null; testOkMs = null
+            editingModel = !editingModel
+        }
+        if (editingModel) {
+            Row(
+                Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                    .padding(start = 16.dp, end = 15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                androidx.compose.foundation.text.BasicTextField(
+                    value = draftModel,
+                    onValueChange = { draftModel = it; testError = null; testOkMs = null },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = c.labelPrimary),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(c.brandPrimary),
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { inner ->
+                        if (draftModel.isEmpty()) Text(Strings.get("settingsModelPlaceholder"), fontSize = 16.sp, color = muted)
+                        inner()
+                    },
+                )
+                Text(
+                    Strings.get("confirm"),
+                    fontSize = 16.sp,
+                    color = c.brandPrimary,
+                    modifier = Modifier.clickable {
+                        settings.setModelName(draftModel.trim())
+                        editingModel = false
+                        DsToast.show(Strings.get("settingsModelSaved"))
+                    },
+                )
+            }
+        }
+
+        SettingsRow(c, muted, Strings.get("settingsOriginLabel"),
+            value = savedOrigin.ifBlank { Strings.get("settingsOriginDefault") }) {
+            draftOrigin = savedOrigin
+            editingModel = false
+            testError = null; testOkMs = null
+            editingOrigin = !editingOrigin
+        }
+        if (editingOrigin) {
+            Column(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                        .padding(start = 16.dp, end = 15.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = draftOrigin,
+                        onValueChange = { draftOrigin = it; testError = null; testOkMs = null },
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = c.labelPrimary),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(c.brandPrimary),
+                        modifier = Modifier.weight(1f),
+                        decorationBox = { inner ->
+                            if (draftOrigin.isEmpty()) Text(Strings.get("settingsOriginPlaceholder"), fontSize = 16.sp, color = muted)
+                            inner()
+                        },
+                    )
+                    Text(
+                        Strings.get("confirm"),
+                        fontSize = 16.sp,
+                        color = c.brandPrimary,
+                        modifier = Modifier.clickable {
+                            val cleaned = draftOrigin.trim()
+                            if (cleaned.isNotEmpty() && normalizeOrigin(cleaned) == null) {
+                                testError = Strings.get("originInvalid")
+                                return@clickable
+                            }
+                            settings.setCustomOrigin(cleaned)
+                            editingOrigin = false
+                            DsToast.show(Strings.get("settingsOriginSaved"))
+                        },
+                    )
+                }
+                testError?.let { msg ->
+                    Text(msg, fontSize = 13.sp, color = c.stateErrorPrimary,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
+                }
+            }
+        }
+
+        // 连接测试：跟随已保存的接口地址与 API Key。
+        Row(
+            Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                .padding(start = 16.dp, end = 15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                Strings.get("connectionTest"),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (apiKey != null && !testing) c.brandPrimary else muted,
+                modifier = Modifier.weight(1f).clickable(enabled = apiKey != null && !testing) {
+                    val key = apiKey ?: return@clickable
+                    testing = true; testError = null; testOkMs = null
+                    val started = System.currentTimeMillis()
+                    scope.launch {
+                        try {
+                            verifyApiKey(key)
+                            testOkMs = System.currentTimeMillis() - started
+                        } catch (e: Exception) {
+                            testError = verifyErrorMessage(e)
+                        }
+                        testing = false
+                    }
+                },
+            )
+            if (testing) Text(Strings.get("connectionTesting"), fontSize = 14.sp, color = muted)
+        }
+        testOkMs?.let { ms ->
+            Text(Strings.get("connectionOk", "ms" to ms), fontSize = 13.sp, color = c.labelPrimary,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
+        }
+        testError?.let { msg ->
+            if (!editingOrigin) Text(msg, fontSize = 13.sp, color = c.stateErrorPrimary,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
         }
         if (apiKey != null) {
             // ref BalancePanel：总余额 + 赠金/充值分项，支持手动刷新；后台刷新失败保留旧值。

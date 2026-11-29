@@ -6,6 +6,8 @@ import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
+import io.github.lijiahua1024.dsnative.api.ApiBase
+import io.github.lijiahua1024.dsnative.api.MODEL
 
 enum class ThemePreference { LIGHT, DARK, SYSTEM }
 enum class LocalePreference { SYSTEM, ZH_CN, EN_US }
@@ -89,6 +91,22 @@ class SettingsStore(context: Context) {
     /** SSE 空闲超时（秒）：长时间 reasoning 不会被总时长硬切；阈值可配，默认 300s，范围 30–600s。 */
     private val _idleTimeoutSec = MutableStateFlow(readIdleTimeoutSec())
     val idleTimeoutSec: StateFlow<Int> = _idleTimeoutSec
+
+    /** 模型 ID；空串回落内置默认 [MODEL]。仅手动填写，不做拉取下拉。 */
+    private val _modelName = MutableStateFlow(prefs.getString("model-name", "") ?: "")
+    val modelName: StateFlow<String> = _modelName
+
+    /** 自定义接口地址（scheme://host[:port]）；空串走官方默认。 */
+    private val _customOrigin = MutableStateFlow(prefs.getString("custom-origin", "") ?: "")
+    val customOrigin: StateFlow<String> = _customOrigin
+
+    /** 当前生效模型：配置为空时回落内置默认模型。 */
+    val currentModel: String get() = _modelName.value.ifBlank { MODEL }
+
+    init {
+        // 启动时把已保存的自定义端点注入 API 层；空值由 ApiBase 归一化为回落官方。
+        ApiBase.setCustomOrigin(_customOrigin.value)
+    }
 
     private fun readAccountProfile(): AccountProfile = try {
         val raw = prefs.getString("account-profile", null) ?: return AccountProfile()
@@ -208,6 +226,19 @@ class SettingsStore(context: Context) {
         val clamped = value.coerceIn(30, 600)
         prefs.edit { putInt("idle-timeout-sec", clamped) }
         _idleTimeoutSec.value = clamped
+    }
+
+    fun setModelName(value: String) {
+        val cleaned = value.trim()
+        prefs.edit { putString("model-name", cleaned) }
+        _modelName.value = cleaned
+    }
+
+    fun setCustomOrigin(value: String) {
+        val cleaned = value.trim()
+        prefs.edit { putString("custom-origin", cleaned) }
+        _customOrigin.value = cleaned
+        ApiBase.setCustomOrigin(cleaned)
     }
 
     fun setAccountProfile(profile: AccountProfile): Boolean {

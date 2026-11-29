@@ -12,7 +12,6 @@ import io.github.lijiahua1024.dsnative.api.MANY_IMAGES_COUNT
 import io.github.lijiahua1024.dsnative.api.MANY_IMAGES_MAX_EDGE
 import io.github.lijiahua1024.dsnative.api.MAX_IMAGE_EDGE
 import io.github.lijiahua1024.dsnative.api.MAX_OUTPUT_TOKENS
-import io.github.lijiahua1024.dsnative.api.MODEL
 import io.github.lijiahua1024.dsnative.api.SYSTEM_PROMPT
 import io.github.lijiahua1024.dsnative.api.StreamSession
 import io.github.lijiahua1024.dsnative.api.TRANSIENT_RETRY_LIMIT
@@ -755,7 +754,7 @@ class ChatStore(
     private fun createReply(): Message.Assistant = Message.Assistant(
         id = createId(),
         createdAt = System.currentTimeMillis(),
-        model = MODEL,
+        model = settings.currentModel,
         thinking = _thinkingCurrent,
         search = _searchCurrent,
         prefix = true,
@@ -1168,7 +1167,7 @@ class ChatStore(
             persist(sessionId)
 
             val key = settings.apiKey.value ?: ""
-            val activeModel = initial.model ?: MODEL
+            val activeModel = initial.model ?: settings.currentModel
             val prefixThinking = prefix?.thinking ?: settings.thinking.value
             val fallbackOutputCap = if (initial.thinking) {
                 FALLBACK_THINKING_OUTPUT_TOKENS

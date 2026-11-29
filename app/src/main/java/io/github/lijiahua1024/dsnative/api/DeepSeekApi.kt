@@ -35,6 +35,43 @@ object ApiOrigin {
         else API_ORIGIN
 }
 
+/**
+ * 对话/文件/校验请求使用的服务地址：用户在设置里填写的自定义端点优先，
+ * 未填写时回落到 [ApiOrigin]（debug 注入 > 构建期默认官方地址）。
+ * 余额、TTS、ASR 等官方工具端点不跟随自定义端点，仍走 [ApiOrigin.get]。
+ */
+object ApiBase {
+    @Volatile
+    private var custom: String? = null
+
+    fun setCustomOrigin(raw: String?) {
+        custom = normalizeOrigin(raw)
+    }
+
+    fun apiOrigin(): String = custom ?: ApiOrigin.get()
+}
+
+/**
+ * 归一化自定义端点：仅保留 scheme://host[:port]，剥除路径/查询/尾斜杠；
+ * 只接受 http/https。非法或空输入返回 null（回落官方地址）。
+ */
+internal fun normalizeOrigin(raw: String?): String? {
+    val trimmed = raw?.trim().orEmpty()
+    if (trimmed.isEmpty()) return null
+    val candidates = if (trimmed.contains("://")) listOf(trimmed) else listOf("https://$trimmed", "http://$trimmed")
+    for (candidate in candidates) {
+        try {
+            val uri = java.net.URI(candidate)
+            val scheme = uri.scheme?.lowercase()
+            val host = uri.host
+            if ((scheme == "http" || scheme == "https") && !host.isNullOrEmpty()) {
+                return if (uri.port == -1) "$scheme://$host" else "$scheme://$host:${uri.port}"
+            }
+        } catch (_: Exception) { }
+    }
+    return null
+}
+
 const val MODEL = "deepseek-flash"
 const val MAX_OUTPUT_TOKENS = 393_216
 const val SYSTEM_PROMPT = "该助手为DeepSeek，由深度求索公司创造。"
@@ -86,10 +123,10 @@ private fun readErrorDetail(body: String, fallback: String): Pair<String, String
     }
 }
 
-/** GET /models 校验 API Key（不产生费用） */
-suspend fun verifyApiKey(apiKey: String): Unit = withContext(Dispatchers.IO) {
+/** GET /models 校验 API Key（不产生费用）；origin 缺省跟随自定义端点。 */
+suspend fun verifyApiKey(apiKey: String, origin: String = ApiBase.apiOrigin()): Unit = withContext(Dispatchers.IO) {
     val request = Request.Builder()
-        .url("${ApiOrigin.get()}/models")
+        .url("$origin/models")
         .header("Authorization", "Bearer $apiKey")
         .get()
         .build()
@@ -151,7 +188,7 @@ suspend fun uploadFile(
         file.asRequestBody((mimeType.ifEmpty { "application/octet-stream" }).toMediaType()),
     )
     val request = Request.Builder()
-        .url("${ApiOrigin.get()}/anthropic/v1/files")
+        .url("${ApiBase.apiOrigin()}/anthropic/v1/files")
         .header("x-api-key", apiKey)
         // ref anthropicHeaders(beta=true)：Files API 必带
         .header("anthropic-beta", FILES_BETA)
@@ -183,7 +220,7 @@ suspend fun deleteFile(apiKey: String, fileId: String): Unit = withContext(Dispa
         .build()
     val encoded = java.net.URLEncoder.encode(fileId, "UTF-8").replace("+", "%20")
     val request = Request.Builder()
-        .url("${ApiOrigin.get()}/anthropic/v1/files/$encoded")
+        .url("${ApiBase.apiOrigin()}/anthropic/v1/files/$encoded")
         .header("x-api-key", apiKey)
         .header("anthropic-beta", FILES_BETA)
         .delete()
@@ -266,7 +303,7 @@ suspend fun openMessageStreamRaw(
     hasFiles: Boolean,
 ): StreamSession = withContext(Dispatchers.IO) {
     val request = Request.Builder()
-        .url("${ApiOrigin.get()}/anthropic/v1/messages")
+        .url("${ApiBase.apiOrigin()}/anthropic/v1/messages")
         .header("x-api-key", apiKey)
         .apply { if (hasFiles) header("anthropic-beta", FILES_BETA) }
         .header("Content-Type", "application/json")
