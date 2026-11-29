@@ -55,6 +55,7 @@ import io.github.lijiahua1024.dsnative.R
 import io.github.lijiahua1024.dsnative.data.ChatStore
 import io.github.lijiahua1024.dsnative.data.DraftAttachment
 import io.github.lijiahua1024.dsnative.data.DebugLog
+import io.github.lijiahua1024.dsnative.data.Message
 import io.github.lijiahua1024.dsnative.data.SettingsStore
 import io.github.lijiahua1024.dsnative.theme.DsTheme
 import io.github.lijiahua1024.dsnative.theme.Strings
@@ -72,6 +73,13 @@ internal fun showDisabledSend(
     isStreaming: Boolean,
 ): Boolean = false
 
+/** 编辑 / 普通发送的可提交判定：非流式且文本非空或存在附件。 */
+internal fun canSubmitEditedMessage(
+    draft: String,
+    files: List<*>,
+    isStreaming: Boolean,
+): Boolean = !isStreaming && (draft.trim().isNotEmpty() || files.isNotEmpty())
+
 // Android composer per ChatInput.module.css [data-android] .wrapper: radius
 // 30px, font 16.75px, 1px border color-mix(currentColor 7%), shadow
 // 0 10px 22px 7% / 0 1px 4px 4%; textarea padding-top 14.75px padding-inline
@@ -79,7 +87,12 @@ internal fun showDisabledSend(
 // font 14/20 w400; right gap 0; send/stop 30px circle margin-right 7px.
 @SuppressLint("ProduceStateDoesNotAssignValue")
 @Composable
-fun ChatInput(settings: SettingsStore, chatStore: ChatStore) {
+fun ChatInput(
+    settings: SettingsStore,
+    chatStore: ChatStore,
+    editTarget: Message.User? = null,
+    onExitEdit: () -> Unit = {},
+) {
     val c = DsTheme.colors
     val activeId by chatStore.activeId.collectAsState()
     var text by remember(activeId) { mutableStateOf(chatStore.draft(activeId)) }
@@ -121,6 +134,49 @@ fun ChatInput(settings: SettingsStore, chatStore: ChatStore) {
     // ref android: send 按钮只在 draftReady（文本非空或附件就绪）时出现；
     // 本地附件即时就绪
     val canSend = (text.isNotBlank() || atts.isNotEmpty()) && !isStreaming
+    // 编辑态：复用主输入框，不弹独立浮层。进入时把原消息内容与附件载入草稿槽位，
+    // 文本框 / 附件行 / 附件面板沿用现有逻辑；提交走 editMessage，取消清空草稿退出。
+    val editing = editTarget != null
+    LaunchedEffect(editTarget?.id) {
+        val t = editTarget ?: return@LaunchedEffect
+        chatStore.clearDraft(activeId)
+        chatStore.setDraft(activeId, t.content)
+        chatStore.addDraftAttachments(activeId, t.files.map { f ->
+            DraftAttachment(
+                id = f.id, name = f.name, mimeType = f.mimeType,
+                isImage = f.isImage, localPath = f.localPath ?: "",
+            )
+        })
+    }
+    fun cancelEdit() {
+        runCatching { focusManager.clearFocus(); keyboardController?.hide() }
+        chatStore.clearDraft(activeId)
+        onExitEdit()
+    }
+    // 进入编辑态自动聚焦文本框并弹出键盘，与原编辑入口的唤起口径一致。
+    LaunchedEffect(editing) {
+        if (editing) {
+            try { focusRequester.requestFocus() } catch (_: IllegalStateException) {}
+            runCatching { keyboardController?.show() }
+                .exceptionOrNull()?.let { DebugLog.exception("input", it) }
+        }
+    }
+    // 编辑态按系统返回先取消编辑，不直接离开会话。
+    androidx.activity.compose.BackHandler(enabled = editing) { cancelEdit() }
+    fun submitEdit() {
+        val t = editTarget ?: return
+        val sid = activeId ?: return
+        val nextFiles = atts.mapNotNull { d ->
+            t.files.firstOrNull { it.id == d.id } ?: run {
+                val len = try { java.io.File(d.localPath).length() } catch (_: Exception) { 0L }
+                d.toFileAttachment(len)
+            }
+        }
+        runCatching { focusManager.clearFocus(); keyboardController?.hide() }
+        chatStore.editMessage(sid, t.id, text.trim(), nextFiles)
+        chatStore.clearDraft(sid)
+        onExitEdit()
+    }
     var showAttachments by remember { mutableStateOf(false) }
     var previewAtt by remember { mutableStateOf<DraftAttachment?>(null) }
     // 预览器「替换」时记录待被替换的草稿，选图返回后走 replaceDraftAttachment。
@@ -308,7 +364,7 @@ fun ChatInput(settings: SettingsStore, chatStore: ChatStore) {
     ) {
         DraftAttachmentsRow(
             items = atts,
-            showSuggestions = text.isBlank() && atts.any { it.isImage },
+            showSuggestions = !editing && text.isBlank() && atts.any { it.isImage },
             canSend = canSend,
             onRemove = { chatStore.removeDraftAttachment(activeId, it.id) },
             onPreview = { previewAtt = it },
@@ -479,6 +535,17 @@ fun ChatInput(settings: SettingsStore, chatStore: ChatStore) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (editing) {
+                    Text(
+                        Strings.get("cancel"),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = c.labelSecondary,
+                        modifier = Modifier
+                            .clickable { cancelEdit() }
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                    )
+                }
                 TogglePill(Strings.get("thinkingSwitch"), thinking, { settings.setThinking(!thinking) }, R.drawable.ic_think)
                 TogglePill(Strings.get("search"), search, { settings.setSearch(!search) }, R.drawable.ic_globe)
             }
@@ -510,7 +577,7 @@ fun ChatInput(settings: SettingsStore, chatStore: ChatStore) {
             val voicePressed by voiceSrc.collectIsPressedAsState()
             val voiceIcon = if (voiceMode) R.drawable.ic_keyboard_circle else R.drawable.ic_voice_circle
             val voiceDesc = Strings.get(if (voiceMode) "androidSwitchToText" else "voiceInput")
-            if (voiceStatus == VoiceInput.Status.RECORDING) {
+            if (!editing && voiceStatus == VoiceInput.Status.RECORDING) {
                 val haloEnter = remember { androidx.compose.animation.core.Animatable(0f) }
                 val coreEnter = remember { androidx.compose.animation.core.Animatable(0f) }
                 val glyphIn = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -562,7 +629,7 @@ fun ChatInput(settings: SettingsStore, chatStore: ChatStore) {
                     Box(Modifier.size(25.dp).align(Alignment.Center)
                         .semantics { contentDescription = voiceDesc }) {}
                 }
-            } else if (!canSend && !isStreaming) {
+            } else if (!editing && !canSend && !isStreaming) {
                 Box(
                     Modifier.align(Alignment.CenterVertically).size(40.dp, 36.dp)
                         .clickable(voiceSrc, null) {
@@ -588,8 +655,11 @@ fun ChatInput(settings: SettingsStore, chatStore: ChatStore) {
                         Modifier.size(30.dp).clip(CircleShape)
                             .background(c.buttonPrimaryFill)
                             .clickable {
-                                if (isStreaming) chatStore.stopReply(activeId!!)
-                                else sendDraftAndHide(text)
+                                when {
+                                    isStreaming -> chatStore.stopReply(activeId!!)
+                                    editing -> submitEdit()
+                                    else -> sendDraftAndHide(text)
+                                }
                             },
                         contentAlignment = Alignment.Center,
                     ) {

@@ -3,7 +3,7 @@ package io.github.lijiahua1024.dsnative
 import io.github.lijiahua1024.dsnative.data.Message
 import io.github.lijiahua1024.dsnative.data.ReplyBlock
 import io.github.lijiahua1024.dsnative.data.ReplyStatus
-import io.github.lijiahua1024.dsnative.ui.session.canSubmitEditedMessage
+import io.github.lijiahua1024.dsnative.ui.input.canSubmitEditedMessage
 import io.github.lijiahua1024.dsnative.ui.session.formatShareTranscript
 import io.github.lijiahua1024.dsnative.ui.session.selectedShareGroupCount
 import org.junit.Assert.assertEquals

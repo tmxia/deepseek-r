@@ -513,7 +513,12 @@ fun SessionView(
         }
 
         // content caveat + input
-        ChatInput(settings, chatStore)
+        ChatInput(
+            settings = settings,
+            chatStore = chatStore,
+            editTarget = editTarget,
+            onExitEdit = { editTarget = null },
+        )
     }
     }
     sourcesPanel?.let { SearchSourcesPanel(it, numbered = true) { sourcesPanel = null } }
@@ -709,19 +714,6 @@ fun SessionView(
     }
     shareSession?.let { s ->
         MessageShareOverlay(session = s, onClose = { shareSession = null })
-    }
-    editTarget?.let { target ->
-        val s = session
-        if (s != null) {
-            MessageEditOverlay(
-                sessionId = s.id,
-                msg = target,
-                settings = settings,
-                chatStore = chatStore,
-                isStreaming = streaming.contains(s.id),
-                onClose = { editTarget = null },
-            )
-        }
     }
     selectTextTarget?.let { selectedText ->
         TextSelectionOverlay(

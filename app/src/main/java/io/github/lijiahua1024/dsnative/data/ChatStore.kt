@@ -568,6 +568,12 @@ class ChatStore(
         _drafts.value = _drafts.value + (sessionId to text)
     }
 
+    /** 清空指定会话的草稿文本与草稿附件（取消编辑 / 提交编辑后调用）。 */
+    fun clearDraft(sessionId: String?) {
+        _drafts.value = _drafts.value - sessionId
+        _draftAttachments.value = _draftAttachments.value - sessionId
+    }
+
     fun draft(sessionId: String?): String = _drafts.value[sessionId] ?: ""
 
     fun draftAttachments(sessionId: String?): List<DraftAttachment> =
