@@ -368,19 +368,19 @@ fun ChatInput(
             Row(
                 Modifier.fillMaxWidth()
                     .background(c.selector)
-                    .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    .padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     Strings.get("editMessageTitle"),
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
                     fontWeight = FontWeight.Medium,
                     color = c.labelSecondary,
                     modifier = Modifier.weight(1f),
                 )
                 Box(
-                    Modifier.size(28.dp)
+                    Modifier.size(26.dp)
                         .clip(CircleShape)
                         .background(c.interactiveBgHover, CircleShape)
                         .background(DsTheme.pressTint(closePressed, c.interactiveBgHoverAccent), CircleShape)
@@ -392,7 +392,7 @@ fun ChatInput(
                         painterResource(R.drawable.ic_close),
                         Strings.get("discard"),
                         tint = c.labelPrimary,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(14.dp),
                     )
                 }
             }
