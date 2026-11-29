@@ -1642,7 +1642,7 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
                     }
                 }
                 else -> Icon(painterResource(R.drawable.ic_chevron_right), null, tint = c.thinkingDot,
-                    modifier = Modifier.size(17.dp).rotate(chevDeg))
+                    modifier = Modifier.size(14.dp).rotate(chevDeg))
             }
         }
         AnimatedVisibility(expanded,
