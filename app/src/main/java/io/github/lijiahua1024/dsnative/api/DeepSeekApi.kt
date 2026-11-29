@@ -46,6 +46,8 @@ class ApiError(
     message: String,
     val status: Int? = null,
     val code: String? = null,
+    /** 429 响应 Retry-After 头建议的等待秒数；缺失为 null。 */
+    val retryAfterSec: Int? = null,
 ) : Exception(message)
 
 /** 流式事件（Messages API，Anthropic 兼容）；payload 为原始 JSON。 */
@@ -278,10 +280,13 @@ suspend fun openMessageStreamRaw(
         throw ApiError(ApiErrorKind.NETWORK, e.message ?: e.toString())
     }
     if (!response.isSuccessful) {
+        val retryAfter = if (response.code == 429) {
+            response.header("Retry-After")?.trim()?.toIntOrNull()?.takeIf { it > 0 }
+        } else null
         val bodyText = response.body?.string().orEmpty()
         response.close()
         val (msg, code) = readErrorDetail(bodyText, response.message)
-        throw ApiError(ApiErrorKind.HTTP, msg, response.code, code)
+        throw ApiError(ApiErrorKind.HTTP, msg, response.code, code, retryAfter)
     }
     val contentType = response.header("Content-Type") ?: ""
     val responseBody = response.body

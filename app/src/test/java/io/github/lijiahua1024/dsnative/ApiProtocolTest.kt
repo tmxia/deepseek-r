@@ -18,8 +18,10 @@ import io.github.lijiahua1024.dsnative.api.getFileErrorCode
 import io.github.lijiahua1024.dsnative.api.getRejectedFileIdAtPosition
 import io.github.lijiahua1024.dsnative.api.getRejectedImagePosition
 import io.github.lijiahua1024.dsnative.api.isContextOverflow
+import io.github.lijiahua1024.dsnative.api.isInsufficientBalanceError
 import io.github.lijiahua1024.dsnative.api.isStandardJpegOrPng
 import io.github.lijiahua1024.dsnative.api.isTransientRetryableError
+import io.github.lijiahua1024.dsnative.api.isUnauthorizedError
 import io.github.lijiahua1024.dsnative.api.latestReminderText
 import io.github.lijiahua1024.dsnative.api.webpFilename
 import io.github.lijiahua1024.dsnative.data.FileAttachment
@@ -198,6 +200,16 @@ class ApiProtocolTest {
         assertTrue(isContextOverflow(ApiError(ApiErrorKind.HTTP, "overflow", status = 400, code = "context_length_exceeded")))
         assertEquals(1000L, backoffDelayMs(0))
         assertEquals(2000L, backoffDelayMs(1))
+        // Retry-After 优先于指数退避，并封顶 60s；缺失时回退指数。
+        assertEquals(5000L, backoffDelayMs(0, retryAfterSec = 5))
+        assertEquals(60_000L, backoffDelayMs(0, retryAfterSec = 90))
+        assertEquals(1000L, backoffDelayMs(0, retryAfterSec = null))
+        // 鉴权 401/403、余额 402 分类；均不可瞬时重试。
+        assertTrue(isUnauthorizedError(ApiError(ApiErrorKind.HTTP, "bad key", status = 401)))
+        assertTrue(isUnauthorizedError(ApiError(ApiErrorKind.HTTP, "forbidden", status = 403)))
+        assertFalse(isUnauthorizedError(ApiError(ApiErrorKind.HTTP, "no money", status = 402)))
+        assertTrue(isInsufficientBalanceError(ApiError(ApiErrorKind.HTTP, "no money", status = 402)))
+        assertFalse(isTransientRetryableError(ApiError(ApiErrorKind.HTTP, "forbidden", status = 403)))
         assertTrue(FALLBACK_THINKING_OUTPUT_TOKENS > FALLBACK_NON_THINKING_OUTPUT_TOKENS)
     }
 

@@ -26,7 +26,9 @@ import io.github.lijiahua1024.dsnative.api.getRejectedFileIdAtPosition
 import io.github.lijiahua1024.dsnative.api.getRejectedImagePosition
 import io.github.lijiahua1024.dsnative.api.isContextOverflow
 import io.github.lijiahua1024.dsnative.api.isExtendedInputTooLong
+import io.github.lijiahua1024.dsnative.api.isInsufficientBalanceError
 import io.github.lijiahua1024.dsnative.api.isTransientRetryableError
+import io.github.lijiahua1024.dsnative.api.isUnauthorizedError
 import io.github.lijiahua1024.dsnative.api.isUploadParseFailed
 import io.github.lijiahua1024.dsnative.api.latestReminderText
 import io.github.lijiahua1024.dsnative.api.openMessageStreamRaw
@@ -47,6 +49,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -67,6 +70,9 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** 流式回复 UI 刷新间隔（ms）：聚合 chunk 后再重组；解析已后台化，主线程刷新可更细密。 */
 private const val STREAM_FLUSH_INTERVAL_MS = 100L
+
+/** 流式空闲超时：连续这段时间收不到任何 SSE 帧（含 ping 保活）判定连接卡死。 */
+private const val IDLE_STREAM_TIMEOUT_MS = 120_000L
 
 /** sessions 排序：updatedAt 新→旧 */
 private fun sortSessions(sessions: List<SessionSummary>) = sessions.sortedByDescending { it.updatedAt }
@@ -1155,6 +1161,9 @@ class ChatStore(
             var fileInvalidRetries = 0
             var imageRepairRetries = 0
             var transientRetries = 0
+            // 断流后带已生成前缀自动续传的闸门：整条回复只续传一次。
+            var resumePrefix: Message.Assistant? = prefix
+            var resumedOnce = false
 
             val summarizeFn: suspend (SummaryRequestInput) -> String? = { req ->
                 requestContextSummary(key, activeModel, req)
@@ -1220,7 +1229,10 @@ class ChatStore(
                     }
 
                     val sendQuestion = reducedInput?.question ?: preparedQuestion
-                    val sendPrefix = if (reducedInput != null) reducedInput!!.prefix else prefix
+                    val sendPrefix = when {
+                        reducedInput != null -> reducedInput!!.prefix
+                        else -> resumePrefix
+                    }
                     val built = buildCreateMessageRequest(
                         model = activeModel,
                         systemPrompt = SYSTEM_PROMPT,
@@ -1265,7 +1277,11 @@ class ChatStore(
                     try {
                         val blockIndexes = mutableMapOf<Int, Int>()
                         while (true) {
-                            val event = stream.nextEvent() ?: throw ApiError(ApiErrorKind.INTERRUPTED, "")
+                            val event = withTimeoutOrNull(IDLE_STREAM_TIMEOUT_MS) { stream.nextEvent() }
+                            ?: run {
+                                stream.close()
+                                throw ApiError(ApiErrorKind.NETWORK, "idle_timeout")
+                            }
                             val (eventName, data) = event
                             var payload: JSONObject? = null
                             try {
@@ -1323,6 +1339,19 @@ class ChatStore(
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: ApiError) {
+                    // 已产生内容后断流：带已生成前缀自动续传一次（复用 prefix 续写链路），仍失败再落错误。
+                    if (receivedContent && !resumedOnce && reply.blocks.isNotEmpty() &&
+                        (isTransientRetryableError(e) || e.kind == ApiErrorKind.INTERRUPTED)
+                    ) {
+                        resumePrefix = reply.copy(
+                            prefix = true,
+                            status = ReplyStatus.STREAMING,
+                            stopReason = null,
+                            error = null,
+                        )
+                        resumedOnce = true
+                        continue
+                    }
                     if (preparing || receivedContent) throw e
 
                     if (isContextOverflow(e)) {
@@ -1393,7 +1422,7 @@ class ChatStore(
                         }
                     }
                     if (isTransientRetryableError(e) && transientRetries < TRANSIENT_RETRY_LIMIT) {
-                        delay(backoffDelayMs(transientRetries++))
+                        delay(backoffDelayMs(transientRetries++, retryAfterSec = e.retryAfterSec))
                         continue
                     }
                     throw e
@@ -1413,8 +1442,14 @@ class ChatStore(
                     settleReply(reply, ReplyStatus.STOPPED)
                 e.code == "reply_input_too_long" ->
                     settleReply(reply, ReplyStatus.ERROR, ReplyError("too_long", e.message ?: "", e.status))
-                else ->
-                    settleReply(reply, ReplyStatus.ERROR, ReplyError(e.kind.name.lowercase(), e.message ?: "", e.status))
+                else -> {
+                    val errorKind = when {
+                        isUnauthorizedError(e) -> "unauthorized"
+                        isInsufficientBalanceError(e) -> "insufficient_balance"
+                        else -> e.kind.name.lowercase()
+                    }
+                    settleReply(reply, ReplyStatus.ERROR, ReplyError(errorKind, e.message ?: "", e.status))
+                }
             }
         } catch (e: Exception) {
             DebugLog.exception("store", e)

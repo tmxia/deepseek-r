@@ -1668,7 +1668,7 @@ private fun thinkingPlainText(raw: String): String {
 private fun errorText(e: ReplyError): String {
     if (e.kind == "too_long") return Strings.get("replyInputTooLong")
     val key = when (e.status) {
-        401 -> "replyInvalidApiKey"
+        401, 403 -> "replyInvalidApiKey"
         402 -> "replyInsufficientBalance"
         429 -> "replyRateLimited"
         500, 503 -> "completionServerBusyToast"

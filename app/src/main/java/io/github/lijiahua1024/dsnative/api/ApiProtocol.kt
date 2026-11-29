@@ -462,5 +462,23 @@ fun isTransientRetryableError(error: ApiError): Boolean {
     return false
 }
 
-fun backoffDelayMs(attempt: Int, baseDelayMs: Long = RETRY_BASE_DELAY_MS): Long =
-    baseDelayMs shl attempt.coerceIn(0, 5)
+/** 401/403：鉴权失败（Key 无效/失效/被拒），重试无意义。 */
+fun isUnauthorizedError(error: ApiError): Boolean =
+    error.status == 401 || error.status == 403
+
+/** 402：账户余额不足。 */
+fun isInsufficientBalanceError(error: ApiError): Boolean =
+    error.status == 402
+
+private const val MAX_RETRY_AFTER_SEC = 60
+
+fun backoffDelayMs(
+    attempt: Int,
+    baseDelayMs: Long = RETRY_BASE_DELAY_MS,
+    retryAfterSec: Int? = null,
+): Long {
+    if (retryAfterSec != null && retryAfterSec > 0) {
+        return retryAfterSec.coerceAtMost(MAX_RETRY_AFTER_SEC) * 1000L
+    }
+    return baseDelayMs shl attempt.coerceIn(0, 5)
+}
