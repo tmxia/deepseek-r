@@ -216,6 +216,8 @@ private fun getParsedMarkdownChunk(rawChunk: String): ParsedMarkdownChunk {
         markdownChunkCache.get(rawChunk)?.let { return it }
     }
     // 前缀复用：上一版完整文本是本版前缀、旧前缀已闭合且有足够长度时，复用上一版 AST。
+    // 复用块的 source 仍指向上一版文本，覆盖不到的新增尾部由外层 rawTail 纯文本平铺兜底；
+    // 完成态（非流式）同样需要补偿，否则尾部正文会被整体丢失。
     lastChunk?.let { (prevText, prevParsed) ->
         if (prevText.length >= 64 &&
             rawChunk.length > prevText.length &&
@@ -385,8 +387,10 @@ fun MarkdownBody(
         chunks
     }
     // 后台 AST 滞后于最新文本的部分，先按纯文本渐进平铺，解析结果回来后再由结构化 AST 接管。
+    // 完成态（非流式）同样补偿：前缀复用复用上一版 AST 时，source 覆盖不到的尾部必须平铺，
+    // 否则静止后界面只显示到上一版文本，末尾整段正文丢失。
     val heldText = parsedChunks.joinToString("") { it.source }
-    val rawTail = if (streaming && text.length > heldText.length) text.substring(heldText.length) else ""
+    val rawTail = if (text.length > heldText.length) text.substring(heldText.length) else ""
     // 跟随口径：展开不滚动、视口保持原位；收起锚回展开前列表锚点、拉起视口。回滚见
     // [restorePreExpandAnchor]。
     // 事件序号作 effect key（单调递增、块内不清零），展开/收起方向单独存、不作 key。
