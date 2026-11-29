@@ -184,11 +184,46 @@ private data class ParsedMarkdownChunk(
     val blocks: List<Node>,
 )
 
-private val markdownChunkCache = object : android.util.LruCache<String, ParsedMarkdownChunk>(192) {}
+// 缓存上限按源文本字符数计：长会话多代码块/正文块交替滚动时，避免按条目数淘汰导致
+// 滚回视口后在主线程重解析 AST。AST 节点树内存约为源文本的数倍，预算取保守值。
+private const val MARKDOWN_CACHE_MAX_CHARS = 256 * 1024
+private val markdownChunkCache = object : android.util.LruCache<String, ParsedMarkdownChunk>(MARKDOWN_CACHE_MAX_CHARS) {
+    override fun sizeOf(key: String, value: ParsedMarkdownChunk): Int =
+        value.source.length.coerceAtLeast(1)
+}
+
+// 最近一次解析的块：流式同一块持续增长时，新文本以上一版完整文本为前缀，可直接复用
+// 上一版 AST，新增尾部由外层 rawTail 纯文本平铺，避免每拍对整块前缀重新 parse（O(n²)）。
+@Volatile
+private var lastChunk: Pair<String, ParsedMarkdownChunk>? = null
+
+// 前缀复用安全闸：旧前缀内若存在未闭合围栏或未闭合行内反引号，其 AST 状态不可跨边界复用。
+private fun prefixIsClosed(text: String): Boolean {
+    var fenceCount = 0
+    for (line in text.lineSequence()) {
+        val t = line.trimStart()
+        if (t.startsWith("```") || t.startsWith("~~~")) {
+            fenceCount++
+            continue
+        }
+        if (t.count { it == '`' } % 2 != 0) return false
+    }
+    return fenceCount % 2 == 0
+}
 
 private fun getParsedMarkdownChunk(rawChunk: String): ParsedMarkdownChunk {
     synchronized(markdownChunkCache) {
         markdownChunkCache.get(rawChunk)?.let { return it }
+    }
+    // 前缀复用：上一版完整文本是本版前缀、旧前缀已闭合且有足够长度时，复用上一版 AST。
+    lastChunk?.let { (prevText, prevParsed) ->
+        if (prevText.length >= 64 &&
+            rawChunk.length > prevText.length &&
+            rawChunk.startsWith(prevText) &&
+            prefixIsClosed(prevText)
+        ) {
+            return prevParsed
+        }
     }
     val prep = preprocessMarkdownMath(rawChunk)
     val doc = parser.parse(prep.markdown)
@@ -202,6 +237,7 @@ private fun getParsedMarkdownChunk(rawChunk: String): ParsedMarkdownChunk {
         synchronized(markdownChunkCache) {
             markdownChunkCache.put(rawChunk, parsed)
         }
+        lastChunk = rawChunk to parsed
     }
 }
 
@@ -1327,7 +1363,7 @@ private val CODE_TOKEN_RE = Regex("(\"([^\"\\\\]|\\\\.)*\"|'([^'\\\\]|\\\\.)*'|/
 
 // 代码高亮 AnnotatedString 跨实例缓存：产物为纯 SpanStyle 文本数据、不可变，
 // 回收重挂命中即免重复正则扫描与组装；键含明暗主题与语言。
-private val highlightCache = object : android.util.LruCache<String, AnnotatedString>(192) {
+private val highlightCache = object : android.util.LruCache<String, AnnotatedString>(320) {
     override fun sizeOf(key: String, value: AnnotatedString): Int = 1
 }
 
