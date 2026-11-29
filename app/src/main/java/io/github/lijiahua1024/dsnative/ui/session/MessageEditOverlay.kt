@@ -404,7 +404,7 @@ fun MessageEditOverlay(
                     value = value,
                     onValueChange = { value = it },
                     textStyle = TextStyle(
-                        fontSize = 16.5.sp,
+                        fontSize = 15.sp,
                         lineHeight = 24.sp,
                         color = c.labelPrimary,
                         fontFamily = DsTheme.fontFamily,
