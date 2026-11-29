@@ -1364,7 +1364,7 @@ fun AssistantView(
                 verticalAlignment = Alignment.CenterVertically) {
                 BranchSwitcher(sessionId, siblingIds, msg.id, chatStore)
                 Row(modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                 val clipboard = remember(ctx) {
                     ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
