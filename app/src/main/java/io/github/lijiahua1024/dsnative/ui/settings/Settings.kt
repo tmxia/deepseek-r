@@ -182,6 +182,7 @@ fun AndroidSettings(
     val themePref by settings.themePreference.collectAsState()
     val localePref by settings.localePreference.collectAsState()
     val providerPref by settings.providerId.collectAsState()
+    val modelPref by settings.modelName.collectAsState()
     val ttsVoice by settings.ttsVoice.collectAsState()
     var popup by remember { mutableStateOf<String?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
@@ -439,21 +440,22 @@ fun AndroidSettings(
                 popup = null
             },
         )
-        "provider" -> ChoicePopup(
-            c, card, muted, Strings.get("settingsProviderLabel"),
-            options = io.github.lijiahua1024.dsnative.api.BUILTIN_PROVIDERS.map {
-                it.id.name.lowercase() to Strings.get(it.labelKey)
+        "model" -> ChoicePopup(
+            c, card, muted, Strings.get("settingsModelLabel"),
+            options = buildList {
+                addAll(io.github.lijiahua1024.dsnative.api.BUILTIN_MODELS.map {
+                    it.id to Strings.get(it.labelKey)
+                })
+                add("custom" to Strings.get("settingsProviderCustom"))
             },
-            selected = providerPref.name.lowercase(),
+            selected = if (providerPref == io.github.lijiahua1024.dsnative.api.ProviderId.CUSTOM) "custom"
+                else io.github.lijiahua1024.dsnative.api.builtinModelByModelId(modelPref)?.id ?: "flash",
             onProgress = {
                 modalTargetBlurDp = 0.40f
                 modalBlurFraction = it
             },
             onConfirm = { v ->
-                settings.setProvider(
-                    if (v == "custom") io.github.lijiahua1024.dsnative.api.ProviderId.CUSTOM
-                    else io.github.lijiahua1024.dsnative.api.ProviderId.DEEPSEEK,
-                )
+                if (v == "custom") settings.selectCustom() else settings.selectBuiltinModel(v)
                 modalBlurFraction = 0f
                 popup = null
             },
@@ -1006,13 +1008,16 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
         var testOkMs by remember { mutableStateOf<Long?>(null) }
 
         val isCustom = provider == io.github.lijiahua1024.dsnative.api.ProviderId.CUSTOM
+        val currentBuiltin = io.github.lijiahua1024.dsnative.api.builtinModelByModelId(savedModel)
+        val selectionLabel = if (isCustom) Strings.get("settingsProviderCustom")
+            else Strings.get(currentBuiltin?.labelKey ?: "modelFlash")
 
-        SettingsRow(c, muted, Strings.get("settingsProviderLabel"),
-            value = Strings.get(io.github.lijiahua1024.dsnative.api.providerDef(provider).labelKey)) {
+        // 模型 / 通道选择：内置 DeepSeek 官方模型 + 自定义端点
+        SettingsRow(c, muted, Strings.get("settingsModelLabel"), value = selectionLabel) {
             editingModel = false
             editingOrigin = false
             testError = null; testOkMs = null
-            onPopup("provider")
+            onPopup("model")
         }
 
         if (isCustom) {
@@ -1105,8 +1110,6 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
             }
         }
         } else {
-            SettingsRow(c, muted, Strings.get("settingsModelLabel"), arrow = false,
-                value = Strings.get("settingsModelDefault")) {}
             SettingsRow(c, muted, Strings.get("settingsOriginLabel"), arrow = false,
                 value = Strings.get("settingsOriginDefault")) {}
         }

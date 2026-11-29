@@ -1,9 +1,9 @@
 package io.github.lijiahua1024.dsnative
 
-import io.github.lijiahua1024.dsnative.api.BUILTIN_PROVIDERS
+import io.github.lijiahua1024.dsnative.api.BUILTIN_MODELS
 import io.github.lijiahua1024.dsnative.api.MODEL
-import io.github.lijiahua1024.dsnative.api.ProviderId
-import io.github.lijiahua1024.dsnative.api.providerDef
+import io.github.lijiahua1024.dsnative.api.builtinModel
+import io.github.lijiahua1024.dsnative.api.builtinModelByModelId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -11,21 +11,23 @@ import org.junit.Test
 class ProviderTest {
 
     @Test
-    fun officialProviderFallsBackToBuiltinModelAndOrigin() {
-        val def = providerDef(ProviderId.DEEPSEEK)
-        assertEquals(MODEL, def.defaultModel)
-        assertNull(def.baseUrl)
+    fun builtinModelsListFlashFirstThenPro() {
+        assertEquals("flash", BUILTIN_MODELS.first().id)
+        assertEquals(MODEL, BUILTIN_MODELS.first().modelId)
+        assertEquals("pro", BUILTIN_MODELS.last().id)
+        assertEquals("deepseek-v4-pro", BUILTIN_MODELS.last().modelId)
     }
 
     @Test
-    fun providerTableHasOfficialThenCustom() {
-        assertEquals(ProviderId.DEEPSEEK, BUILTIN_PROVIDERS.first().id)
-        assertEquals(ProviderId.CUSTOM, BUILTIN_PROVIDERS.last().id)
+    fun builtinModelLookupById() {
+        assertEquals("modelPro", builtinModel("pro")?.labelKey)
+        assertNull(builtinModel("gemini"))
     }
 
     @Test
-    fun providerDefRoundTripsById() {
-        assertEquals("settingsProviderCustom", providerDef(ProviderId.CUSTOM).labelKey)
-        assertEquals("settingsProviderDeepseek", providerDef(ProviderId.DEEPSEEK).labelKey)
+    fun builtinModelByModelIdRoundTrips() {
+        assertEquals("flash", builtinModelByModelId(MODEL)?.id)
+        assertEquals("pro", builtinModelByModelId("deepseek-v4-pro")?.id)
+        assertNull(builtinModelByModelId("deepseek-chat"))
     }
 }
