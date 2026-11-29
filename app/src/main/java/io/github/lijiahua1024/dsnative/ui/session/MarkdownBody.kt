@@ -469,23 +469,12 @@ private fun RenderMarkdownChunk(
     fresh: Boolean,
 ) {
     val blocks = chunk.blocks
-    // 围栏配对判定：拆分只在围栏外进行，单个 chunk 内围栏自洽；围栏行数为奇数时，
-    // 最后一个围栏块即仍在增长、尚未闭合的代码块，其余围栏块均已闭合。
-    val fenceNodeCount = blocks.count { it is FencedCodeBlock }
-    val oddFence = chunk.source.lineSequence()
-        .count { val t = it.trimStart(); t.startsWith("```") || t.startsWith("~~~") } % 2 == 1
-    var fenceIdx = 0
     for (idx in blocks.indices) {
         val node = blocks[idx]
         if (idx > 0) {
             Spacer(Modifier.height(maxOf(bottomMargin(blocks[idx - 1], false), topMargin(node)).dp))
         }
-        val isFence = node is FencedCodeBlock
-        val fenceClosed = if (!isFence) true else {
-            fenceIdx++
-            !oddFence || fenceIdx < fenceNodeCount
-        }
-        RenderBlock(node, c, uriHandler, streaming, chunk.tokens, fresh, fenceClosed)
+        RenderBlock(node, c, uriHandler, streaming, chunk.tokens, fresh)
     }
 }
 
@@ -497,7 +486,6 @@ private fun RenderBlock(
     streaming: Boolean = false,
     mathTokens: Map<Int, ExtractedMathToken> = emptyMap(),
     fresh: Boolean = false,
-    fenceClosed: Boolean = true,
 ) {
     when (node) {
         is Paragraph -> {
@@ -611,25 +599,14 @@ private fun RenderBlock(
                     val highlightSource = if (needsFold && collapsed) {
                         trimmedCode.lines().take(5).joinToString("\n")
                     } else trimmedCode
-                    // 正则全量扫描不压主线程：已闭合块内容固定，remember 同步直算（缓存命中即免扫描）；
-                    // 仍在增长、尚未闭合的围栏块每帧 code 都变，扫描放到后台协程预热进程级缓存，主线程
-                    // 只读缓存命中值，未命中先纯文本兜底，结果回来后下一帧接管着色，不必等整条回复结束。
-                    val highlightedCode = if (streaming && !fenceClosed) {
-                        LaunchedEffect(highlightSource, c.dark, lang) {
-                            withContext(Dispatchers.Default) {
-                                getHighlighted(highlightSource, c, lang)
-                            }
-                        }
-                        peekHighlighted(highlightSource, c, lang)
-                            ?: androidx.compose.ui.text.AnnotatedString(trimmedCode)
-                    } else {
-                        remember(highlightSource, c.dark, lang) {
-                            val t0 = System.nanoTime()
-                            val h = getHighlighted(highlightSource, c, lang)
-                            FrameTrace.record("codeHighlight", System.nanoTime() - t0,
-                                "len=${highlightSource.length}")
-                            h
-                        }
+                    // 高亮：流式 code 单调追加，getHighlighted 内部以前缀复用旧标注、只重扫新增尾部，
+                    // 增量成本与尾量成正比，可在主线程同步完成；已闭合 / 历史块内容固定，整串缓存命中即免扫描。
+                    val highlightedCode = remember(highlightSource, c.dark, lang) {
+                        val t0 = System.nanoTime()
+                        val h = getHighlighted(highlightSource, c, lang)
+                        FrameTrace.record("codeHighlight", System.nanoTime() - t0,
+                            "len=${highlightSource.length}")
+                        h
                     }
                     Text(
                         highlightedCode,
@@ -1395,6 +1372,18 @@ private val highlightCache = object : android.util.LruCache<String, AnnotatedStr
     override fun sizeOf(key: String, value: AnnotatedString): Int = 1
 }
 
+// 流式代码块最近一次高亮：流式 code 单调追加（text + delta），前缀 span 标注可跨帧复用，
+// 只对新增尾部重扫正则。组合随 chunk.source 每帧重建、remember 留不住状态，故放进程级；
+// startsWith 守卫防止跨代码块 / 跨消息串扰。
+private class StreamHighlight(
+    val dark: Boolean,
+    val lang: String,
+    val code: String,
+    val annotated: AnnotatedString,
+)
+@Volatile
+private var lastStreamHighlight: StreamHighlight? = null
+
 private fun getHighlighted(
     code: String,
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
@@ -1402,20 +1391,42 @@ private fun getHighlighted(
 ): AnnotatedString {
     val key = "${c.dark}|$lang|$code"
     synchronized(highlightCache) { highlightCache.get(key)?.let { return it } }
+    val prev = lastStreamHighlight
+    if (prev != null && prev.dark == c.dark && prev.lang == lang &&
+        prev.code.isNotEmpty() && code.length > prev.code.length && code.startsWith(prev.code)
+    ) {
+        val merged = appendHighlightTail(prev.annotated, prev.code, code, c, lang)
+        lastStreamHighlight = StreamHighlight(c.dark, lang, code, merged)
+        return merged
+    }
     return highlightCode(code, c, lang).also {
         synchronized(highlightCache) { highlightCache.put(key, it) }
+        lastStreamHighlight = StreamHighlight(c.dark, lang, code, it)
     }
 }
 
-// 只读缓存、不触发正则扫描：主线程快速路径；未命中返回 null，由调用方以纯文本兜底，
-// 后台协程预热填充后下一帧命中接管着色。
-private fun peekHighlighted(
+// 前缀 span 原样复用（跨边界标注裁剪到旧文本末尾），新增尾部独立高亮后平移 offset 拼回。
+private fun appendHighlightTail(
+    prev: AnnotatedString,
+    prevCode: String,
     code: String,
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
-    lang: String = "",
-): AnnotatedString? {
-    val key = "${c.dark}|$lang|$code"
-    return synchronized(highlightCache) { highlightCache.get(key) }
+    lang: String,
+): AnnotatedString {
+    val base = prevCode.length
+    val prefixRanges = prev.spanStyles.mapNotNull {
+        if (it.start >= base) null
+        else AnnotatedString.Range(
+            start = it.start, end = minOf(it.end, base), item = it.item, tag = it.tag,
+        )
+    }
+    val tailAnnotated = highlightCode(code.substring(base), c, lang)
+    val tailRanges = tailAnnotated.spanStyles.map {
+        AnnotatedString.Range(
+            start = it.start + base, end = it.end + base, item = it.item, tag = it.tag,
+        )
+    }
+    return AnnotatedString(code, spanStyles = prefixRanges + tailRanges)
 }
 
 // Atom One Light palette matching official DeepSeek code card (light + dark)
