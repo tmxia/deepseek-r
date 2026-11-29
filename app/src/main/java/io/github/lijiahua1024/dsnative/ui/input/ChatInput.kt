@@ -363,31 +363,36 @@ fun ChatInput(
             .border(0.6.dp, cardBorder, cardShape)
     ) {
         if (editing) {
+            val closeSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val closePressed by closeSrc.collectIsPressedAsState()
             Row(
                 Modifier.fillMaxWidth()
-                    .padding(start = 17.dp, end = 8.dp, top = 8.dp, bottom = 2.dp),
+                    .background(c.selector)
+                    .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     Strings.get("editMessageTitle"),
-                    fontSize = 16.sp,
-                    lineHeight = 22.sp,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
                     fontWeight = FontWeight.Medium,
                     color = c.labelPrimary,
                     modifier = Modifier.weight(1f),
                 )
                 Box(
-                    Modifier.size(44.dp)
+                    Modifier.size(32.dp)
                         .clip(CircleShape)
+                        .background(c.interactiveBgHover, CircleShape)
+                        .background(DsTheme.pressTint(closePressed, c.interactiveBgHoverAccent), CircleShape)
                         .semantics { contentDescription = Strings.get("discard") }
-                        .clickable { cancelEdit() },
+                        .clickable(closeSrc, indication = null) { cancelEdit() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painterResource(R.drawable.ic_close),
                         Strings.get("discard"),
-                        tint = c.labelSecondary,
-                        modifier = Modifier.size(20.dp),
+                        tint = c.labelPrimary,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
