@@ -500,6 +500,16 @@ fun SessionView(
                     }
                 }
             }
+            // 对齐上游 MessageList：末条消息 id 变化（发送 / 重生成 / 进入会话产生新末条）时，
+            // 强制恢复底部跟随并回到底部；此前上滑置 false 的 sticky 不再卡住新一轮。同一条回复
+            // 流式增长时 id 不变，不重复触发，由上面的粘性增长跟随接管。
+            LaunchedEffect(visible.lastOrNull()?.id) {
+                sticky = true
+                val msgs = curVisible
+                if (msgs.isNotEmpty()) {
+                    listState.scrollToItem(msgs.size - 1, Int.MAX_VALUE)
+                }
+            }
         }
 
         // content caveat + input
