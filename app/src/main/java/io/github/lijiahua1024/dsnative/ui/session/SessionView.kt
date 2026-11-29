@@ -88,7 +88,6 @@ fun SessionView(
     greetingIdentity: Any? = null,
     showMenuButton: Boolean = true,
     isWideCollapsed: Boolean = false,
-    onPreview: (io.github.lijiahua1024.dsnative.ui.input.PreviewRequest) -> Unit = {},
 ) {
     val c = DsTheme.colors
     val activeId by chatStore.activeId.collectAsState()
@@ -384,7 +383,6 @@ fun SessionView(
                                 itemIndex = index,
                                 anchorMap = bubbleAnchors,
                                 onMenu = onUserMenu,
-                                onPreview = onPreview,
                             )
                         }
                         is Message.Assistant -> AssistantView(
@@ -524,7 +522,6 @@ fun SessionView(
             chatStore = chatStore,
             editTarget = editTarget,
             onExitEdit = { editTarget = null },
-            onPreview = onPreview,
         )
     }
     }
@@ -868,7 +865,6 @@ fun UserBubble(
     itemIndex: Int,
     anchorMap: MutableMap<String, Pair<Int, Int>>,
     onMenu: (Message.User, androidx.compose.ui.geometry.Rect) -> Unit = { _, _ -> },
-    onPreview: (io.github.lijiahua1024.dsnative.ui.input.PreviewRequest) -> Unit = {},
 ) {
     val c = DsTheme.colors
     val coordsRef = remember { CoordsRef() }
@@ -904,7 +900,7 @@ fun UserBubble(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     msg.files.forEach { file ->
-                        MessageFileView(sessionId, file, uploadReply, imgSize, chatStore, onLongClick = openMenu, onPreview = onPreview)
+                        MessageFileView(sessionId, file, uploadReply, imgSize, chatStore, onLongClick = openMenu)
                     }
                 }
             }
@@ -1070,9 +1066,9 @@ private fun MessageFileView(
     imgSize: androidx.compose.ui.unit.Dp,
     chatStore: ChatStore,
     onLongClick: () -> Unit = {},
-    onPreview: (io.github.lijiahua1024.dsnative.ui.input.PreviewRequest) -> Unit = {},
 ) {
     val c = DsTheme.colors
+    var preview by remember { mutableStateOf(false) }
     val uploadError = reply?.takeIf { it.error?.kind == "upload" }
     val uploading = file.serverId == null && reply?.status == ReplyStatus.PENDING
 
@@ -1090,18 +1086,7 @@ private fun MessageFileView(
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                 onClick = {
                     if (uploadError != null) chatStore.retryUpload(sessionId, uploadError.id)
-                    else onPreview(
-                        io.github.lijiahua1024.dsnative.ui.input.PreviewRequest(
-                            item = DraftAttachment(file.id, file.name, file.mimeType,
-                                file.isImage, file.localPath ?: ""),
-                            onClose = {},
-                            onConfirmCrop = { cropped ->
-                                chatStore.addDraftAttachments(sessionId, listOf(cropped))
-                                chatStore.requestFocusComposer()
-                            },
-                            onDownload = {},
-                        )
-                    )
+                    else preview = true
                 },
                 onLongClick = onLongClick)) {
             file.localPath?.let { io.github.lijiahua1024.dsnative.ui.input.orientedThumbFor(it, 320) }
@@ -1162,6 +1147,18 @@ private fun MessageFileView(
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+    }
+    if (preview) {
+        io.github.lijiahua1024.dsnative.ui.input.ImagePreviewDialog(
+            DraftAttachment(file.id, file.name, file.mimeType, file.isImage,
+                file.localPath ?: ""),
+            onClose = { preview = false },
+            onConfirmCrop = { cropped ->
+                chatStore.addDraftAttachments(sessionId, listOf(cropped))
+                preview = false
+                chatStore.requestFocusComposer()
+            },
+            onDownload = {})  // ref: canDownload solo nel viewer dei messaggi
     }
 }
 

@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -75,11 +74,16 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
-import androidx.activity.compose.BackHandler
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import android.view.WindowManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -793,24 +797,16 @@ private suspend fun exportCroppedAttachment(
     }
 }
 
-/**
- * 预览请求：在触发点把附件与已绑定的回调打包，交由 App 根层纯黑覆盖层渲染。
- * 不再使用独立系统 Dialog 窗口，避免窗口首帧继承主题白底 / 浅色状态栏、dim
- * 遮罩与进出场动画造成的打开闪屏。
- */
-data class PreviewRequest(
-    val item: DraftAttachment,
-    val onClose: () -> Unit,
-    val onCrop: () -> Unit = {},
-    val onConfirmCrop: ((DraftAttachment) -> Unit)? = null,
-    val onDownload: (() -> Unit)? = null,
-    val onReplace: (() -> Unit)? = null,
-    val onRemove: (() -> Unit)? = null,
-)
-
 @Composable
-fun ImagePreviewOverlay(request: PreviewRequest) {
-    val item = request.item
+fun ImagePreviewDialog(
+    item: DraftAttachment,
+    onClose: () -> Unit,
+    onCrop: () -> Unit = {},
+    onConfirmCrop: ((DraftAttachment) -> Unit)? = null,
+    onDownload: (() -> Unit)? = null,
+    onReplace: (() -> Unit)? = null,
+    onRemove: (() -> Unit)? = null,
+) {
     val dlgCtx = LocalContext.current
     val dlgScope = rememberCoroutineScope()
     var downloadStatus by remember { mutableStateOf<String?>(null) }
@@ -833,28 +829,60 @@ fun ImagePreviewOverlay(request: PreviewRequest) {
             cropError = null
         }
     }
-    // 覆盖层挂在主树内而非独立窗口：首帧即不透明纯黑。预览期间把系统栏图标置为
-    // 浅色（白），退出后恢复进入前的外观；不创建窗口、无 dim 遮罩与窗口动画。
-    val overlayView = LocalView.current
-    DisposableEffect(Unit) {
-        val ctrl = (overlayView.context as? android.app.Activity)?.window?.let {
-            WindowCompat.getInsetsController(it, overlayView)
+    Dialog(
+        onDismissRequest = { if (cropState != null) cropState = null else onClose() },
+        properties = DialogProperties(usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false),
+    ) {
+        // ref preview is fully immersive: the WebView overlay hides both system
+        // bars and sits under a black status scrim
+        val overlayView = LocalView.current
+        val dialogWindow = (overlayView.parent as? DialogWindowProvider)?.window
+        DisposableEffect(dialogWindow) {
+            val w = dialogWindow ?: return@DisposableEffect onDispose {}
+            WindowCompat.setDecorFitsSystemWindows(w, false)
+            // 窗口底与系统栏一律纯黑，显式关闭浅色状态栏/导航栏外观，避免顶部开槽露浅色。
+            w.setBackgroundDrawable(
+                android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK)
+            )
+            w.statusBarColor = android.graphics.Color.BLACK
+            w.navigationBarColor = android.graphics.Color.BLACK
+            // 关闭系统弹窗默认进出场动画：动画期间内容/底色叠加缩放淡入，首帧会透出浅色
+            // 主题底，是打开跳闪与关闭闪屏的主要来源；windowAnimations=0 即不播窗口动画。
+            w.attributes = w.attributes.apply { windowAnimations = 0 }
+            WindowInsetsControllerCompat(w, w.decorView).apply {
+                systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                isAppearanceLightStatusBars = false
+                isAppearanceLightNavigationBars = false
+                hide(WindowInsetsCompat.Type.systemBars())
+            }
+            // 进入即铺满窗口，避免首帧仍按 wrap_content 测量、再被布局回调撑满造成的尺寸跳变；
+            // 监听回调仅作兜底，防止 DialogWrapper 后续再次改写窗口尺寸。
+            w.setLayout(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+            )
+            val fill = {
+                val lp = w.attributes
+                if (lp.width != WindowManager.LayoutParams.MATCH_PARENT ||
+                    lp.height != WindowManager.LayoutParams.MATCH_PARENT) {
+                    w.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.MATCH_PARENT)
+                }
+            }
+            val fillRunnable = Runnable { fill() }
+            val layoutListener = android.view.View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fill() }
+            w.decorView.post(fillRunnable)
+            w.decorView.addOnLayoutChangeListener(layoutListener)
+            onDispose {
+                w.decorView.removeCallbacks(fillRunnable)
+                w.decorView.removeOnLayoutChangeListener(layoutListener)
+            }
         }
-        val prevLightStatus = ctrl?.isAppearanceLightStatusBars
-        val prevLightNav = ctrl?.isAppearanceLightNavigationBars
-        ctrl?.isAppearanceLightStatusBars = false
-        ctrl?.isAppearanceLightNavigationBars = false
-        onDispose {
-            if (prevLightStatus != null) ctrl?.isAppearanceLightStatusBars = prevLightStatus
-            if (prevLightNav != null) ctrl?.isAppearanceLightNavigationBars = prevLightNav
-        }
-    }
-    BackHandler {
-        if (cropState != null) cropState = null else request.onClose()
-    }
-    // 根背景首帧即不透明纯黑：不再做整体 alpha 淡入/缩放，避免打开过程的跳变。
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        val activeCrop = cropState
+        // 根背景首帧即不透明纯黑：不再做整体 alpha 淡入/缩放，避免打开过程的跳变。
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            val activeCrop = cropState
             if (activeCrop != null) {
                 CropEditorOverlay(
                     item = item,
@@ -871,9 +899,9 @@ fun ImagePreviewOverlay(request: PreviewRequest) {
                             val result = exportCroppedAttachment(dlgCtx, item, activeCrop)
                             cropSaving = false
                             if (result != null) {
-                                request.onConfirmCrop?.invoke(result)
+                                onConfirmCrop?.invoke(result)
                                 cropState = null
-                                request.onClose()
+                                onClose()
                             } else {
                                 cropError = "androidCropFailed"
                             }
@@ -905,7 +933,7 @@ fun ImagePreviewOverlay(request: PreviewRequest) {
                             }
                             .pointerInput(item.id) {
                                 detectTapGestures(
-                                    onTap = { if (zoom <= 1.01f) request.onClose() },
+                                    onTap = { if (zoom <= 1.01f) onClose() },
                                     onDoubleTap = {
                                         if (zoom > 1.15f) { zoom = 1f; pan = Offset.Zero }
                                         else zoom = 2.4f
@@ -959,58 +987,58 @@ fun ImagePreviewOverlay(request: PreviewRequest) {
             ) {
                 if (decoded is PreviewDecode.Ready) {
                     Row(
-                        Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
+                        Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
                             .background(Color(0xFF20242B))
                             .clickable {
-                                if (request.onConfirmCrop != null) {
+                                if (onConfirmCrop != null) {
                                     cropState = NormalizedCrop()
                                 } else {
-                                    request.onCrop()
+                                    onCrop()
                                 }
                             }
-                            .padding(start = 12.dp, end = 14.dp),
+                            .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(painterResource(R.drawable.ic_crop), null,
-                            tint = Color(0xFFF7F9FC), modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                            tint = Color(0xFFF7F9FC), modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(Strings.get("androidCropImage"),
-                            color = Color(0xFFF7F9FC), fontSize = 15.sp)
+                            color = Color(0xFFF7F9FC), fontSize = 13.sp)
                     }
                 }
-                if (request.onReplace != null) {
+                if (onReplace != null) {
                     Row(
-                        Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
+                        Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
                             .background(Color(0xFF20242B))
-                            .clickable { request.onReplace?.invoke(); request.onClose() }
-                            .padding(horizontal = 14.dp),
+                            .clickable { onReplace?.invoke() }
+                            .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(painterResource(R.drawable.ic_image_outline), null,
-                            tint = Color(0xFFF7F9FC), modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                            tint = Color(0xFFF7F9FC), modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(Strings.get("androidReplaceImage"),
-                            color = Color(0xFFF7F9FC), fontSize = 15.sp)
+                            color = Color(0xFFF7F9FC), fontSize = 13.sp)
                     }
                 }
-                if (request.onRemove != null) {
+                if (onRemove != null) {
                     Row(
-                        Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
+                        Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
                             .background(Color(0xFF20242B))
-                            .clickable { request.onRemove?.invoke(); request.onClose() }
-                            .padding(horizontal = 14.dp),
+                            .clickable { onRemove?.invoke() }
+                            .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(painterResource(R.drawable.ic_trash), null,
-                            tint = Color(0xFFFF7A7A), modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                            tint = Color(0xFFFF7A7A), modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(Strings.get("remove"),
-                            color = Color(0xFFFF7A7A), fontSize = 15.sp)
+                            color = Color(0xFFFF7A7A), fontSize = 13.sp)
                     }
                 }
-                if (request.onDownload != null) {
+                if (onDownload != null) {
                     Row(
-                        Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
+                        Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
                             .background(Color(0xFF20242B))
                             .clickable(enabled = !downloading) {
                                 downloading = true
@@ -1024,22 +1052,23 @@ fun ImagePreviewOverlay(request: PreviewRequest) {
                                         downloading = false
                                     }
                                 }
-                                request.onDownload?.invoke()
+                                onDownload()
                             }
-                            .padding(horizontal = 14.dp),
+                            .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(painterResource(R.drawable.ic_download), null,
-                            tint = Color(0xFFF7F9FC), modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                            tint = Color(0xFFF7F9FC), modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(Strings.get("androidSaveImage"),
-                            color = Color(0xFFF7F9FC), fontSize = 15.sp)
+                            color = Color(0xFFF7F9FC), fontSize = 13.sp)
                     }
                 }
             }
             }
             }
         }
+    }
 }
 
 @Composable

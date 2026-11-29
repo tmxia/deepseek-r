@@ -122,8 +122,6 @@ fun App(settings: SettingsStore, chatStore: ChatStore) {
         }.collectAsState(initial = true)
         val freePan = nav == NavState.Chat && isCurrentSessionEmpty
         Box(Modifier.fillMaxSize().background(DsTheme.colors.bgBase)) {
-            // 图片预览请求：上提到根 Box 渲染为纯黑全屏覆盖层，绕开系统 Dialog 首帧主题底色/状态栏白条。
-            var previewRequest by remember { mutableStateOf<io.github.lijiahua1024.dsnative.ui.input.PreviewRequest?>(null) }
             val settingsScope = rememberCoroutineScope()
             val settingsCtrl = remember {
                 TwoPhaseController(if (nav == NavState.Settings) "settings" else "chat", settingsScope) { settled ->
@@ -188,7 +186,6 @@ fun App(settings: SettingsStore, chatStore: ChatStore) {
                                 greetingIdentity = newChatRequests,
                                 showMenuButton = siderCollapsed,
                                 isWideCollapsed = siderCollapsed,
-                                onPreview = { previewRequest = it },
                             )
                             io.github.lijiahua1024.dsnative.ui.session.DsToastHost()
                         }
@@ -225,7 +222,6 @@ fun App(settings: SettingsStore, chatStore: ChatStore) {
                             onOpenSettings = { nav = NavState.Settings },
                             coldStartWelcome = coldStartWelcome,
                             greetingIdentity = newChatRequests,
-                            onPreview = { previewRequest = it },
                         )
                     }
                 }
@@ -243,11 +239,6 @@ fun App(settings: SettingsStore, chatStore: ChatStore) {
                     onBack = { nav = NavState.Chat },
                 )
                 io.github.lijiahua1024.dsnative.ui.session.DsToastHost()
-            }
-            previewRequest?.let { req ->
-                io.github.lijiahua1024.dsnative.ui.input.ImagePreviewOverlay(
-                    req.copy(onClose = { req.onClose(); previewRequest = null })
-                )
             }
         }
         }

@@ -92,7 +92,6 @@ fun ChatInput(
     chatStore: ChatStore,
     editTarget: Message.User? = null,
     onExitEdit: () -> Unit = {},
-    onPreview: (io.github.lijiahua1024.dsnative.ui.input.PreviewRequest) -> Unit = {},
 ) {
     val c = DsTheme.colors
     val activeId by chatStore.activeId.collectAsState()
@@ -179,6 +178,7 @@ fun ChatInput(
         onExitEdit()
     }
     var showAttachments by remember { mutableStateOf(false) }
+    var previewAtt by remember { mutableStateOf<DraftAttachment?>(null) }
     // 预览器「替换」时记录待被替换的草稿，选图返回后走 replaceDraftAttachment。
     var replaceTarget by remember { mutableStateOf<DraftAttachment?>(null) }
     // ref android-back: 附件面板打开时返回先收面板，不退出页面。
@@ -402,30 +402,7 @@ fun ChatInput(
             showSuggestions = !editing && text.isBlank() && atts.any { it.isImage },
             canSend = canSend,
             onRemove = { chatStore.removeDraftAttachment(activeId, it.id) },
-            onPreview = { att ->
-                onPreview(
-                    io.github.lijiahua1024.dsnative.ui.input.PreviewRequest(
-                        item = att,
-                        onClose = {},
-                        onConfirmCrop = { cropped ->
-                            chatStore.replaceDraftAttachment(activeId, att.id, cropped)
-                            chatStore.requestFocusComposer()
-                        },
-                        onDownload = {},
-                        onReplace = {
-                            replaceTarget = att
-                            try {
-                                pickImages.launch(
-                                    androidx.activity.result.PickVisualMediaRequest(
-                                        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            } catch (_: android.content.ActivityNotFoundException) {
-                                io.github.lijiahua1024.dsnative.ui.session.DsToast.show(Strings.get("uploadFileStatusFailed"))
-                            }
-                        },
-                        onRemove = { chatStore.removeDraftAttachment(activeId, att.id) },
-                    )
-                )
-            },
+            onPreview = { previewAtt = it },
             onSuggestion = { s ->
                 sendDraftAndHide(s)
             },
@@ -796,6 +773,33 @@ fun ChatInput(
             }
         },
     )
+    }
+    previewAtt?.let { att ->
+        ImagePreviewDialog(
+            att,
+            onClose = { previewAtt = null },
+            onConfirmCrop = { cropped ->
+                chatStore.replaceDraftAttachment(activeId, att.id, cropped)
+                previewAtt = null
+                chatStore.requestFocusComposer()
+            },
+            onDownload = {},
+            onReplace = {
+                replaceTarget = att
+                previewAtt = null
+                try {
+                    pickImages.launch(
+                        androidx.activity.result.PickVisualMediaRequest(
+                            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                } catch (_: android.content.ActivityNotFoundException) {
+                    io.github.lijiahua1024.dsnative.ui.session.DsToast.show(Strings.get("uploadFileStatusFailed"))
+                }
+            },
+            onRemove = {
+                chatStore.removeDraftAttachment(activeId, att.id)
+                previewAtt = null
+            },
+        )
     }
 }
 
