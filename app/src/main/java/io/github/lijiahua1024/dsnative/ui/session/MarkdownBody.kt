@@ -469,12 +469,23 @@ private fun RenderMarkdownChunk(
     fresh: Boolean,
 ) {
     val blocks = chunk.blocks
+    // 围栏配对判定：拆分只在围栏外进行，单个 chunk 内围栏自洽；围栏行数为奇数时，
+    // 最后一个围栏块即仍在增长、尚未闭合的代码块，其余围栏块均已闭合。
+    val fenceNodeCount = blocks.count { it is FencedCodeBlock }
+    val oddFence = chunk.source.lineSequence()
+        .count { val t = it.trimStart(); t.startsWith("```") || t.startsWith("~~~") } % 2 == 1
+    var fenceIdx = 0
     for (idx in blocks.indices) {
         val node = blocks[idx]
         if (idx > 0) {
             Spacer(Modifier.height(maxOf(bottomMargin(blocks[idx - 1], false), topMargin(node)).dp))
         }
-        RenderBlock(node, c, uriHandler, streaming, chunk.tokens, fresh)
+        val isFence = node is FencedCodeBlock
+        val fenceClosed = if (!isFence) true else {
+            fenceIdx++
+            !oddFence || fenceIdx < fenceNodeCount
+        }
+        RenderBlock(node, c, uriHandler, streaming, chunk.tokens, fresh, fenceClosed)
     }
 }
 
@@ -486,6 +497,7 @@ private fun RenderBlock(
     streaming: Boolean = false,
     mathTokens: Map<Int, ExtractedMathToken> = emptyMap(),
     fresh: Boolean = false,
+    fenceClosed: Boolean = true,
 ) {
     when (node) {
         is Paragraph -> {
@@ -599,9 +611,9 @@ private fun RenderBlock(
                     val highlightSource = if (needsFold && collapsed) {
                         trimmedCode.lines().take(5).joinToString("\n")
                     } else trimmedCode
-                    // 流式增长期跳过逐帧高亮正则：代码每帧都变、缓存键持续失效，
-                    // 正则全量扫描会压在主线程上；出文结束后再补着色。
-                    val highlightedCode = if (streaming) {
+                    // 仍在增长、尚未闭合的围栏块跳过逐帧高亮正则（代码每帧都变、缓存键持续失效，
+                    // 正则全量扫描会压在主线程上）；已闭合的代码块内容固定，立即着色，不必等整条回复结束。
+                    val highlightedCode = if (streaming && !fenceClosed) {
                         androidx.compose.ui.text.AnnotatedString(trimmedCode)
                     } else {
                         remember(highlightSource, c.dark, lang) {
