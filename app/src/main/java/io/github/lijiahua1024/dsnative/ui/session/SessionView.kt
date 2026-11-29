@@ -1392,7 +1392,7 @@ fun AssistantView(
                         painterResource(if (liked) R.drawable.ic_thumb_up_filled else R.drawable.ic_thumb_up),
                                 Strings.get("like"),
                                 tint = if (liked) c.brandText else iconTint,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(18.dp),
                     )
                 }
                 IconButton(
@@ -1408,7 +1408,7 @@ fun AssistantView(
                         painterResource(if (disliked) R.drawable.ic_thumb_down_filled else R.drawable.ic_thumb_down),
                         Strings.get("dislike"),
                         tint = if (disliked) c.brandText else iconTint,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
                 run {
@@ -1432,7 +1432,7 @@ fun AssistantView(
                                 io.github.lijiahua1024.dsnative.data.ReadAloud.Status.PLAYING)
                         } else {
                             Icon(painterResource(R.drawable.ic_speaker), Strings.get("ttsPlay"),
-                                tint = iconTint, modifier = Modifier.size(13.dp))
+                                tint = iconTint, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -1440,7 +1440,7 @@ fun AssistantView(
                     onClick = onShare,
                     modifier = Modifier.size(32.dp),
                 ) {
-                    Icon(painterResource(R.drawable.ic_share), Strings.get("share"), tint = iconTint, modifier = Modifier.size(24.dp))
+                    Icon(painterResource(R.drawable.ic_share), Strings.get("share"), tint = iconTint, modifier = Modifier.size(18.dp))
                 }
                 IconButton(
                     onClick = { onOpenBill(msg) },
@@ -1449,7 +1449,7 @@ fun AssistantView(
                 ) {
                     Icon(painterResource(R.drawable.ic_data), Strings.get("usageTitle"),
                         tint = if (msg.usage != null) iconTint else iconTint.copy(alpha = 0.4f),
-                        modifier = Modifier.size(20.dp))
+                        modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.weight(1f))
                 IconButton({ chatStore.regenerateReply(sessionId, msg.id) }, modifier = Modifier.size(32.dp)) {
