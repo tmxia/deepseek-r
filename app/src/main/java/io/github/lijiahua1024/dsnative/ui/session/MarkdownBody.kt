@@ -611,10 +611,17 @@ private fun RenderBlock(
                     val highlightSource = if (needsFold && collapsed) {
                         trimmedCode.lines().take(5).joinToString("\n")
                     } else trimmedCode
-                    // 仍在增长、尚未闭合的围栏块跳过逐帧高亮正则（代码每帧都变、缓存键持续失效，
-                    // 正则全量扫描会压在主线程上）；已闭合的代码块内容固定，立即着色，不必等整条回复结束。
+                    // 正则全量扫描不压主线程：已闭合块内容固定，remember 同步直算（缓存命中即免扫描）；
+                    // 仍在增长、尚未闭合的围栏块每帧 code 都变，扫描放到后台协程预热进程级缓存，主线程
+                    // 只读缓存命中值，未命中先纯文本兜底，结果回来后下一帧接管着色，不必等整条回复结束。
                     val highlightedCode = if (streaming && !fenceClosed) {
-                        androidx.compose.ui.text.AnnotatedString(trimmedCode)
+                        LaunchedEffect(highlightSource, c.dark, lang) {
+                            withContext(Dispatchers.Default) {
+                                getHighlighted(highlightSource, c, lang)
+                            }
+                        }
+                        peekHighlighted(highlightSource, c, lang)
+                            ?: androidx.compose.ui.text.AnnotatedString(trimmedCode)
                     } else {
                         remember(highlightSource, c.dark, lang) {
                             val t0 = System.nanoTime()
@@ -1398,6 +1405,17 @@ private fun getHighlighted(
     return highlightCode(code, c, lang).also {
         synchronized(highlightCache) { highlightCache.put(key, it) }
     }
+}
+
+// 只读缓存、不触发正则扫描：主线程快速路径；未命中返回 null，由调用方以纯文本兜底，
+// 后台协程预热填充后下一帧命中接管着色。
+private fun peekHighlighted(
+    code: String,
+    c: io.github.lijiahua1024.dsnative.theme.DsColors,
+    lang: String = "",
+): AnnotatedString? {
+    val key = "${c.dark}|$lang|$code"
+    return synchronized(highlightCache) { highlightCache.get(key) }
 }
 
 // Atom One Light palette matching official DeepSeek code card (light + dark)
