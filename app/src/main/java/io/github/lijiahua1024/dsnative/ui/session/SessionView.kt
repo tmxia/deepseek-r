@@ -1,5 +1,7 @@
 package io.github.lijiahua1024.dsnative.ui.session
 
+import io.github.lijiahua1024.dsnative.api.SYSTEM_PROMPT
+import io.github.lijiahua1024.dsnative.api.estimateRequestInputTokens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.animateFloat
@@ -96,6 +98,8 @@ fun SessionView(
     // remember 的内存态，锚点放在外层不随条目生命周期重置，保证收起时仍能回滚到展开前位置。
     val bubbleAnchors = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
     var sourcesPanel by remember { mutableStateOf<List<Source>?>(null) }
+    // 账单面板：(助手回复, 会话上下文估算 token)
+    var billPanel by remember { mutableStateOf<Pair<Message.Assistant, Int>?>(null) }
     // (msg, 气泡 boundsInWindow) —— 参照物菜单在页内 DOM，Popup 窗口
     // 会把强制对比度的黑色导航栏区域刷白，必须用窗口内 overlay
     var bubbleMenu by remember { mutableStateOf<Pair<Message.User, androidx.compose.ui.geometry.Rect>?>(null) }
@@ -343,6 +347,17 @@ fun SessionView(
                     curSession?.let { shareSession = it }
                 }
             }
+            val onOpenBill = remember {
+                { amsg: Message.Assistant ->
+                    val path = visible
+                    val lastUserIdx = path.indexOfLast { it is Message.User }
+                    val question = path.getOrNull(lastUserIdx) as? Message.User
+                    val history = if (lastUserIdx > 0) path.subList(0, lastUserIdx) else emptyList()
+                    val ctxTokens = if (question != null)
+                        estimateRequestInputTokens(SYSTEM_PROMPT, history, question) else null
+                    billPanel = amsg to (ctxTokens ?: 0)
+                }
+            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
             // 最新一轮判定基准只算一次，避免每个条目组合都整表扫描 visible。
             val lastUserIdx = visible.indexOfLast { it is Message.User }
@@ -380,6 +395,7 @@ fun SessionView(
                             onOpenMenu = onAssistantMenu,
                             onFeedback = onAssistantFeedback,
                             onShare = onShareCurrent,
+                            onOpenBill = onOpenBill,
                         )
                     }
                 }
@@ -491,12 +507,14 @@ fun SessionView(
     }
     }
     sourcesPanel?.let { SearchSourcesPanel(it, numbered = true) { sourcesPanel = null } }
+    billPanel?.let { (bmsg, ctxTokens) -> UsageBillPanel(bmsg, ctxTokens) { billPanel = null } }
     val voiceStatus by VoiceInput.status.collectAsState()
     val voiceCanceling by VoiceInput.canceling.collectAsState()
     io.github.lijiahua1024.dsnative.ui.DrawerGestureBlocker(
         sourcesPanel != null || bubbleMenu != null || assistantMenu != null ||
             feedbackTarget != null || shareSession != null || editTarget != null ||
-            selectTextTarget != null || voiceStatus != VoiceInput.Status.IDLE
+            selectTextTarget != null || billPanel != null ||
+            voiceStatus != VoiceInput.Status.IDLE
     )
     if (voiceStatus != VoiceInput.Status.IDLE) {
         VoiceOverlay(canceling = voiceCanceling) { VoiceInput.level() }
@@ -1212,6 +1230,7 @@ fun AssistantView(
     onOpenMenu: (Message.Assistant, androidx.compose.ui.geometry.Rect) -> Unit = { _, _ -> },
     onFeedback: (Message.Assistant, FeedbackSheetVariant) -> Unit = { _, _ -> },
     onShare: () -> Unit = {},
+    onOpenBill: (Message.Assistant) -> Unit = {},
 ) {
     val c = DsTheme.colors
     // 重组计数：调试快照 count 即窗口内重组次数，辅助定位流式中前部条目是否被重复重组。
@@ -1412,6 +1431,15 @@ fun AssistantView(
                     modifier = Modifier.size(34.dp),
                 ) {
                     Icon(painterResource(R.drawable.ic_share), Strings.get("share"), tint = iconTint, modifier = Modifier.size(18.dp))
+                }
+                IconButton(
+                    onClick = { onOpenBill(msg) },
+                    enabled = msg.usage != null,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(painterResource(R.drawable.ic_data), Strings.get("usageTitle"),
+                        tint = if (msg.usage != null) iconTint else iconTint.copy(alpha = 0.4f),
+                        modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.weight(1f))
                 IconButton({ chatStore.regenerateReply(sessionId, msg.id) }, modifier = Modifier.size(34.dp)) {
