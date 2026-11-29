@@ -210,13 +210,16 @@ fun Sider(
             Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (selected.isEmpty()) Strings.get("androidSelectChats") else Strings.get("androidSelectedChats").replace("{count}", selected.size.toString()),
                     fontSize = 20.sp, color = c.labelPrimary, modifier = Modifier.weight(1f))
-                // .selectionHeader button: circle bg-base + soft shadow, tone=primary (dark)
-                Box(Modifier.size(34.dp).shadow(2.dp, androidx.compose.foundation.shape.CircleShape)
-                        .clip(androidx.compose.foundation.shape.CircleShape).background(c.bgBase)
-                        .clickable { selectionMode = false; selected = emptySet() },
+                // .selectionHeader button: circle icon, light tint press, no heavy shadow
+                val closeSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val closePressed by closeSrc.collectIsPressedAsState()
+                Box(Modifier.size(36.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(DsTheme.pressTint(closePressed, c.interactiveBgHover), androidx.compose.foundation.shape.CircleShape)
+                        .clickable(closeSrc, indication = null) { selectionMode = false; selected = emptySet() },
                     contentAlignment = Alignment.Center) {
                     Icon(painterResource(R.drawable.ic_close), Strings.get("close"), tint = c.labelPrimary,
-                        modifier = Modifier.size(16.dp))
+                        modifier = Modifier.size(18.dp))
                 }
             }
         } else {
@@ -901,9 +904,14 @@ private fun SiderRow(s: SessionSummary, active: Boolean, selectionMode: Boolean,
 // .option: flex, gap 8, padding 8px 10px, r8, 14/24; .danger -> error color
 @Composable
 private fun SiderMenuOption(icon: Int, label: String, color: androidx.compose.ui.graphics.Color, onSelect: () -> Unit) {
+    val c = DsTheme.colors
+    val optSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val optPressed by optSrc.collectIsPressedAsState()
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onSelect)
-            .height(40.dp).padding(horizontal = 10.dp),
+        Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(8.dp))
+            .background(DsTheme.pressTint(optPressed, c.bgSkeleton))
+            .clickable(optSrc, indication = null, onClick = onSelect)
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(painterResource(icon), null, tint = color, modifier = Modifier.size(16.dp))
