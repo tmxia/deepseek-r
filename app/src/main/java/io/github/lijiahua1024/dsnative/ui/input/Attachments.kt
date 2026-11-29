@@ -13,6 +13,7 @@ import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Size
+import android.view.WindowManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -79,6 +80,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.activity.ComponentDialog
 import androidx.activity.compose.BackHandler
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -850,7 +854,22 @@ fun ImagePreviewDialog(
             ),
         )
         dialog.setOnDismissListener { onClose() }
+        val w = dialog.window
+        if (w != null) {
+            // 双保险真正隐藏状态栏：主题 windowFullscreen 之外，运行时再加全屏标记并让
+            // 内容不被系统栏内边距挤压。自管原生窗口不存在 Compose Dialog 的测量冲突，
+            // 窗口仍铺满整屏。
+            w.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            WindowCompat.setDecorFitsSystemWindows(w, false)
+        }
         dialog.show()
+        if (w != null) {
+            val controller = WindowInsetsControllerCompat(w, w.decorView)
+            controller.hide(WindowInsetsCompat.Type.statusBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.isAppearanceLightStatusBars = false
+        }
         onDispose {
             if (dialog.isShowing) dialog.dismiss()
         }
