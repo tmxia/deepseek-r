@@ -1353,7 +1353,7 @@ fun AssistantView(
                 verticalAlignment = Alignment.CenterVertically) {
                 BranchSwitcher(sessionId, siblingIds, msg.id, chatStore)
                 Row(modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                 val clipboard = remember(ctx) {
                     ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -1367,14 +1367,14 @@ fun AssistantView(
                     val txt = formattedAssistantCopyText(msg)
                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("reply", txt))
                     DsToast.show(Strings.get("copied"))
-                }, modifier = Modifier.size(34.dp)) {
-                    Icon(painterResource(R.drawable.ic_copy), Strings.get("copy"), tint = iconTint, modifier = Modifier.size(18.dp))
+                }, modifier = Modifier.size(32.dp)) {
+                    Icon(painterResource(R.drawable.ic_copy), Strings.get("copy"), tint = iconTint, modifier = Modifier.size(16.dp))
                 }
                 val liked = msg.reaction == "like"
                 val disliked = msg.reaction == "dislike"
                 IconButton(
                     onClick = { chatStore.setReplyReaction(sessionId, msg.id, if (liked) null else "like") },
-                    modifier = Modifier.size(34.dp).semantics {
+                    modifier = Modifier.size(32.dp).semantics {
                         contentDescription = Strings.get("like")
                     },
                 ) {
@@ -1382,7 +1382,7 @@ fun AssistantView(
                         painterResource(if (liked) R.drawable.ic_thumb_up_filled else R.drawable.ic_thumb_up),
                         Strings.get("like"),
                         tint = if (liked) c.brandText else iconTint,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(16.dp),
                     )
                 }
                 IconButton(
@@ -1390,7 +1390,7 @@ fun AssistantView(
                         if (disliked) chatStore.setReplyReaction(sessionId, msg.id, null)
                         else onFeedback(msg, FeedbackSheetVariant.FEEDBACK)
                     },
-                    modifier = Modifier.size(34.dp).semantics {
+                    modifier = Modifier.size(32.dp).semantics {
                         contentDescription = Strings.get("dislike")
                     },
                 ) {
@@ -1398,7 +1398,7 @@ fun AssistantView(
                         painterResource(if (disliked) R.drawable.ic_thumb_down_filled else R.drawable.ic_thumb_down),
                         Strings.get("dislike"),
                         tint = if (disliked) c.brandText else iconTint,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(16.dp),
                     )
                 }
                 run {
@@ -1416,34 +1416,34 @@ fun AssistantView(
                             { key -> DsToast.show(Strings.get(key)) },
                             { if (audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) == 0) DsToast.show(Strings.get("readAloudLowVolume")) },
                         )
-                    }, modifier = Modifier.size(34.dp)) {
+                    }, modifier = Modifier.size(32.dp)) {
                         if (reading) {
                             ReadingBars(readStatus ==
                                 io.github.lijiahua1024.dsnative.data.ReadAloud.Status.PLAYING)
                         } else {
                             Icon(painterResource(R.drawable.ic_speaker), Strings.get("ttsPlay"),
-                                tint = iconTint, modifier = Modifier.size(18.dp))
+                                tint = iconTint, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
                 IconButton(
                     onClick = onShare,
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier.size(32.dp),
                 ) {
-                    Icon(painterResource(R.drawable.ic_share), Strings.get("share"), tint = iconTint, modifier = Modifier.size(18.dp))
+                    Icon(painterResource(R.drawable.ic_share), Strings.get("share"), tint = iconTint, modifier = Modifier.size(16.dp))
                 }
                 IconButton(
                     onClick = { onOpenBill(msg) },
                     enabled = msg.usage != null,
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier.size(32.dp),
                 ) {
                     Icon(painterResource(R.drawable.ic_data), Strings.get("usageTitle"),
                         tint = if (msg.usage != null) iconTint else iconTint.copy(alpha = 0.4f),
-                        modifier = Modifier.size(18.dp))
+                        modifier = Modifier.size(16.dp))
                 }
                 Spacer(Modifier.weight(1f))
-                IconButton({ chatStore.regenerateReply(sessionId, msg.id) }, modifier = Modifier.size(34.dp)) {
-                    Icon(painterResource(R.drawable.ic_refresh), Strings.get("regenerate"), tint = iconTint, modifier = Modifier.size(18.dp))
+                IconButton({ chatStore.regenerateReply(sessionId, msg.id) }, modifier = Modifier.size(32.dp)) {
+                    Icon(painterResource(R.drawable.ic_refresh), Strings.get("regenerate"), tint = iconTint, modifier = Modifier.size(16.dp))
                 }
                 }
                 // ref .continueButton：outlined s（h32 pill 1px l2 border 14/22 w400），margin-left:auto

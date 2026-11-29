@@ -148,7 +148,7 @@ fun UsageBillPanel(
                         BillRow(Strings.get("usageCacheMiss"), fmt(cacheMiss), indent = true)
                         BillRow(Strings.get("usageCacheWrite"), fmt(usage.cacheCreationTokens), indent = true)
 
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(16.dp))
                         Text(Strings.get("usageContext"), fontSize = 14.sp, lineHeight = 20.sp, color = c.labelSecondary)
                         val fraction = contextTokens?.let {
                             min(1f, it.toFloat() / MODEL_WINDOW_TOKENS.toFloat())
@@ -172,7 +172,7 @@ fun UsageBillPanel(
                             Spacer(Modifier.width(10.dp))
                             Text(
                                 if (contextTokens != null) {
-                                    "${fmt(contextTokens)} / ${fmt(MODEL_WINDOW_TOKENS)}（${(fraction * 100).toInt()}%）"
+                                    "${fmt(contextTokens)} / ${fmt(MODEL_WINDOW_TOKENS)} (${(fraction * 100).toInt()}%)"
                                 } else Strings.get("usageEmpty"),
                                 fontSize = 13.sp, lineHeight = 20.sp, color = c.labelTertiary,
                             )
