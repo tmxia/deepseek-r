@@ -367,7 +367,7 @@ fun ChatInput(
             val closePressed by closeSrc.collectIsPressedAsState()
             Row(
                 Modifier.fillMaxWidth()
-                    .background(c.selector)
+                    .background(if (c.dark) Color(0xFF2C2C2C) else Color(0xFFF5F5F5))
                     .padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -382,8 +382,8 @@ fun ChatInput(
                 Box(
                     Modifier.size(26.dp)
                         .clip(CircleShape)
-                        .background(c.interactiveBgHover, CircleShape)
-                        .background(DsTheme.pressTint(closePressed, c.interactiveBgHoverAccent), CircleShape)
+                        .background(if (c.dark) Color(0xFF3E3E3E) else Color(0xFFE9E9E9), CircleShape)
+                        .background(DsTheme.pressTint(closePressed, if (c.dark) Color(0xFF525252) else Color(0xFFDCDCDC)), CircleShape)
                         .semantics { contentDescription = Strings.get("discard") }
                         .clickable(closeSrc, indication = null) { cancelEdit() },
                     contentAlignment = Alignment.Center,
