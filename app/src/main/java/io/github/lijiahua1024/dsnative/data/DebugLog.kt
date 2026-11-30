@@ -14,6 +14,9 @@ import java.util.concurrent.ConcurrentLinkedQueue
 
 object DebugLog {
     private const val MAX = 2000
+    // 未开调试模式时也保留最近的少量日志：崩溃报告要带上下文，否则 release 混淆栈
+    // 之外什么线索都没有，只能靠用户复述现象。
+    private const val CRASH_KEEP = 200
     private val entries = ConcurrentLinkedQueue<String>()
 
     
@@ -21,10 +24,17 @@ object DebugLog {
     var enabled: Boolean = false
 
     fun log(tag: String, message: String) {
-        if (!enabled) return
         val stamp = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
         entries.add("[$stamp][$tag] ${redactSecrets(message)}")
-        while (entries.size > MAX) entries.poll()
+        val cap = if (enabled) MAX else CRASH_KEEP
+        while (entries.size > cap) entries.poll()
+        PerfMonitor.note(tag)
+    }
+
+    /** 最近 [max] 条，供崩溃报告附带上下文。 */
+    fun recent(max: Int = CRASH_KEEP): List<String> {
+        val all = entries.toList()
+        return if (all.size <= max) all else all.subList(all.size - max, all.size)
     }
 
     fun exception(tag: String, throwable: Throwable) {

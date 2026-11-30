@@ -25,6 +25,16 @@ object PerfMonitor {
     private var jank24 = 0
     private var jank32 = 0
 
+    // 本统计窗口内发生过什么（按 tag 计数）。掉帧窗口只有数字没意义，
+    // 附上同期事件才能判断是滚动、抽屉动画还是流式重组。
+    private val windowEvents = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    fun note(tag: String) {
+        if (tag == "perf") return
+        // 不用 merge/getOrDefault：均需 API 24，minSdk 为 23。
+        windowEvents[tag] = (windowEvents[tag] ?: 0) + 1
+    }
+
     private val callback: Choreographer.FrameCallback = Choreographer.FrameCallback { frameNanos ->
         if (lastFrameNanos != 0L) {
             val ms = (frameNanos - lastFrameNanos) / 1_000_000.0
@@ -55,15 +65,20 @@ object PerfMonitor {
 
     
     fun snapshot(tag: String) {
-        if (!DebugLog.enabled || frames == 0) {
+        // 不再要求调试模式开启：崩溃报告只带最近 200 条日志，若常态不落帧况，
+        // 卡死/闪退现场就没有任何时间线可查。
+        if (frames == 0) {
             reset()
             return
         }
         val avg = totalMs / frames
+        val events = windowEvents.entries.sortedByDescending { it.value }
+            .joinToString(",") { "${it.key}:${it.value}" }
         DebugLog.log(
             tag,
             "frames=$frames avg=${fmt(avg)}ms max=${fmt(maxMs)}ms " +
-                "jank>24=$jank24 jank>32=$jank32",
+                "jank>24=$jank24 jank>32=$jank32" +
+                if (events.isNotEmpty()) " events=$events" else "",
         )
         reset()
     }
@@ -74,6 +89,7 @@ object PerfMonitor {
         maxMs = 0.0
         jank24 = 0
         jank32 = 0
+        windowEvents.clear()
     }
 
     private fun fmt(v: Double): String = String.format(Locale.US, "%.1f", v)

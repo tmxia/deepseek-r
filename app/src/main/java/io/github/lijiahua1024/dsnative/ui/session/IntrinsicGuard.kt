@@ -29,7 +29,21 @@ private val IntrinsicHeightGuardPolicy = object : MeasurePolicy {
         measurables: List<Measurable>,
         constraints: Constraints,
     ): MeasureResult {
-        val placeable = measurables.firstOrNull()?.measure(constraints)
+        // 父级在垂直方向未设上限时（LazyColumn/滚动容器），约束会把 Inf 哨兵值一路带下去，
+        // 内容超长时子树会算出三万多像素的高度再被塞进 Constraints，触发
+        // "Can't represent a width of ... and height of ... in Constraints" 崩溃。
+        // 这里对下传约束封顶；父级若已给出固定/更大下限则尊重原约束。
+        val capped = if (constraints.maxHeight > INTRINSIC_HEIGHT_CAP_PX &&
+            constraints.minHeight <= INTRINSIC_HEIGHT_CAP_PX
+        ) {
+            Constraints(
+                minWidth = constraints.minWidth,
+                maxWidth = constraints.maxWidth,
+                minHeight = constraints.minHeight,
+                maxHeight = INTRINSIC_HEIGHT_CAP_PX,
+            )
+        } else constraints
+        val placeable = measurables.firstOrNull()?.measure(capped)
         return layout(placeable?.width ?: 0, placeable?.height ?: 0) {
             placeable?.placeRelative(0, 0)
         }

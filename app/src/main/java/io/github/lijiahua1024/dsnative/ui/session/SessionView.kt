@@ -356,6 +356,23 @@ fun SessionView(
             val curSession by rememberUpdatedState(session)
             val curVisible by rememberUpdatedState(visible)
             val curSessionId = session?.id ?: ""
+            // 崩溃现场注入：release 包栈被 R8 混淆，异常本身读不出业务位置，
+            // 必须靠这条上下文判断当时在哪个会话、多少消息、是否流式、末条是什么。
+            LaunchedEffect(curSessionId, visible.size, streaming) {
+                io.github.lijiahua1024.dsnative.data.CrashLog.contextProvider = {
+                    runCatching {
+                        val last = curVisible.lastOrNull()
+                        val kind = when (last) {
+                            is Message.User -> "user"
+                            is Message.Assistant -> "assistant"
+                            else -> "none"
+                        }
+                        val blocks = (last as? Message.Assistant)?.blocks?.size ?: 0
+                        "session=$curSessionId msgs=${curVisible.size} streaming=$streaming " +
+                            "last=$kind blocks=$blocks"
+                    }.getOrDefault("session=$curSessionId")
+                }
+            }
             val onUserMenu = remember {
                 { m: Message.User, r: androidx.compose.ui.geometry.Rect -> bubbleMenu = m to r }
             }
