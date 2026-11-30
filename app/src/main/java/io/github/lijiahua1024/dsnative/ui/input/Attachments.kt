@@ -810,30 +810,32 @@ fun ImagePreviewOverlay(
     request: PreviewRequest,
     onDismiss: () -> Unit,
 ) {
-    // 同窗口兄弟覆盖层：进出场在共享图层内由 Animatable 驱动——进入淡入并放大，
-    // 关闭先把遮罩与内容一起反向淡出，播完再移除节点；不存在独立窗口的首帧透明间隙。
-    // 进度值在组合阶段读出局部变量再交给 layer/背景，与工程内已验证浮层范式一致，
-    // 避免在 graphicsLayer 块内读状态导致的帧时序偏差。
+    // 同窗口兄弟覆盖层：进出场在共享图层内由 Animatable 驱动。遮罩先压黑，内容稍后
+    // 淡入、放大并轻微托起；关闭时内容先缩小下移淡出，遮罩随后退出。不存在独立窗口
+    // 的首帧透明间隙。进度值在组合阶段读出局部变量再交给 layer/背景，与工程内已验证
+    // 浮层范式一致，避免在 graphicsLayer 块内读状态导致的帧时序偏差。
     val previewColors = DsTheme.colors
     val previewFontFamily = DsTheme.fontFamily
-    val enterEase = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
-    val exitEase = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.8f, 0.2f)
+    val enterEase = io.github.lijiahua1024.dsnative.ui.TwoPhaseSpec.FadeInEase
+    val exitEase = io.github.lijiahua1024.dsnative.ui.TwoPhaseSpec.FadeOutEase
     val prog = remember { androidx.compose.animation.core.Animatable(0f) }
     var closing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
-        prog.animateTo(1f, androidx.compose.animation.core.tween(300, easing = enterEase))
+        prog.animateTo(1f, androidx.compose.animation.core.tween(320, easing = enterEase))
     }
     val requestClose = {
         if (!closing) {
             closing = true
             scope.launch {
-                prog.animateTo(0f, androidx.compose.animation.core.tween(200, easing = exitEase))
+                prog.animateTo(0f, androidx.compose.animation.core.tween(220, easing = exitEase))
                 onDismiss()
             }
         }
     }
     val eff = prog.value.coerceIn(0f, 1f)
+    // 内容比遮罩滞后一小段起步：遮罩先压黑，图片再浮现，避免两层同步硬切。
+    val contentEff = ((eff - 0.12f) / 0.88f).coerceIn(0f, 1f)
     Box(
         Modifier.fillMaxSize()
             .background(Color.Black.copy(alpha = eff)),
@@ -841,10 +843,11 @@ fun ImagePreviewOverlay(
         Box(
             Modifier.fillMaxSize()
                 .graphicsLayer {
-                    alpha = eff
-                    val s = 0.92f + 0.08f * eff
+                    alpha = contentEff
+                    val s = 0.90f + 0.10f * contentEff
                     scaleX = s
                     scaleY = s
+                    translationY = (1f - contentEff) * 18.dp.toPx()
                 },
         ) {
             PreviewContent(
@@ -946,14 +949,21 @@ private fun PreviewContent(
                 }
                 is PreviewDecode.Ready -> {
                     val bmp = decoded.bitmap
-                    // 位图解码完成后自身再做一次短淡入，避免 Loading 白圈到 Ready 图片的硬贴换。
+                    // 位图解码完成后自身再做一次短淡入，避免 Loading 白圈到 Ready 图片的硬贴换；
+                    // 从 0.35 起步而非全透明，避免与外层淡入相乘造成中段压暗顿挫。
                     val appear = remember(bmp) {
                         androidx.compose.animation.core.Animatable(0f)
                     }
                     LaunchedEffect(bmp) {
-                        appear.animateTo(1f, androidx.compose.animation.core.tween(160))
+                        appear.animateTo(
+                            1f,
+                            androidx.compose.animation.core.tween(
+                                120,
+                                easing = io.github.lijiahua1024.dsnative.ui.TwoPhaseSpec.FadeInEase,
+                            ),
+                        )
                     }
-                    val appearAlpha = appear.value.coerceIn(0f, 1f)
+                    val appearAlpha = (0.35f + 0.65f * appear.value).coerceIn(0f, 1f)
                     // 手势模型对齐 MermaidBlock（真机已验证缩放/平移）：放大后随手指平移，
                     // 回到 1x 复位；平移量直接累加，不做像素口径限位钳制，避免平移被锁死。
                     Box(
