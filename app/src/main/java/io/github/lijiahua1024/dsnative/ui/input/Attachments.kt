@@ -828,14 +828,12 @@ fun ImagePreviewOverlay(
         if (!closing) {
             closing = true
             scope.launch {
-                prog.animateTo(0f, androidx.compose.animation.core.tween(220, easing = exitEase))
+                prog.animateTo(0f, androidx.compose.animation.core.tween(260, easing = exitEase))
                 onDismiss()
             }
         }
     }
     val eff = prog.value.coerceIn(0f, 1f)
-    
-    val contentEff = ((eff - 0.12f) / 0.88f).coerceIn(0f, 1f)
     Box(
         Modifier.fillMaxSize()
             .background(Color.Black.copy(alpha = eff)),
@@ -843,11 +841,15 @@ fun ImagePreviewOverlay(
         Box(
             Modifier.fillMaxSize()
                 .graphicsLayer {
-                    alpha = contentEff
-                    val s = 0.90f + 0.10f * contentEff
+                    // layer 块内直读动画状态，对齐工程已验证浮层范式，避免 lambda 快照陈旧；
+                    // 几何（缩放/上托）跟随整体进度 e，不随内容淡入滞后，保证早期帧轮廓就在动。
+                    val e = prog.value.coerceIn(0f, 1f)
+                    val c = ((e - 0.12f) / 0.88f).coerceIn(0f, 1f)
+                    alpha = c
+                    val s = 0.86f + 0.14f * e
                     scaleX = s
                     scaleY = s
-                    translationY = (1f - contentEff) * 18.dp.toPx()
+                    translationY = (1f - e) * 26.dp.toPx()
                 },
         ) {
             PreviewContent(
