@@ -1684,8 +1684,11 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
                                 .offset(y = 4.dp))
                     }
                 }
-                else -> Icon(painterResource(R.drawable.ic_chevron_right), null, tint = arrowTint,
-                    modifier = Modifier.size(14.dp).rotate(chevDeg))
+                // 单箭头必须与双箭头同源同几何：ic_chevron_right 与 ic_chevron_down_14 在各自
+                // 14dp 视口内的图形留白不同，直接换图标会让「已思考 ›」比「正在思考 ⌃⌄」看起来
+                // 更远。这里统一用 down chevron 旋转：展开 chevDeg=90 → 0°(向下)，收起 0 → -90°(向右)。
+                else -> Icon(painterResource(R.drawable.ic_chevron_down_14), null, tint = arrowTint,
+                    modifier = Modifier.size(14.dp).rotate(chevDeg - 90f))
             }
         }
         AnimatedVisibility(expanded,
