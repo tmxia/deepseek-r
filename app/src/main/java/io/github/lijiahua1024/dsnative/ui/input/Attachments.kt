@@ -810,8 +810,10 @@ fun ImagePreviewOverlay(
     request: PreviewRequest,
     onDismiss: () -> Unit,
 ) {
-    // 同窗口兄弟覆盖层：进出场在共享图层内由 Animatable 驱动——进入淡入并轻微放大，
+    // 同窗口兄弟覆盖层：进出场在共享图层内由 Animatable 驱动——进入淡入并放大，
     // 关闭先把遮罩与内容一起反向淡出，播完再移除节点；不存在独立窗口的首帧透明间隙。
+    // 进度值在组合阶段读出局部变量再交给 layer/背景，与工程内已验证浮层范式一致，
+    // 避免在 graphicsLayer 块内读状态导致的帧时序偏差。
     val previewColors = DsTheme.colors
     val previewFontFamily = DsTheme.fontFamily
     val enterEase = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
@@ -820,26 +822,27 @@ fun ImagePreviewOverlay(
     var closing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
-        prog.animateTo(1f, androidx.compose.animation.core.tween(260, easing = enterEase))
+        prog.animateTo(1f, androidx.compose.animation.core.tween(300, easing = enterEase))
     }
     val requestClose = {
         if (!closing) {
             closing = true
             scope.launch {
-                prog.animateTo(0f, androidx.compose.animation.core.tween(180, easing = exitEase))
+                prog.animateTo(0f, androidx.compose.animation.core.tween(200, easing = exitEase))
                 onDismiss()
             }
         }
     }
+    val eff = prog.value.coerceIn(0f, 1f)
     Box(
         Modifier.fillMaxSize()
-            .background(Color.Black.copy(alpha = prog.value)),
+            .background(Color.Black.copy(alpha = eff)),
     ) {
         Box(
             Modifier.fillMaxSize()
                 .graphicsLayer {
-                    alpha = prog.value
-                    val s = 0.96f + 0.04f * prog.value
+                    alpha = eff
+                    val s = 0.92f + 0.08f * eff
                     scaleX = s
                     scaleY = s
                 },
@@ -943,6 +946,14 @@ private fun PreviewContent(
                 }
                 is PreviewDecode.Ready -> {
                     val bmp = decoded.bitmap
+                    // 位图解码完成后自身再做一次短淡入，避免 Loading 白圈到 Ready 图片的硬贴换。
+                    val appear = remember(bmp) {
+                        androidx.compose.animation.core.Animatable(0f)
+                    }
+                    LaunchedEffect(bmp) {
+                        appear.animateTo(1f, androidx.compose.animation.core.tween(160))
+                    }
+                    val appearAlpha = appear.value.coerceIn(0f, 1f)
                     // 手势模型对齐 MermaidBlock（真机已验证缩放/平移）：放大后随手指平移，
                     // 回到 1x 复位；平移量直接累加，不做像素口径限位钳制，避免平移被锁死。
                     Box(
@@ -968,8 +979,12 @@ private fun PreviewContent(
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Image(bmp, item.name, Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Fit)
+                        Image(
+                            bmp, item.name,
+                            Modifier.fillMaxSize()
+                                .graphicsLayer { alpha = appearAlpha },
+                            contentScale = ContentScale.Fit,
+                        )
                     }
                 }
                 PreviewDecode.Error -> Column(

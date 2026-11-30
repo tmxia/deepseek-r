@@ -88,7 +88,6 @@ fun SessionView(
     greetingIdentity: Any? = null,
     showMenuButton: Boolean = true,
     isWideCollapsed: Boolean = false,
-    onPreviewRequest: (io.github.lijiahua1024.dsnative.ui.input.PreviewRequest) -> Unit = {},
 ) {
     val c = DsTheme.colors
     val activeId by chatStore.activeId.collectAsState()
@@ -111,6 +110,8 @@ fun SessionView(
     var assistantMenu by remember { mutableStateOf<Pair<Message.Assistant, androidx.compose.ui.geometry.Rect>?>(null) }
     var feedbackTarget by remember { mutableStateOf<Pair<Message.Assistant, FeedbackSheetVariant>?>(null) }
     var shareSession by remember { mutableStateOf<Session?>(null) }
+    // 图片预览：与分享/反馈浮层同处 SessionView 内兄弟层级渲染，复用已验证的同窗口覆盖层范式。
+    var previewRequest by remember { mutableStateOf<io.github.lijiahua1024.dsnative.ui.input.PreviewRequest?>(null) }
     var editTarget by remember { mutableStateOf<Message.User?>(null) }
     var selectTextTarget by remember { mutableStateOf<String?>(null) }
     val rootCtx = LocalContext.current
@@ -384,7 +385,7 @@ fun SessionView(
                                 itemIndex = index,
                                 anchorMap = bubbleAnchors,
                                 onMenu = onUserMenu,
-                                onPreviewRequest = onPreviewRequest,
+                                onPreviewRequest = { previewRequest = it },
                             )
                         }
                         is Message.Assistant -> AssistantView(
@@ -524,7 +525,7 @@ fun SessionView(
             chatStore = chatStore,
             editTarget = editTarget,
             onExitEdit = { editTarget = null },
-            onPreviewRequest = onPreviewRequest,
+            onPreviewRequest = { previewRequest = it },
         )
     }
     }
@@ -726,6 +727,12 @@ fun SessionView(
         TextSelectionOverlay(
             text = selectedText,
             onClose = { selectTextTarget = null },
+        )
+    }
+    previewRequest?.let { req ->
+        io.github.lijiahua1024.dsnative.ui.input.ImagePreviewOverlay(
+            req,
+            onDismiss = { previewRequest = null },
         )
     }
     }
