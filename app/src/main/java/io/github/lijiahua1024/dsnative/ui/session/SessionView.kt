@@ -80,10 +80,9 @@ private val FENCE_RE = Regex("```")
 
 private const val THINK_TRICKLE_INTERVAL_MS = 28L
 private const val THINK_TRICKLE_CHARS_PER_TICK = 2
-// 极长回复阈值：约 1.2 万字按 15sp/24sp 排版已接近 33000px，
-// 而 Compose 1.7 的 Constraints 最小值位宽只有 16 位（32766），超过即无法表示。
-private const val HUGE_REPLY_SCROLL_CHARS = 12000
-private const val HUGE_REPLY_CAP_PX = 32000
+// 超长正文切段长度：4000 字按 15sp/24sp 排版约 11000px，稳稳低于 Compose 1.7
+// Constraints 的 32766px 最小值上限，同时段落足够大，不影响 Markdown 结构连续性。
+private const val CHUNK_TARGET_CHARS = 4000
 
 // 思考标题「文字 → 箭头」的光学间距。全角右括号/右引号在 14sp 字身内墨迹居中，
 // 右侧自带约 4.5dp 空白（汉字仅约 0.7dp），若统一用同一个 Spacer，
@@ -1322,39 +1321,25 @@ fun AssistantView(
         val renderBlocks = remember(msg.blocks, sources) { withCitationMarkers(msg.blocks, sources) }
         // 工具块互查映射按整组 blocks 构建一次，避免每个 Tool 条目重组时全表扫描。
         val toolById = remember(msg.blocks) { toolByIdMap(msg.blocks) }
-        // Compose 1.7 把 Constraints 打进 64 位整数，最小值只有 16 位（上限 32766）。
-        // 单条内容一旦被测到 32767px 以上，绘制阶段就会抛
-        // "Can't represent a width of 32767 and height of 33xxx in Constraints"（线上已崩 4 次）。
-        // 极长回复（约 1.2 万字起，实测高度已可越过该上限）改为高度封顶的内部滚动：
-        // 内容不丢，也不再把巨型高度带进列表测量。
-        val hugeReply = remember(msg.id, renderBlocks) { replyText(msg).length > HUGE_REPLY_SCROLL_CHARS }
-        val hugeScroll = rememberScrollState()
-        // 极长回复流式增长时保持内部视图跟随到底，避免新内容落在可视区之外。
-        LaunchedEffect(hugeReply, if (hugeReply) replyText(msg).length else 0) {
-            if (hugeReply && msg.status == ReplyStatus.STREAMING) hugeScroll.scrollTo(hugeScroll.maxValue)
-        }
-        Column(
-            Modifier.then(
-                if (hugeReply) {
-                    Modifier
-                        .heightIn(max = with(androidx.compose.ui.platform.LocalDensity.current) {
-                            HUGE_REPLY_CAP_PX.toDp()
-                        })
-                        .verticalScroll(hugeScroll)
-                } else Modifier
-            )
-        ) {
         var prevWasStep = false
         for (block in renderBlocks) {
             when (block) {
                 is ReplyBlock.Thinking -> ThinkingBlock(block, msg, foldThinking).also { prevWasStep = true }
-                is ReplyBlock.Text -> MarkdownBody(block.text,
-                    Modifier.padding(top = if (prevWasStep) 5.dp else 0.dp),
-                    streaming = msg.status == ReplyStatus.STREAMING,
-                    fresh = fresh,
-                    listState = listState,
-                    itemIndex = itemIndex)
-                    .also { prevWasStep = false }
+                is ReplyBlock.Text -> {
+                    // 超长正文按「段落边界 + 代码围栏」切段渲染：单段高度远低于
+                    // Compose 1.7 Constraints 的 32766px 最小值上限，既不会崩也不会被裁掉，
+                    // 也不需要套内层滚动。普通长度正文只有一段，行为完全不变。
+                    val chunks = remember(block.text) { chunkMarkdownText(block.text) }
+                    chunks.forEachIndexed { index, chunk ->
+                        MarkdownBody(chunk,
+                            Modifier.padding(top = if (index == 0 && prevWasStep) 5.dp else 0.dp),
+                            streaming = msg.status == ReplyStatus.STREAMING,
+                            fresh = fresh && index == 0,
+                            listState = listState,
+                            itemIndex = itemIndex)
+                    }
+                    prevWasStep = false
+                }
                 is ReplyBlock.Tool -> {
                     val step = toolStep(block, toolById, sources, msg.status == ReplyStatus.STREAMING)
                     when (step) {
@@ -1368,7 +1353,6 @@ fun AssistantView(
                     }
                 }
             }
-        }
         }
         if (msg.status != ReplyStatus.STREAMING && msg.status != ReplyStatus.ERROR && sources.isNotEmpty()) {
             SourcesSummary(sources) { openSources(sources) }
@@ -1670,11 +1654,6 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
     if (revealedLen > targetLen) revealedLen = targetLen
     val visibleThinking = thinkingFull.take(revealedLen.coerceIn(0, targetLen))
     val inPreview = previewActive && expanded && !previewFull
-    // 日志：证明 expanded 是否真的随点击改变（调试模式下可用）
-    androidx.compose.runtime.LaunchedEffect(expanded) {
-        io.github.lijiahua1024.dsnative.data.DebugLog.log(
-            "thinkExpanded", "id=${msg.id} expanded=$expanded ovSet=$ovSet ovVal=$ovVal full=$previewFull st=${msg.status}")
-    }
     val titleColor = c.thinkingDot
     val titleStyle = if (titleActive) {
         val shimmer = androidx.compose.animation.core.rememberInfiniteTransition(label = "thinkShimmer")
@@ -1701,10 +1680,6 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
         // 回写，而该 Column 自身高度已被父约束钳在 128dp，取值随测量圆整/动画中间帧抖动，
         // 导致同一按钮「有时切全文、有时收起」，表现为时好时坏点不上。
         val onToggle: () -> Unit = {
-            io.github.lijiahua1024.dsnative.data.DebugLog.log(
-                "thinkTap",
-                "id=${msg.id} pa=$previewActive exp=$expanded full=$previewFull ovf=$previewOverflow " +
-                    "st=${msg.status} fold=$foldThinking hasResp=$hasResponse")
             when {
                 // 展开且仍在预览窗口：第一次点击升级为全文
                 expanded && previewActive && !previewFull -> previewFull = true
@@ -1878,4 +1853,32 @@ private fun unknownErrorWithDetail(e: ReplyError): String {
         e.kind.takeIf { it.isNotEmpty() && it != "unknown" },
     )
     return if (detail.isEmpty()) base else "$base（${detail.joinToString("·")}）"
+}
+
+/**
+ * 超长 Markdown 正文切段：按行累加到 [maxChars] 就切一刀，切口落在代码围栏内时先补 ``` 收尾、
+ * 下一段用原围栏行（含语言）重开，保证每一段自身仍是合法 Markdown。
+ * 目的：单段排版高度远低于 Compose 1.7 Constraints 的 32766px 最小值上限。
+ */
+internal fun chunkMarkdownText(text: String, maxChars: Int = CHUNK_TARGET_CHARS): List<String> {
+    if (text.length <= maxChars) return listOf(text)
+    val out = ArrayList<String>()
+    val sb = StringBuilder()
+    var openFence: String? = null
+    for (line in text.split('\n')) {
+        val isFence = line.trimStart().startsWith("```")
+        if (isFence) openFence = if (openFence == null) line else null
+        sb.append(line).append('\n')
+        if (sb.length >= maxChars && !isFence) {
+            val closed = openFence
+            if (closed != null) sb.append("```")
+            val piece = sb.toString().trim('\n')
+            if (piece.isNotEmpty()) out.add(piece)
+            sb.setLength(0)
+            if (closed != null) sb.append(closed).append('\n')
+        }
+    }
+    val rest = sb.toString().trim('\n')
+    if (rest.isNotEmpty()) out.add(rest)
+    return out.ifEmpty { listOf(text) }
 }
