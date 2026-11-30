@@ -169,7 +169,7 @@ fun TextSelectionOverlay(
             Spacer(Modifier.width(6.dp))
             Text(
                 Strings.get("androidSelectText"),
-                fontSize = 17.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 color = c.labelPrimary,
                 modifier = Modifier.weight(1f),
@@ -195,7 +195,7 @@ fun TextSelectionOverlay(
                     )
                     Text(
                         Strings.get("selectAll"),
-                        fontSize = 13.5.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = c.labelPrimary,
                     )
@@ -225,7 +225,7 @@ fun TextSelectionOverlay(
                 )
                 Text(
                     Strings.get("copy"),
-                    fontSize = 13.5.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     color = c.labelPrimaryForeground,
                 )
@@ -249,8 +249,8 @@ fun TextSelectionOverlay(
                     },
                     readOnly = true,
                     textStyle = TextStyle(
-                        fontSize = 16.sp,
-                        lineHeight = 26.sp,
+                        fontSize = 14.sp,
+                        lineHeight = 22.sp,
                         color = c.labelPrimary,
                         fontFamily = DsTheme.fontFamily,
                     ),
