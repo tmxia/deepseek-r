@@ -80,6 +80,10 @@ private val FENCE_RE = Regex("```")
 
 private const val THINK_TRICKLE_INTERVAL_MS = 28L
 private const val THINK_TRICKLE_CHARS_PER_TICK = 2
+// 极长回复阈值：约 1.2 万字按 15sp/24sp 排版已接近 33000px，
+// 而 Compose 1.7 的 Constraints 最小值位宽只有 16 位（32766），超过即无法表示。
+private const val HUGE_REPLY_SCROLL_CHARS = 12000
+private const val HUGE_REPLY_CAP_PX = 32000
 
 // 思考标题「文字 → 箭头」的光学间距。全角右括号/右引号在 14sp 字身内墨迹居中，
 // 右侧自带约 4.5dp 空白（汉字仅约 0.7dp），若统一用同一个 Spacer，
@@ -1318,6 +1322,28 @@ fun AssistantView(
         val renderBlocks = remember(msg.blocks, sources) { withCitationMarkers(msg.blocks, sources) }
         // 工具块互查映射按整组 blocks 构建一次，避免每个 Tool 条目重组时全表扫描。
         val toolById = remember(msg.blocks) { toolByIdMap(msg.blocks) }
+        // Compose 1.7 把 Constraints 打进 64 位整数，最小值只有 16 位（上限 32766）。
+        // 单条内容一旦被测到 32767px 以上，绘制阶段就会抛
+        // "Can't represent a width of 32767 and height of 33xxx in Constraints"（线上已崩 4 次）。
+        // 极长回复（约 1.2 万字起，实测高度已可越过该上限）改为高度封顶的内部滚动：
+        // 内容不丢，也不再把巨型高度带进列表测量。
+        val hugeReply = remember(msg.id, renderBlocks) { replyText(msg).length > HUGE_REPLY_SCROLL_CHARS }
+        val hugeScroll = rememberScrollState()
+        // 极长回复流式增长时保持内部视图跟随到底，避免新内容落在可视区之外。
+        LaunchedEffect(hugeReply, if (hugeReply) replyText(msg).length else 0) {
+            if (hugeReply && msg.status == ReplyStatus.STREAMING) hugeScroll.scrollTo(hugeScroll.maxValue)
+        }
+        Column(
+            Modifier.then(
+                if (hugeReply) {
+                    Modifier
+                        .heightIn(max = with(androidx.compose.ui.platform.LocalDensity.current) {
+                            HUGE_REPLY_CAP_PX.toDp()
+                        })
+                        .verticalScroll(hugeScroll)
+                } else Modifier
+            )
+        ) {
         var prevWasStep = false
         for (block in renderBlocks) {
             when (block) {
@@ -1342,6 +1368,7 @@ fun AssistantView(
                     }
                 }
             }
+        }
         }
         if (msg.status != ReplyStatus.STREAMING && msg.status != ReplyStatus.ERROR && sources.isNotEmpty()) {
             SourcesSummary(sources) { openSources(sources) }
