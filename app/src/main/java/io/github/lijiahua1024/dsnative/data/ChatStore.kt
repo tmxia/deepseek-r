@@ -1238,11 +1238,6 @@ class ChatStore(
             val reminder = prefix?.latestReminder ?: latestReminderText(Strings.isZh())
             reply = reply.copy(latestReminder = reminder)
             updateReplySync(sessionId, reply)
-            // 兜底取证：消息不在会话里说明 append 与 stream 的先后被打乱，
-            // 后续所有状态更新都会变成 no-op，UI 会停在首个状态（通常是三点等待）。
-            if (_sessionCache.value[sessionId]?.messages?.none { it.id == reply.id } == true) {
-                DebugLog.log("store", "streamReply: reply=${reply.id} 不在会话 $sessionId 内，状态更新会丢失")
-            }
             persist(sessionId)
 
             val key = settings.apiKey.value ?: ""
@@ -1545,7 +1540,9 @@ class ChatStore(
             reply = settleReply(reply, ReplyStatus.STOPPED)
             throw e
         } catch (e: ApiError) {
-            DebugLog.exception("store", e)
+            // 用户按停止 / 服务端断流属于正常路径（下方即按 stopped 结算），
+            // 不打 EXCEPTION，否则崩溃取证缓冲里全是这种假异常。
+            if (e.kind != ApiErrorKind.INTERRUPTED) DebugLog.exception("store", e)
             reply = when {
                 e.kind == ApiErrorKind.INTERRUPTED && reply.stopReason != null ->
                     settleReply(reply, ReplyStatus.DONE)
