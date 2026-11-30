@@ -7,17 +7,4 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
-
-    <!-- 图片预览专用：窗口创建即纯黑、无标题、全屏沉浸（隐藏状态栏）、关闭进出场动画。
-         窗口背景在主题层于构造时生效，首帧不透出宿主浅色底，避免打开闪屏。 -->
-    <style name="ImagePreviewBaseTheme" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@android:color/black</item>
-        <item name="android:windowNoTitle">true</item>
-        <item name="android:windowFullscreen">true</item>
-        <item name="android:windowContentOverlay">@null</item>
-        <item name="android:windowIsFloating">false</item>
-        <item name="android:statusBarColor">@android:color/black</item>
-        <item name="android:navigationBarColor">@android:color/black</item>
-    </style>
-    <style name="ImagePreviewTheme" parent="ImagePreviewBaseTheme" />
 </resources>

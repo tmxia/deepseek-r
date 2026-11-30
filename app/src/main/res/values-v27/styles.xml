@@ -8,9 +8,4 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
-
-    <!-- API 27+：全屏预览内容延伸到开槽区域；继承公共黑底基础主题。 -->
-    <style name="ImagePreviewTheme" parent="ImagePreviewBaseTheme">
-        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
-    </style>
 </resources>

@@ -13,8 +13,6 @@ import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Size
-import android.view.View
-import android.view.WindowManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -59,7 +57,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
@@ -79,12 +76,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.activity.ComponentDialog
 import androidx.activity.compose.BackHandler
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -801,15 +793,6 @@ private suspend fun exportCroppedAttachment(
     }
 }
 
-private fun Context.resolvePreviewActivity(): android.app.Activity? {
-    var c: Context? = this
-    while (c is android.content.ContextWrapper) {
-        if (c is android.app.Activity) return c
-        c = c.baseContext
-    }
-    return null
-}
-
 @Composable
 fun ImagePreviewDialog(
     item: DraftAttachment,
@@ -820,116 +803,42 @@ fun ImagePreviewDialog(
     onReplace: (() -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
 ) {
-    val context = LocalContext.current
-    // 独立 ComposeView 不继承主组合的 CompositionLocal，需在主树内先取当前配色/字体，
-    // 再在子树重新 provide，避免裁剪编辑器落到默认浅色。
+    // 借鉴 MTF 图片预览：用 Compose Popup（PopupWindow）承载全屏黑遮罩，不新建 Dialog
+    // 窗口，规避 Dialog 主题/背景/测量塌缩导致的浅色透出与状态栏镂空。Popup 复用宿主
+    // 窗口，黑 Box 铺满整屏；返回键与裁剪态路由交给内部 BackHandler。
     val previewColors = DsTheme.colors
     val previewFontFamily = DsTheme.fontFamily
-    // 自管 ComponentDialog：挂纯黑全屏主题（R.style.ImagePreviewTheme）。窗口背景在主题层
-    // 于构造时生效，首帧即纯黑、不透出宿主浅色底；windowFullscreen 隐藏状态栏实现真全屏。
-    // Compose 公开 Dialog 无法注入自定义窗口主题，故不走 androidx.compose.ui.window.Dialog。
-    DisposableEffect(item.id, item.localPath) {
-        val activity = context.resolvePreviewActivity()
-        if (activity == null) return@DisposableEffect onDispose {}
-        val dialog = ComponentDialog(activity, R.style.ImagePreviewTheme)
-        val composeView = ComposeView(activity).apply {
-            setContent {
-                PreviewContent(
-                    item = item,
-                    colors = previewColors,
-                    fontFamily = previewFontFamily,
-                    onClose = onClose,
-                    onCrop = onCrop,
-                    onConfirmCrop = onConfirmCrop,
-                    onDownload = onDownload,
-                    onReplace = onReplace,
-                    onRemove = onRemove,
-                )
-            }
+    val originProvider = remember {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: androidx.compose.ui.unit.IntRect,
+                windowSize: androidx.compose.ui.unit.IntSize,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+                popupContentSize: androidx.compose.ui.unit.IntSize,
+            ) = androidx.compose.ui.unit.IntOffset(-anchorBounds.left, -anchorBounds.top)
         }
-        dialog.setContentView(
-            composeView,
-            android.view.ViewGroup.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            ),
-        )
-        dialog.setOnDismissListener { onClose() }
-        val w = dialog.window
-        if (w != null) {
-            WindowCompat.setDecorFitsSystemWindows(w, false)
-            // 窗口底与系统栏一律纯黑，显式关闭浅色状态栏/导航栏外观，避免顶部开槽露浅色。
-            w.setBackgroundDrawable(
-                android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK)
+    }
+    androidx.compose.ui.window.Popup(
+        popupPositionProvider = originProvider,
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.PopupProperties(
+            focusable = true,
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+        ),
+    ) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            PreviewContent(
+                item = item,
+                colors = previewColors,
+                fontFamily = previewFontFamily,
+                onClose = onClose,
+                onCrop = onCrop,
+                onConfirmCrop = onConfirmCrop,
+                onDownload = onDownload,
+                onReplace = onReplace,
+                onRemove = onRemove,
             )
-            w.statusBarColor = android.graphics.Color.BLACK
-            w.navigationBarColor = android.graphics.Color.BLACK
-            // 主题 windowFullscreen 之外再加全屏标记。
-            w.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
-            // 关闭进出场动画：动画期内容/底色叠加缩放淡入，首帧透出浅色主题底，是打开
-            // 跳闪与关闭闪屏的主要来源；windowAnimations=0 即不播窗口动画。
-            w.attributes = w.attributes.apply { windowAnimations = 0 }
-            // 进入即铺满窗口，避免首帧仍按 wrap_content 测量、再被布局回调撑满造成的尺寸跳变。
-            w.setLayout(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
-            )
-        }
-        // 系统栏隐藏必须等到视图 attach 到窗口之后再执行：show() 同步阶段 inset 控制器
-        // 尚未就绪，此时 hide 会被系统丢弃，状态栏镂空压在图片上。这里复刻 Compose
-        // Dialog 在组合/附着后再操作窗口的时机，attach 后隐藏全部系统栏。
-        val attachListener = object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) {
-                if (w != null) {
-                    val controller = WindowInsetsControllerCompat(w, w.decorView)
-                    controller.systemBarsBehavior =
-                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                    controller.isAppearanceLightStatusBars = false
-                    controller.isAppearanceLightNavigationBars = false
-                    controller.hide(WindowInsetsCompat.Type.systemBars())
-                }
-            }
-            override fun onViewDetachedFromWindow(v: View) {}
-        }
-        composeView.addOnAttachStateChangeListener(attachListener)
-        // 兜底：防止后续测量/回调把窗口尺寸改回 wrap_content。
-        val layoutListener = android.view.View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (w != null) {
-                val lp = w.attributes
-                if (lp.width != WindowManager.LayoutParams.MATCH_PARENT ||
-                    lp.height != WindowManager.LayoutParams.MATCH_PARENT
-                ) {
-                    w.setLayout(
-                        WindowManager.LayoutParams.MATCH_PARENT,
-                        WindowManager.LayoutParams.MATCH_PARENT,
-                    )
-                }
-            }
-        }
-        var fillRunnable: Runnable? = null
-        dialog.show()
-        if (w != null) {
-            fillRunnable = Runnable {
-                val lp = w.attributes
-                if (lp.width != WindowManager.LayoutParams.MATCH_PARENT ||
-                    lp.height != WindowManager.LayoutParams.MATCH_PARENT
-                ) {
-                    w.setLayout(
-                        WindowManager.LayoutParams.MATCH_PARENT,
-                        WindowManager.LayoutParams.MATCH_PARENT,
-                    )
-                }
-            }
-            w.decorView.post(fillRunnable)
-            w.decorView.addOnLayoutChangeListener(layoutListener)
-        }
-        onDispose {
-            composeView.removeOnAttachStateChangeListener(attachListener)
-            if (w != null) {
-                fillRunnable?.let { w.decorView.removeCallbacks(it) }
-                w.decorView.removeOnLayoutChangeListener(layoutListener)
-            }
-            if (dialog.isShowing) dialog.dismiss()
         }
     }
 }
@@ -960,8 +869,9 @@ private fun PreviewContent(
     // 预览态双指缩放 / 平移 / 双击复位（ref MermaidBlock 手势模型）。
     var zoom by remember(item.id, item.localPath) { mutableStateOf(1f) }
     var pan by remember(item.id, item.localPath) { mutableStateOf(Offset.Zero) }
-    // 裁剪态按返回键先退出裁剪，而非直接关闭预览。
+    // 裁剪态按返回键先退出裁剪，而非直接关闭预览；非裁剪态返回键关闭预览。
     BackHandler(enabled = cropState != null) { cropState = null; cropError = null }
+    BackHandler(enabled = cropState == null) { onClose() }
     LaunchedEffect(downloadStatus) {
         if (downloadStatus != null) {
             kotlinx.coroutines.delay(2500)
