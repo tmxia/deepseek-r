@@ -513,6 +513,12 @@ fun AndroidSettings(
                 popup = null
             },
         )
+        "memory" -> MemoryDialog(
+            onDismiss = {
+                modalBlurFraction = 0f
+                popup = null
+            },
+        )
     }
 
     if (confirmLogout) {
@@ -1465,13 +1471,9 @@ private fun PersonalizationPage(c: io.github.lijiahua1024.dsnative.theme.DsColor
             onClick = { onPopup("role") })
     }
 
-    var showMemory by remember { mutableStateOf(false) }
     SettingsGroup(null, card, muted, topGap = 12.dp) {
         SettingsRow(c, muted, Strings.get("memoryTitle"), arrow = true,
-            onClick = { showMemory = true })
-    }
-    if (showMemory) {
-        MemoryDialog(onDismiss = { showMemory = false })
+            onClick = { onPopup("memory") })
     }
 }
 
@@ -2266,12 +2268,19 @@ private fun MemoryDialog(onDismiss: () -> Unit) {
                 androidx.compose.foundation.text.BasicTextField(
                     value = draft,
                     onValueChange = { if (it.length <= 500) draft = it },
+                    singleLine = true,
                     textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = c.labelPrimary),
                     cursorBrush = androidx.compose.ui.graphics.SolidColor(c.brandPrimary),
                     modifier = Modifier.weight(1f),
                     decorationBox = { inner ->
                         if (draft.isEmpty()) {
-                            Text(Strings.get("memoryPlaceholder"), fontSize = 15.sp, color = c.labelSecondary)
+                            Text(
+                                Strings.get("memoryPlaceholder"),
+                                fontSize = 15.sp,
+                                color = c.labelSecondary,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
                         }
                         inner()
                     },
