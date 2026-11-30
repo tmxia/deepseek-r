@@ -802,11 +802,29 @@ fun ImagePreviewDialog(
     onReplace: (() -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
 ) {
-    // 借鉴 MTF 图片预览：用 Compose Popup（PopupWindow）承载预览层，根 Box 首帧即
-    // 纯黑、不做窗口动画；不隐藏系统栏，按默认系统栏布局加载，避免打开时的底色跳变。
-    // 返回键与裁剪态路由交给内部 BackHandler。
+    // 借鉴 MTF 图片预览：用 Compose Popup（PopupWindow）承载预览层，不隐藏系统栏，
+    // 按默认系统栏布局加载。进出场走内容层平滑过渡：淡入 + 轻微放大上浮，关闭先反向
+    // 播完再真正收起；纯黑遮罩先于内容就位，首帧不透出宿主浅色。返回键/裁剪态路由
+    // 交给内部 BackHandler。
     val previewColors = DsTheme.colors
     val previewFontFamily = DsTheme.fontFamily
+    val enterEase = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+    val exitEase = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.8f, 0.2f)
+    val prog = remember { androidx.compose.animation.core.Animatable(0f) }
+    var closing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        prog.animateTo(1f, androidx.compose.animation.core.tween(260, easing = enterEase))
+    }
+    val requestClose = {
+        if (!closing) {
+            closing = true
+            scope.launch {
+                prog.animateTo(0f, androidx.compose.animation.core.tween(180, easing = exitEase))
+                onClose()
+            }
+        }
+    }
     val originProvider = remember {
         object : androidx.compose.ui.window.PopupPositionProvider {
             override fun calculatePosition(
@@ -819,7 +837,7 @@ fun ImagePreviewDialog(
     }
     androidx.compose.ui.window.Popup(
         popupPositionProvider = originProvider,
-        onDismissRequest = onClose,
+        onDismissRequest = requestClose,
         properties = androidx.compose.ui.window.PopupProperties(
             focusable = true,
             dismissOnBackPress = false,
@@ -827,17 +845,28 @@ fun ImagePreviewDialog(
         ),
     ) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            PreviewContent(
-                item = item,
-                colors = previewColors,
-                fontFamily = previewFontFamily,
-                onClose = onClose,
-                onCrop = onCrop,
-                onConfirmCrop = onConfirmCrop,
-                onDownload = onDownload,
-                onReplace = onReplace,
-                onRemove = onRemove,
-            )
+            Box(
+                Modifier.fillMaxSize()
+                    .graphicsLayer {
+                        alpha = prog.value
+                        val s = 0.95f + 0.05f * prog.value
+                        scaleX = s
+                        scaleY = s
+                        translationY = 16.dp.toPx() * (1f - prog.value)
+                    },
+            ) {
+                PreviewContent(
+                    item = item,
+                    colors = previewColors,
+                    fontFamily = previewFontFamily,
+                    onClose = requestClose,
+                    onCrop = onCrop,
+                    onConfirmCrop = onConfirmCrop,
+                    onDownload = onDownload,
+                    onReplace = onReplace,
+                    onRemove = onRemove,
+                )
+            }
         }
     }
 }
