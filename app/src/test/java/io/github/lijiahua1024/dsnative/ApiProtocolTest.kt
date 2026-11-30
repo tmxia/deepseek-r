@@ -19,6 +19,7 @@ import io.github.lijiahua1024.dsnative.api.getRejectedFileIdAtPosition
 import io.github.lijiahua1024.dsnative.api.getRejectedImagePosition
 import io.github.lijiahua1024.dsnative.api.isContextOverflow
 import io.github.lijiahua1024.dsnative.api.isInsufficientBalanceError
+import io.github.lijiahua1024.dsnative.api.isRecoverableReplyErrorKind
 import io.github.lijiahua1024.dsnative.api.isStandardJpegOrPng
 import io.github.lijiahua1024.dsnative.api.isTransientRetryableError
 import io.github.lijiahua1024.dsnative.api.isUnauthorizedError
@@ -213,6 +214,21 @@ class ApiProtocolTest {
         assertTrue(isInsufficientBalanceError(ApiError(ApiErrorKind.HTTP, "no money", status = 402)))
         assertFalse(isTransientRetryableError(ApiError(ApiErrorKind.HTTP, "forbidden", status = 403)))
         assertTrue(FALLBACK_THINKING_OUTPUT_TOKENS > FALLBACK_NON_THINKING_OUTPUT_TOKENS)
+    }
+
+    @Test
+    fun recoverableReplyErrorClassifierAcceptsTransientNetworkAndRejectsAuth() {
+        assertTrue(isRecoverableReplyErrorKind("network", null))
+        assertTrue(isRecoverableReplyErrorKind("protocol", null))
+        assertTrue(isRecoverableReplyErrorKind("http", 429))
+        assertTrue(isRecoverableReplyErrorKind("http", 502))
+        assertTrue(isRecoverableReplyErrorKind("http", null))
+        assertFalse(isRecoverableReplyErrorKind("http", 401))
+        assertFalse(isRecoverableReplyErrorKind("http", 402))
+        assertFalse(isRecoverableReplyErrorKind("http", 400))
+        assertFalse(isRecoverableReplyErrorKind("unauthorized", 401))
+        assertFalse(isRecoverableReplyErrorKind("insufficient_balance", 402))
+        assertFalse(isRecoverableReplyErrorKind("stream", null))
     }
 
     @Test

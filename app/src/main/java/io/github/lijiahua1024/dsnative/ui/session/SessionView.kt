@@ -1357,7 +1357,10 @@ fun AssistantView(
                         Icon(painterResource(R.drawable.ic_copy), Strings.get("copy"), tint = c.labelTertiary, modifier = Modifier.size(18.dp))
                     }
                     Spacer(Modifier.weight(1f))
-                IconButton({ chatStore.regenerateReply(sessionId, msg.id) }, modifier = Modifier.size(32.dp)) {
+                IconButton({
+                    if (chatStore.canContinueReply(msg)) chatStore.continueReply(sessionId, msg.id)
+                    else chatStore.regenerateReply(sessionId, msg.id)
+                }, modifier = Modifier.size(32.dp)) {
                         Icon(painterResource(R.drawable.ic_refresh), null, tint = c.labelTertiary, modifier = Modifier.size(16.dp))
                     }
                 }
@@ -1745,8 +1748,18 @@ private fun errorText(e: ReplyError): String {
         else -> when (e.kind) {
             "stream" -> "replyRefused"
             "network" -> "commonNetworkErrorToast"
-            else -> "unknownError"
+            else -> return unknownErrorWithDetail(e)
         }
     }
     return Strings.get(key, "message" to e.message)
+}
+
+/** 兜底“未知错误”附带可定位的 kind/status，避免真因被完全隐藏。 */
+private fun unknownErrorWithDetail(e: ReplyError): String {
+    val base = Strings.get("unknownError")
+    val detail = listOfNotNull(
+        e.status?.let { "HTTP $it" },
+        e.kind.takeIf { it.isNotEmpty() && it != "unknown" },
+    )
+    return if (detail.isEmpty()) base else "$base（${detail.joinToString("·")}）"
 }

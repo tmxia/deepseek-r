@@ -485,6 +485,13 @@ fun isTransientRetryableError(error: ApiError): Boolean {
     return false
 }
 
+/** 中断错误是否属于可带前缀续写的可恢复类型；鉴权/余额等不可自动续写。 */
+fun isRecoverableReplyErrorKind(kind: String, status: Int?): Boolean {
+    if (kind == "network" || kind == "protocol") return true
+    if (kind != "http") return false
+    return status == null || status == 429 || status >= 500
+}
+
 
 fun isUnauthorizedError(error: ApiError): Boolean =
     error.status == 401 || error.status == 403

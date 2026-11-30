@@ -27,6 +27,7 @@ import io.github.lijiahua1024.dsnative.api.getRejectedImagePosition
 import io.github.lijiahua1024.dsnative.api.isContextOverflow
 import io.github.lijiahua1024.dsnative.api.isExtendedInputTooLong
 import io.github.lijiahua1024.dsnative.api.isInsufficientBalanceError
+import io.github.lijiahua1024.dsnative.api.isRecoverableReplyErrorKind
 import io.github.lijiahua1024.dsnative.api.isTransientRetryableError
 import io.github.lijiahua1024.dsnative.api.isUnauthorizedError
 import io.github.lijiahua1024.dsnative.api.isUploadParseFailed
@@ -474,11 +475,28 @@ class ChatStore(
                 }
                 ?.associateBy { it.id }
                 ?: emptyMap()
-            _sessionCache.value = loaded.mapValues { it.value.normalized() }
-            _sessions.value = sortSessions(loaded.values.map { it.toSummary() })
-            val validIds = loaded.keys
+            val normalized = loaded.mapValues { it.value.normalized() }
+            // 进程重启后，上次未完成的流式回复已无协程在跑：降级为可续写的 STOPPED，
+            // 避免界面卡在永久转圈；回前台时可由 recoverInterruptedStreams 自动续写。
+            val recovered = normalized.mapValues { (id, session) ->
+                val needsRecover = session.messages.any {
+                    it is Message.Assistant && it.status == ReplyStatus.STREAMING
+                }
+                if (!needsRecover) return@mapValues session
+                session.copy(
+                    messages = session.messages.map { message ->
+                        if (message is Message.Assistant && message.status == ReplyStatus.STREAMING) {
+                            message.copy(status = ReplyStatus.STOPPED, error = null)
+                        } else message
+                    },
+                )
+            }
+            _sessionCache.value = recovered
+            _sessions.value = sortSessions(recovered.values.map { it.toSummary() })
+            val validIds = recovered.keys
             val pinned = settings.pinnedSessions.value.filter { it in validIds }
             if (pinned != settings.pinnedSessions.value) settings.setPinnedSessions(pinned)
+            recovered.keys.forEach { persist(it) }
             _ready.value = true
         }
     }
@@ -827,7 +845,14 @@ class ChatStore(
             return false
         }
         return reply.status == ReplyStatus.STOPPED ||
-            (reply.status == ReplyStatus.DONE && reply.stopReason == "max_tokens")
+            (reply.status == ReplyStatus.DONE && reply.stopReason == "max_tokens") ||
+            (reply.status == ReplyStatus.ERROR && isRecoverableReplyError(reply))
+    }
+
+    /** 中断错误是否属于可带前缀续写的可恢复类型；鉴权/余额等不可自动续写。 */
+    private fun isRecoverableReplyError(reply: Message.Assistant): Boolean {
+        val err = reply.error ?: return false
+        return isRecoverableReplyErrorKind(err.kind, err.status)
     }
 
     /** ref continueReply：继续最后一条未完成的回答，新流内容追加在原块之后。 */
@@ -846,6 +871,23 @@ class ChatStore(
         }
         streamJobs[sessionId] = scope.launch(Dispatchers.IO) {
             streamReply(sessionId, reply, path.subList(0, path.size - 2), question, previous)
+        }
+    }
+
+    /**
+     * 回前台后恢复中断的流式回复：只处理本地无活跃协程、位于当前路径末尾、
+     * 且可带前缀续写的回复，逐条复用 continueReply 续写一次。正在导入历史或
+     * 已有活跃流的会话跳过。
+     */
+    fun recoverInterruptedStreams() {
+        if (_importingHistory.value || !_ready.value) return
+        for (session in _sessionCache.value.values) {
+            if (streamJobs.containsKey(session.id)) continue
+            val path = visibleMessages(session)
+            val previous = path.lastOrNull() as? Message.Assistant ?: continue
+            if (previous.status != ReplyStatus.STOPPED && previous.status != ReplyStatus.ERROR) continue
+            if (!canContinueReply(previous)) continue
+            continueReply(session.id, previous.id)
         }
     }
 

@@ -302,7 +302,13 @@ internal class SseReader(private val reader: java.io.BufferedReader) {
 
 class StreamSession(val call: okhttp3.Call, reader: java.io.BufferedReader) {
     private val sse = SseReader(reader)
-    fun nextEvent(): Pair<String, String>? = sse.nextEvent()
+    fun nextEvent(): Pair<String, String>? = try {
+        sse.nextEvent()
+    } catch (e: java.io.IOException) {
+        // 后台被系统挂起/回收长连接时，读流抛 IOException；归类为 NETWORK，
+        // 走网络异常文案与可重试/可续传链路，避免落入 protocol 兜底显示“未知错误”。
+        throw ApiError(ApiErrorKind.NETWORK, e.message ?: e.toString())
+    }
 
     fun close() {
         call.cancel()

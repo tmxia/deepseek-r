@@ -1,6 +1,9 @@
 package io.github.lijiahua1024.dsnative
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
+import android.app.Application.ActivityLifecycleCallbacks
 import io.github.lijiahua1024.dsnative.api.ApiOrigin
 import io.github.lijiahua1024.dsnative.data.ChatStore
 import io.github.lijiahua1024.dsnative.data.SettingsStore
@@ -18,6 +21,9 @@ class DeepSeekApp : Application() {
     lateinit var chatStore: ChatStore
         private set
 
+    private var activeActivityCount = 0
+    private var enteredBackground = false
+
     override fun onCreate() {
         super.onCreate()
         io.github.lijiahua1024.dsnative.data.CrashLog.install(this)
@@ -25,6 +31,30 @@ class DeepSeekApp : Application() {
         settings = SettingsStore(applicationContext)
         io.github.lijiahua1024.dsnative.data.DebugLog.enabled = settings.debugMode.value
         chatStore = ChatStore(applicationContext, settings, appScope)
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) {
+                activeActivityCount++
+                // 从后台回到前台：恢复本地中断、可续写的流式回复。
+                if (enteredBackground && activeActivityCount > 0) {
+                    enteredBackground = false
+                    if (::chatStore.isInitialized) chatStore.recoverInterruptedStreams()
+                }
+            }
+
+            override fun onActivityStopped(activity: Activity) {
+                activeActivityCount--
+                if (activeActivityCount <= 0) {
+                    activeActivityCount = 0
+                    enteredBackground = true
+                }
+            }
+
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+            override fun onActivityResumed(activity: Activity) {}
+            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
         appScope.launch(Dispatchers.Default) {
             prewarmMarkdownParser()
             preloadVectorIcons(
