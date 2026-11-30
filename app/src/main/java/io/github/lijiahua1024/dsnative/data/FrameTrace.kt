@@ -3,18 +3,18 @@ package io.github.lijiahua1024.dsnative.data
 import java.util.concurrent.ConcurrentHashMap
 import java.util.Locale
 
-/**
- * 分段耗时聚合（仅调试模式生效）。按节点累计次数、累计耗时、最大单次耗时，
- * 由会话页 5 秒快照一次性写入 [DebugLog] 后清零，用于定位长会话冻结时间花在哪个节点。
- *
- * 未开启调试日志时 [record] 直接返回，常态运行不产生计时与额外开销。
- */
+
+
+
+
+
+
 object FrameTrace {
     private class Acc(var count: Int = 0, var totalNanos: Long = 0L, var maxNanos: Long = 0L)
 
     private val acc = ConcurrentHashMap<String, Acc>()
 
-    /** 记录一个节点的单次耗时；[extra] 为附加上下文（长度/分支等），单独写一条明细日志。 */
+    
     fun record(node: String, nanos: Long, extra: String = "") {
         if (!DebugLog.enabled) return
         val a = acc.getOrPut(node) { Acc() }
@@ -26,7 +26,7 @@ object FrameTrace {
         if (extra.isNotEmpty()) DebugLog.log("trace", "$node $extra")
     }
 
-    /** 输出当前各节点聚合（n / avg / max ms）并清零；无样本或日志关闭时忽略。 */
+    
     fun snapshot() {
         if (!DebugLog.enabled) return
         if (acc.isEmpty()) return

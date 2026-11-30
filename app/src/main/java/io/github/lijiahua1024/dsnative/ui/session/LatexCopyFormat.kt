@@ -48,11 +48,11 @@ private val copyMarkdownParser: Parser by lazy {
         .build()
 }
 
-/**
- * Formats markdown replies into plain clipboard text matching the official DeepSeek Android app:
- * strips markdown punctuation and math delimiters ($/$$/\(/\[) while leaving raw LaTeX source
- * and code block content intact, separates table cells with tabs, and uses middle-dot bullets.
- */
+
+
+
+
+
 fun formatAndroidCopyText(markdown: String): String {
     if (markdown.isBlank()) return ""
     val prep = preprocessMarkdownMath(markdown)

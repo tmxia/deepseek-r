@@ -22,11 +22,11 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.pow
 
-// Порт src/components/messages/ReadingBars.tsx:
-// 4 бара x=[1,5,9,13] w=2 rx=1 в 16x16 viewport.
-// loading: неподвижные бары h=4 + чёрный sweep-оверлей с гауссовым
-//   затуханием opacity, волна слева направо за 1.5s.
-// playing: высота 14<->4 ease-in-out за 1.6s, фазы begin=[0,-1.2,-0.8,-0.4]s.
+
+
+
+
+
 private val BAR_XS = floatArrayOf(1f, 5f, 9f, 13f)
 private val WAVE_BEGINS = floatArrayOf(0f, -1.2f, -0.8f, -0.4f)
 private val SWEEP_PHASES = floatArrayOf(0f, 0.33f, 0.66f, 0.99f)
@@ -49,7 +49,7 @@ fun ReadingBars(playing: Boolean, modifier: Modifier = Modifier) {
         val scaleY = size.height / 16f
         for (i in 0 until 4) {
             val height = if (playing) {
-                // values="14;4;14" spline ease-in-out ~ cosine
+                
                 9f + 5f * cos((t + WAVE_BEGINS[i] / 1.6f).mod(1f) * 2f * Math.PI.toFloat())
             } else {
                 4f
@@ -62,7 +62,7 @@ fun ReadingBars(playing: Boolean, modifier: Modifier = Modifier) {
                 cornerRadius = CornerRadius(scaleX, scaleX),
             )
             if (!playing) {
-                // sweep: gaussian impulse opacity по фазе бара
+                
                 val d = (t - SWEEP_PHASES[i]).mod(1f)
                 val dist = minOf(d, 1f - d)
                 val alpha = 0.4f * exp(-((dist / 0.24f).pow(2)))

@@ -22,11 +22,11 @@ class MainActivity : ComponentActivity() {
     lateinit var chatStore: ChatStore
     private val registeredReceivers = mutableListOf<BroadcastReceiver>()
 
-    // Debug-only hook so UI tests can inject non-ASCII text, which `adb shell
-    // input text` cannot deliver (it throws NPE for unmappable characters).
+    
+    
     private val debugInput = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            // newchat=true：presscheck 每轮先开全新会话，避免同一会话累积重复问答
+            
             if (intent.getBooleanExtra("newchat", false)) chatStore.newChat()
             val greeting = intent.getIntExtra("greeting", -1)
             if (greeting >= 0) io.github.lijiahua1024.dsnative.theme.Strings.GreetingDebug.index = greeting
@@ -37,8 +37,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // 测试场景用：input swipe 的按压事件流会让本模拟器 QEMU 崩溃，
-    // 直接用广播进入录音状态。
+    
+    
     private val debugVoice = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val vi = io.github.lijiahua1024.dsnative.ui.input.VoiceInput
@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // 官方无系统栏色带：状态栏/导航栏透明，背景由页面自身绘制。
+        
         if (Build.VERSION.SDK_INT >= 29) {
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false
@@ -68,8 +68,8 @@ class MainActivity : ComponentActivity() {
             chatStore = ChatStore(applicationContext, settings, CoroutineScope(SupervisorJob() + Dispatchers.Main))
         }
         if (BuildConfig.DEBUG) {
-            // 与 DEBUG_API_ORIGIN 清单 receiver 相同动作，运行时注册一份：
-            // 本模拟器对 manifest receiver 的投递不稳定（pm clear 后常丢）。
+            
+            
             val entries = listOf(
                 debugInput to IntentFilter("$packageName.DEBUG_INPUT"),
                 debugVoice to IntentFilter("$packageName.DEBUG_VOICE"),

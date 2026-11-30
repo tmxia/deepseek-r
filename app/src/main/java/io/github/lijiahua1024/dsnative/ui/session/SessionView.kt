@@ -71,10 +71,10 @@ import io.github.lijiahua1024.dsnative.ui.input.ChatInput
 import io.github.lijiahua1024.dsnative.ui.input.VoiceInput
 import io.github.lijiahua1024.dsnative.ui.input.VoiceOverlay
 
-// perf 结构计数复用的静态正则，避免每个文本块重复编译。
+
 private val FENCE_RE = Regex("```")
 
-// 思考小步渐进释放：每 tick 间隔与平稳期每批字符数；积压时按缺口自动加速追平。
+
 private const val THINK_TRICKLE_INTERVAL_MS = 28L
 private const val THINK_TRICKLE_CHARS_PER_TICK = 2
 
@@ -92,25 +92,25 @@ fun SessionView(
     val c = DsTheme.colors
     val activeId by chatStore.activeId.collectAsState()
     val sessionCache by chatStore.sessionCache.collectAsState()
-    // 同步派生当前会话：activeId 切换时直接取缓存新值，避免 flow 重建首帧仍保留旧会话先渲染一帧。
+    
     val session = activeId?.let { sessionCache[it] }
     val streaming by remember(chatStore) {
         chatStore.streaming
     }.collectAsState()
     val listState = rememberLazyListState()
-    // 用户气泡展开前锚点表：按消息 id 存在会话级外层作用域。条目回收/子树重建会丢弃条目内
-    // remember 的内存态，锚点放在外层不随条目生命周期重置，保证收起时仍能回滚到展开前位置。
+    
+    
     val bubbleAnchors = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
     var sourcesPanel by remember { mutableStateOf<List<Source>?>(null) }
-    // 账单面板：(助手回复, 会话上下文估算 token)
+    
     var billPanel by remember { mutableStateOf<Pair<Message.Assistant, Int>?>(null) }
-    // (msg, 气泡 boundsInWindow) —— 参照物菜单在页内 DOM，Popup 窗口
-    // 会把强制对比度的黑色导航栏区域刷白，必须用窗口内 overlay
+    
+    
     var bubbleMenu by remember { mutableStateOf<Pair<Message.User, androidx.compose.ui.geometry.Rect>?>(null) }
     var assistantMenu by remember { mutableStateOf<Pair<Message.Assistant, androidx.compose.ui.geometry.Rect>?>(null) }
     var feedbackTarget by remember { mutableStateOf<Pair<Message.Assistant, FeedbackSheetVariant>?>(null) }
     var shareSession by remember { mutableStateOf<Session?>(null) }
-    // 图片预览：与分享/反馈浮层同处 SessionView 内兄弟层级渲染，复用已验证的同窗口覆盖层范式。
+    
     var previewRequest by remember { mutableStateOf<io.github.lijiahua1024.dsnative.ui.input.PreviewRequest?>(null) }
     var editTarget by remember { mutableStateOf<Message.User?>(null) }
     var selectTextTarget by remember { mutableStateOf<String?>(null) }
@@ -119,16 +119,16 @@ fun SessionView(
     val foldThinking by settings.foldThinking.collectAsState()
     val autoReadScope = rememberCoroutineScope()
 
-    // 状态栏深灰带由 DrawerFrame 在 layer 之上统一绘制（ref 的状态栏是窗口级底色）
+    
     Column(Modifier.fillMaxSize().background(c.bgBase).statusBarsPadding()) {
-    // ref anchors the disclaimer to the bottom overlapping the composer's
-    // bottom margin zone; the composer card bottom sits --android-composer-bottom
-    // (27css px) above the screen bottom, so the disclaimer must overlay rather
-    // than consume flow space below ChatInput.
+    
+    
+    
+    
     Box(Modifier.weight(1f).fillMaxWidth()) {
     CompositionLocalProvider(LocalOpenSources provides { sourcesPanel = it }) {
     Column(Modifier.fillMaxSize()) {
-        // Official top bar: 52dp below status bar, 48dp buttons with 24dp icons.
+        
         Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 2.dp),
             verticalAlignment = Alignment.CenterVertically) {
             if (showMenuButton) {
@@ -228,7 +228,7 @@ fun SessionView(
                 msg.id
             } else null
         }
-        // ---- 聊天区性能指标：帧卡顿采样 + 会话/滚动结构日志（仅调试模式写入）----
+        
         DisposableEffect(activeId) {
             PerfMonitor.start()
             onDispose { PerfMonitor.stop() }
@@ -253,8 +253,8 @@ fun SessionView(
         }
         LaunchedEffect(activeId, visible.size) {
             if (!DebugLog.enabled) return@LaunchedEffect
-            // 全量消息遍历与围栏/表格/$$ 正则扫描仅服务调试统计；挪到后台线程，
-            // 避免超长会话进入时主线程被几百条、近百万字符的正则扫描阻塞而打开即卡。
+            
+            
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 var user = 0
                 var assistant = 0

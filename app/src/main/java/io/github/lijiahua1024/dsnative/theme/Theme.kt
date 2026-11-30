@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 private val preloadedVectors = ConcurrentHashMap<Int, ImageVector>()
 
-/** Decodes XML vector icons on a background thread so UI frames never block on XML parsing. */
+
 fun preloadVectorIcons(context: android.content.Context, vararg ids: Int) {
     val res = context.resources
     val theme = context.theme
@@ -37,28 +37,28 @@ fun dsPainterResource(resId: Int): Painter {
     return androidx.compose.ui.res.painterResource(resId)
 }
 
-/** DeepSeek design tokens, mirrored from src/app/theme.css of the WebView reference. */
+
 @Immutable
 data class DsColors(
     val dark: Boolean,
-    // surfaces
+    
     val bgBase: Color,
     val bgLayer2: Color,
     val bgLayer3: Color,
     val bgSkeleton: Color,
-    // borders
+    
     val borderL1: Color,
     val borderL2: Color,
     val borderL3: Color,
     val borderInverted: Color,
     val borderL2DarkmodeThin: Color,
-    // brand
+    
     val brandPrimary: Color,
     val brandPrimaryInvert: Color,
     val brandText: Color,
     val buttonPrimaryHover: Color,
     val buttonPrimaryFill: Color,
-    // labels
+    
     val labelPrimary: Color,
     val labelPrimaryForeground: Color,
     val labelPrimaryInverted: Color,
@@ -66,34 +66,34 @@ data class DsColors(
     val labelTertiary: Color,
     val labelCaption: Color,
     val labelDimmed: Color,
-    // interactive
+    
     val interactiveBgHover: Color,
     val interactiveBgActive: Color,
     val interactiveBgHoverAccent: Color,
     val interactiveBgHoverDanger: Color,
-    // buttons
+    
     val buttonContrastFill: Color,
     val buttonElevatedFill: Color,
     val buttonGhostActiveFill: Color,
     val buttonGhostActiveBorder: Color,
     val buttonGhostActiveHover: Color,
-    // markdown
+    
     val markdownCitation: Color,
     val markdownCodeBlockBanner: Color,
     val markdownCodeBlock: Color,
     val markdownInlineCode: Color,
     val markdownPlaceholder: Color,
     val markdownTag: Color,
-    // states
+    
     val stateErrorPrimary: Color,
     val stateErrorSecondary: Color,
     val toastBg: Color,
     val tooltipBg: Color,
-    // search results sheet (ref AndroidSearchPanel.module.css overrides)
+    
     val searchResultDate: Color,
     val searchResultSnippet: Color,
     val searchResultNumber: Color,
-    // specific
+    
     val bubble: Color,
     val inputMajor: Color,
     val loginInput: Color,
@@ -102,7 +102,7 @@ data class DsColors(
     val sidebarFill: Color,
     val sidebarNavItemActiveAccent: Color,
     val sidebarNavItemHover: Color,
-    // android thinking block
+    
     val thinkingText: Color,
     val thinkingDot: Color,
     val thinkingLine: Color,
@@ -239,8 +239,8 @@ object DsTheme {
     val fontFamily: androidx.compose.ui.text.font.FontFamily
         @androidx.compose.runtime.Composable get() = LocalDsFontFamily.current
 
-    /** ref :active 按压着色非瞬时切换：背景/不透明度走
-     *  --ds-transition-duration(200ms) 淡入，松开同样淡出。 */
+    
+
     @androidx.compose.runtime.Composable
     fun pressTint(pressed: Boolean, color: androidx.compose.ui.graphics.Color): androidx.compose.ui.graphics.Color =
         androidx.compose.animation.animateColorAsState(
@@ -248,7 +248,7 @@ object DsTheme {
             androidx.compose.animation.core.tween(200), label = "pressTint",
         ).value
 
-    /** 透明度按压态（ref opacity 变化走同一 200ms 过渡） */
+    
     @androidx.compose.runtime.Composable
     fun pressAlpha(pressed: Boolean, pressedAlpha: Float, restAlpha: Float = 1f): Float =
         androidx.compose.animation.core.animateFloatAsState(
@@ -257,7 +257,7 @@ object DsTheme {
         ).value
 }
 
-/** Draw a diffused CSS-like Gaussian drop shadow outside a rounded rectangle without clipping. */
+
 fun Modifier.softShadow(
     cornerRadius: Dp,
     blurRadius: Dp,
@@ -287,7 +287,7 @@ fun Modifier.softShadow(
 @androidx.compose.runtime.Composable
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 fun DsTheme(colors: DsColors, content: @androidx.compose.runtime.Composable () -> Unit) {
-    // Use system default variable sans-serif so Medium/SemiBold/Bold weights render accurately on real devices.
+    
     val fontFamily = androidx.compose.ui.text.font.FontFamily.Default
     androidx.compose.runtime.CompositionLocalProvider(
         LocalDsColors provides colors,

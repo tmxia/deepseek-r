@@ -199,7 +199,7 @@ private fun JsonObject.strOrNull(key: String): String? {
     return if (p is JsonNull) null else p.contentOrNull
 }
 
-// ---------- Export (v3 ZIP) ----------
+
 
 private fun numberMessages(messages: List<Message>): Pair<List<Message>, Map<String, Int>> {
     val byId = messages.associateBy { it.id }
@@ -533,14 +533,14 @@ internal fun writeSessionsArchive(
     }
 }
 
-// ---------- Import (ZipFile + Schema + Tree Rebuild) ----------
+
 
 internal data class ParsedArchiveBundle(
     val sessions: List<Session>,
     val pinnedIds: Set<String>,
-    /** sessionId -> (archiveImageEntryNfc -> fileAttachmentId) */
+    
     val imageRefsBySession: Map<String, Map<String, String>>,
-    /** archiveImageEntryNfc -> extractedFilePath */
+    
     val extractedFiles: Map<String, Pair<String, String>>,
 )
 
@@ -877,7 +877,7 @@ internal fun parseArchiveSessionFile(
         return Triple(Session(id = sid, title = title, createdAt = createdAt, updatedAt = updatedAt), pinned, imagePaths)
     }
     var cur = byNumId[currentId] ?: failArchive("backupInvalidBranches")
-    // Clear trailing selectedChildId below current_message_id so stopped/middle leaf is respected.
+    
     fun setSelectedChild(node: Message, childId: String?): Message = when (node) {
         is Message.User -> node.copy(selectedChildId = childId)
         is Message.Assistant -> node.copy(selectedChildId = childId)
@@ -976,7 +976,7 @@ internal fun readArchiveZipFile(
             }
             if (importedIds != listedIds) failArchive("backupIncomplete")
 
-            // Extract referenced images and attach local paths
+            
             val outSessions = sessions.map { session ->
                 val refs = imageRefsBySession[session.id].orEmpty()
                 if (refs.isEmpty()) return@map session
@@ -1033,7 +1033,7 @@ fun copyStreamToTempZip(input: InputStream, cacheDir: File): File {
     return tmp
 }
 
-// ---------- Deep Tree Merge ----------
+
 
 private enum class StatusBucket(val rank: Int) { ERROR(1), INCOMPLETE(2), REFUSAL(3), DONE(4) }
 

@@ -12,12 +12,12 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** 公开 API 单边上限；单次请求含 >= 15 张图时用较小上限（ref imageUpload.ts）。 */
+
 const val MAX_IMAGE_EDGE = 8192
 const val MANY_IMAGES_MAX_EDGE = 4096
 const val MANY_IMAGES_COUNT = 15
 
-/** 官方 Android App 在 RGBA 位图超过 30 MiB 时将宽高各减半一次。 */
+
 const val APP_DOWNSAMPLE_PIXELS = (30L * 1024L * 1024L) / 4L
 
 data class ImageTargetSpec(
@@ -135,10 +135,10 @@ private fun decodeWithSampleFallback(path: String, initialSample: Int): Bitmap? 
     return null
 }
 
-/**
- * 上传前检查图片分辨率与格式，按官方规则降采样/限边并按需转码为 WebP。
- * 生成的临时文件由调用方负责在使用后删除；若无法在本地解码（非强制转码），则保留原文件交给服务端处理。
- */
+
+
+
+
 fun prepareImageForUpload(
     source: File,
     cacheDir: File,

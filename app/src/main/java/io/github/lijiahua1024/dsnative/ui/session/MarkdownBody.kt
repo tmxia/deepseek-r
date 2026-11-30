@@ -94,11 +94,11 @@ import org.commonmark.node.Text as CText
 import org.commonmark.node.ThematicBreak
 import org.commonmark.parser.Parser
 
-// Full markdown body per reference markdown.css: body 16/28, block margins
-// 16px (collapsed → 16dp gaps), h1-h3 32/16, list items 6px, marker
-// label-secondary, blockquote 2px labelCaption bar + 14 padding, table
-// bottom-borders only 15/25, code block banner + radius 12 + 13/22 mono,
-// inline code 14 mono tertiary transparent, display math fallback = raw tex.
+
+
+
+
+
 private val parser: Parser by lazy {
     Parser.builder()
         .extensions(
@@ -111,7 +111,7 @@ private val parser: Parser by lazy {
         .build()
 }
 
-/** Pre-warms CommonMark parser, extensions, and code-highlight regex off the UI thread. */
+
 internal fun prewarmMarkdownParser() {
     parser.parse("**a** `b` ~~c~~")
     CODE_TOKEN_RE.find("val x = 1")
@@ -119,15 +119,15 @@ internal fun prewarmMarkdownParser() {
 
 private val mathBlock = Regex("\\$\\$([\\s\\S]+?)\\$\\$")
 
-// Body text uses DsTheme.fontFamily: the ref WebView resolves its
-// `Roboto, 'Noto Sans CJK SC'` stack to the bundled SC face for latin AND CJK
-// (latin advances ~5% wider than Android's Roboto fallback).
 
-// [citation:N] in reply markdown -> 来源角标（见 Sources.kt 的面板与 Registry）
+
+
+
+
 private val CITE_RE = Regex("\\[citation:(\\d+)\\]")
 
-// CSS half-leading + no last-line trim, applied wherever a line box's own
-// height feeds layout (paragraphs, tables, code, headings, math).
+
+
 private val dsLineStyle = LineHeightStyle(
     alignment = LineHeightStyle.Alignment.Center,
     trim = LineHeightStyle.Trim.None,
@@ -138,8 +138,8 @@ private val CITE_BADGE_SHAPE = androidx.compose.foundation.shape.RoundedCornerSh
 private val URI_SCHEME_RE = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
 private val ORDERED_LIST_PREFIX_RE = Regex("^\\d+[.)]\\s.*")
 
-// ref .ds-markdown-cite: 14px 高角标（top -5px），圆角 6px 6px 6px 0，
-// 0.5px l1 边框，markdown-placeholder 底，9px/500 等宽三级色数字
+
+
 @Composable
 private fun citeContent(c: io.github.lijiahua1024.dsnative.theme.DsColors): Map<String, InlineTextContent> {
     val sources = LocalSources.current
@@ -184,20 +184,20 @@ private data class ParsedMarkdownChunk(
     val blocks: List<Node>,
 )
 
-// 缓存上限按源文本字符数计：长会话多代码块/正文块交替滚动时，避免按条目数淘汰导致
-// 滚回视口后在主线程重解析 AST。AST 节点树内存约为源文本的数倍，预算取保守值。
+
+
 private const val MARKDOWN_CACHE_MAX_CHARS = 256 * 1024
 private val markdownChunkCache = object : android.util.LruCache<String, ParsedMarkdownChunk>(MARKDOWN_CACHE_MAX_CHARS) {
     override fun sizeOf(key: String, value: ParsedMarkdownChunk): Int =
         value.source.length.coerceAtLeast(1)
 }
 
-// 最近一次解析的块：流式同一块持续增长时，新文本以上一版完整文本为前缀，可直接复用
-// 上一版 AST，新增尾部由外层 rawTail 纯文本平铺，避免每拍对整块前缀重新 parse（O(n²)）。
+
+
 @Volatile
 private var lastChunk: Pair<String, ParsedMarkdownChunk>? = null
 
-// 前缀复用安全闸：旧前缀内若存在未闭合围栏或未闭合行内反引号，其 AST 状态不可跨边界复用。
+
 private fun prefixIsClosed(text: String): Boolean {
     var fenceCount = 0
     for (line in text.lineSequence()) {
@@ -215,10 +215,10 @@ private fun getParsedMarkdownChunk(rawChunk: String, streaming: Boolean): Parsed
     synchronized(markdownChunkCache) {
         markdownChunkCache.get(rawChunk)?.let { return it }
     }
-    // 前缀复用：上一版完整文本是本版前缀、旧前缀已闭合且有足够长度时，复用上一版 AST。
-    // 复用块的 source 仍指向上一版文本，覆盖不到的新增尾部由外层 rawTail 纯文本平铺兜底；
-    // 完成态（非流式，含历史消息挂载）不走复用，强制全量解析：否则复用上一版 AST 后
-    // source 覆盖不到的尾部以纯文本平铺，代码围栏 / 标题 / 分隔线等 markdown 结构会裸露成符号。
+    
+    
+    
+    
     if (streaming) {
         lastChunk?.let { (prevText, prevParsed) ->
             if (prevText.length >= 64 &&
@@ -255,11 +255,11 @@ private fun isUnsafeContinuationStart(line: String): Boolean {
     return false
 }
 
-/**
- * Splits long streaming/static Markdown at safe top-level blank-line block boundaries outside
- * fenced code, $$ math, lists, blockquotes, tables, and reference-link definitions so finished
- * prefix blocks cache their AST and skip Compose recomposition as trailing text grows.
- */
+
+
+
+
+
 internal fun splitMarkdownChunks(input: String): List<String> {
     if (input.length < 400 || input.contains("]:")) return listOf(input)
     val chunks = ArrayList<String>()
@@ -315,8 +315,8 @@ internal fun splitMarkdownChunks(input: String): List<String> {
     return if (chunks.isEmpty()) listOf(input) else chunks
 }
 
-// CSS margins collapse between siblings: the visible gap is the max of the
-// bottom margin of the previous block and the top margin of the next.
+
+
 private fun topMargin(n: Node): Int = when (n) {
     is Heading -> if (n.level <= 3) 32 else 16
     is TableBlock -> 0
@@ -332,7 +332,7 @@ private fun bottomMargin(n: Node, isLast: Boolean): Int = when (n) {
     else -> 16
 }
 
-/** 代码块折叠/展开后请求外层列表做一次视口跟随；参数 true=刚展开（锚按钮），false=收起。 */
+
 private class ViewportFollowRequestor(val request: (expanding: Boolean) -> Unit)
 private val LocalViewportFollow = compositionLocalOf<ViewportFollowRequestor?> { null }
 
@@ -347,15 +347,15 @@ fun MarkdownBody(
     itemIndex: Int,
 ) {
     val c = DsTheme.colors
-    // 重组计数：调试快照 count 即窗口内重组次数，用于判断前部稳定块是否被重复重组。
+    
     val recomp = remember { intArrayOf(0) }
     recomp[0]++
     FrameTrace.record("mdBodyRecomp", 1L, "n=${recomp[0]}")
     val baseUriHandler = LocalUriHandler.current
     val linkCtx = androidx.compose.ui.platform.LocalContext.current
     val dark = c.dark
-    // ref Link.tsx: http/https ссылки открываются во встроенном браузере,
-    // остальные уходят наружу (target=_blank -> ACTION_VIEW).
+    
+    
     val uriHandler = remember(baseUriHandler, linkCtx, dark) {
         object : androidx.compose.ui.platform.UriHandler {
             override fun openUri(uri: String) {
@@ -369,12 +369,12 @@ fun MarkdownBody(
             }
         }
     }
-    // AST 解析统一放到 Default 线程协程：主线程只渲染上一版 AST；
-    // 新到的尾部先用纯文本平铺，避免解析与正则扫描压在帧上造成卡顿后整段冒出。
-    // 首帧兜底同步解析一次，历史消息挂载不闪纯文本；流式结束（DONE）切换时
-    // 也沿用上一版后台 AST，不在主线程补一次整段重解析。
-    // key 含 streaming：流结束 streaming 翻 false 时重跑一次，完成态全量解析接管，
-    // 不能只依赖 text（结束瞬间 text 不变，否则会停留在流式复用的旧 AST）。
+    
+    
+    
+    
+    
+    
     var asyncChunks by remember { mutableStateOf<List<ParsedMarkdownChunk>?>(null) }
     LaunchedEffect(text, streaming) {
         val t0 = System.nanoTime()
@@ -391,24 +391,24 @@ fun MarkdownBody(
             "len=${text.length} chunks=${chunks.size}")
         chunks
     }
-    // 后台 AST 滞后于最新文本的部分，先按纯文本渐进平铺，解析结果回来后再由结构化 AST 接管。
-    // 完成态（非流式）同样补偿：前缀复用复用上一版 AST 时，source 覆盖不到的尾部必须平铺，
-    // 否则静止后界面只显示到上一版文本，末尾整段正文丢失。
+    
+    
+    
     val heldText = parsedChunks.joinToString("") { it.source }
     val rawTail = if (text.length > heldText.length) text.substring(heldText.length) else ""
-    // 跟随口径：展开不滚动、视口保持原位；收起锚回展开前列表锚点、拉起视口。回滚见
-    // [restorePreExpandAnchor]。
-    // 事件序号作 effect key（单调递增、块内不清零），展开/收起方向单独存、不作 key。
-    // 旧实现把会被块内复位的布尔标志（followExpand/followCollapse）当作 LaunchedEffect key：
-    // 协程进入跟随函数挂起等帧后，标志复位提交触发 key 变化，Compose 取消正在执行的旧协程，
-    // 收起回滚的 scrollToItem 被中断（真机日志表现为 restore target/after 日志缺失、视口掉到相邻条目）。
+    
+    
+    
+    
+    
+    
     var preExpandAnchor by remember(itemIndex) { mutableStateOf<Pair<Int, Int>?>(null) }
     var followSeq by remember(itemIndex) { mutableStateOf(0) }
     var followExpanding by remember(itemIndex) { mutableStateOf(true) }
     LaunchedEffect(followSeq) {
         if (followSeq == 0) return@LaunchedEffect
-        // 展开不做视口跟随：新增内容向下撑开，视口保持用户当前位置，不主动上收或跳转；
-        // 展开前锚点已在 requestor 记录，仅供收起时回滚。
+        
+        
         if (!followExpanding) {
             val a = preExpandAnchor
             DebugLog.log("foldAnchor", "collapse-effect idx=$itemIndex anchor=$a " +
@@ -533,7 +533,7 @@ private fun RenderBlock(
                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
                     .background(c.markdownCodeBlock, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
             ) {
-                // ref CodeInfoRow .container: padding 6px; copy .button h28 r8 px10 gap3
+                
                 Row(
                     Modifier.fillMaxWidth().height(42.dp).padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -543,7 +543,7 @@ private fun RenderBlock(
                         color = c.labelTertiary,
                         modifier = Modifier.padding(start = 8.dp))
                     Spacer(Modifier.weight(1f))
-                    // ref CodeBlock .button:active -> interactive-bg-hover; 复制成功仅按钮变勾/变文字，不弹 toast
+                    
                     val copySrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                     val copyPressed by copySrc.collectIsPressedAsState()
                     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -580,27 +580,27 @@ private fun RenderBlock(
                 }
                 Box(Modifier.fillMaxWidth().height(0.5.dp).background(if (c.dark) c.borderL2 else Color(0xFFEBEBEB)))
                 val trimmedCode = remember(literal) { literal.trimEnd('\n') }
-                // ref CodeBlock: FOLD_LINES=5，按逻辑行判定，不足阈值不渲染折叠按钮
+                
                 val codeLineCount = remember(trimmedCode) { trimmedCode.trim().split('\n').size }
                 val needsFold = codeLineCount > 5
-                // 折叠默认态只在首次挂载时按「是否最新一轮」取：最新一轮（含刚回复完）保持展开，
-                // 更早轮次默认折叠；用户手动展开/收起后不再被自动规则覆盖。remember 不挂文本/流式
-                // 键，代码流式增长或状态翻转都不会丢弃手动选择。
+                
+                
+                
                 var collapsed by remember { mutableStateOf(!fresh) }
                 val followRequest = LocalViewportFollow.current?.request
-                // ref CodeBlock <pre>：white-space pre-wrap + overflow-wrap anywhere，
-                // 长行在容器宽度内自动换行；不做横向滚动，避免折叠/展开间 intrinsic
-                // 宽度与滚动状态重算导致的布局跳闪。
+                
+                
+                
                 Box(
                     Modifier.fillMaxWidth()
                         .background(c.markdownCodeBlockBanner)
                 ) {
-                    // 折叠态只对可见的前 5 行做高亮，避免长代码块首挂即对全量文本跑正则；展开后再全量高亮。
+                    
                     val highlightSource = if (needsFold && collapsed) {
                         trimmedCode.lines().take(5).joinToString("\n")
                     } else trimmedCode
-                    // 高亮：流式 code 单调追加，getHighlighted 内部以前缀复用旧标注、只重扫新增尾部，
-                    // 增量成本与尾量成正比，可在主线程同步完成；已闭合 / 历史块内容固定，整串缓存命中即免扫描。
+                    
+                    
                     val highlightedCode = remember(highlightSource, c.dark, lang) {
                         val t0 = System.nanoTime()
                         val h = getHighlighted(highlightSource, c, lang)
@@ -619,7 +619,7 @@ private fun RenderBlock(
                             .padding(16.dp),
                     )
                 }
-                // ref .foldToggle：margin 0 16px 12px、h28 r8 px10 gap4、13px/20px、labelSecondary
+                
                 if (needsFold) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -634,7 +634,7 @@ private fun RenderBlock(
                                 .clickable {
                                     val wasCollapsed = collapsed
                                     collapsed = !collapsed
-                                    // wasCollapsed=true 本次由折叠点开（展开），false 为收起；跟随器分派。
+                                    
                                     followRequest?.invoke(wasCollapsed)
                                 }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -652,9 +652,9 @@ private fun RenderBlock(
             }
         }
         is BlockQuote -> {
-            // 竖条用 fillMaxHeight 背景层随内容等高：不发起 IntrinsicSize 固有测量，
-            // 避免 intrinsic 链路把超大高度带入 Constraints 打包而触发位宽越界闪退；
-            // 宽度固定 2dp（matchParentSize 会把满宽约束带下来，使 width 失效而铺满整行）。
+            
+            
+            
             Box(Modifier.fillMaxWidth()) {
                 Box(Modifier.align(Alignment.TopStart).fillMaxHeight().width(2.dp).background(c.labelCaption))
                 Column(Modifier.padding(start = 14.dp)) {
@@ -673,7 +673,7 @@ private fun RenderBlock(
                 while (item != null) {
                     if (item is ListItem) {
                         Row(Modifier.fillMaxWidth().padding(start = 2.dp)) {
-                            // ::marker disc ≈5.8dp centered on first 24dp line
+                            
                             Box(Modifier.width(16.dp).height(24.dp), contentAlignment = Alignment.Center) {
                                 Box(Modifier.size(5.8.dp).background(c.labelSecondary, CircleShape))
                             }
@@ -761,9 +761,9 @@ private fun RenderParagraph(
     }
 }
 
-// ref .ds-markdown code: rounded inline chip — bg bluish-100, radius 6px,
-// padding 0 5px. SpanStyle.background is a bare rect, so the chip is drawn
-// behind the text from layout-measured line boxes instead.
+
+
+
 @Composable
 private fun ParagraphText(
     str: AnnotatedString,
@@ -778,10 +778,10 @@ private fun ParagraphText(
     Text(
         styled, fontSize = 15.sp, lineHeight = 24.sp, color = c.labelPrimary,
         fontFamily = DsTheme.fontFamily,
-        // CSS never trims and splits leading evenly; Compose's default trims
-        // the last line's descent (~13px) which shrinks every paragraph box
-        // and shifts all following content up. Center+None reproduces CSS
-        // half-leading exactly for this font.
+        
+        
+        
+        
         style = cssLeading,
         inlineContent = inlineContent,
     )

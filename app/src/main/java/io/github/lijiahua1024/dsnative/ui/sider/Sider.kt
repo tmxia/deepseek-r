@@ -137,9 +137,9 @@ fun Sider(
     val pressScope = rememberCoroutineScope()
 
     fun selectSessionWithPress(sessionId: String) {
-        // 对齐 Web 参照 openSession：点击即切换选中态，避免旧行 active 蓝底与新行
-        // 按压色在延迟窗口内同时出现（两行叠色，观感像阴影/灰带）；高亮残留约 350ms，
-        // 170ms 后收起抽屉。
+        
+        
+        
         chatStore.selectSession(sessionId)
         pressGesture = SessionPressGesture(sessionId, SessionPressPhase.Pressed)
         pressScope.launch {
@@ -211,11 +211,11 @@ fun Sider(
             Spacer(Modifier.height(10.dp))
         }
         if (selectionMode) {
-            // .selectionHeader h48: label left + close IconButton right
+            
             Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (selected.isEmpty()) Strings.get("androidSelectChats") else Strings.get("androidSelectedChats").replace("{count}", selected.size.toString()),
                     fontSize = 20.sp, color = c.labelPrimary, modifier = Modifier.weight(1f))
-                // .selectionHeader button: circle icon, light tint press, no heavy shadow
+                
                 val closeSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 val closePressed by closeSrc.collectIsPressedAsState()
                 Box(Modifier.size(36.dp)
@@ -228,7 +228,7 @@ fun Sider(
                 }
             }
         } else {
-            // .search: h48 r24, padding 0 14, gap 8, search icon 16 tertiary; expands to full width when active
+            
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (!isWideLayout && searchExpanded) {
                     Box(
@@ -254,7 +254,7 @@ fun Sider(
                     androidx.compose.foundation.text.BasicTextField(
                         value = query, onValueChange = { query = it },
                         singleLine = true,
-                        // ref input[type=search] -> search action on the IME
+                        
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                             capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
                             imeAction = androidx.compose.ui.text.input.ImeAction.Search),
@@ -298,7 +298,7 @@ fun Sider(
                 }
             }
         }
-        // .listWrap: margin-top 10, relative container for selectChats icon + bottom fade
+        
         Box(Modifier.weight(1f).padding(top = 10.dp)) {
             if (!isWideLayout && searchExpanded) {
                 val results = remember(sessions, matchedIds) {
@@ -322,7 +322,7 @@ fun Sider(
                     }
                 }
             } else {
-            // session groups
+            
             LazyColumn(Modifier.fillMaxSize()
                 .nestedScroll(remember { io.github.lijiahua1024.dsnative.ui.ScrollTracker("sider") }),
                 contentPadding = PaddingValues(bottom = 18.dp)) {
@@ -393,15 +393,15 @@ fun Sider(
             )
         }
 
-        // .bottom: h64 padding-top 8; .settings padding 4px 0
+        
         if (selectionMode) {
-            // .selectionActions: border-top borderL2, two buttons h42
+            
             Row(Modifier.fillMaxWidth().padding(top = 8.dp)
                 .background(c.bgBase)
                 .drawBehind { drawLine(c.borderL2, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx()) }
                 .navigationBarsPadding()
                 .height(42.dp)) {
-                // &:disabled { opacity: 0.35 } — whole button fades
+                
                 val actionsAlpha = if (selected.isEmpty()) 0.35f else 1f
                 TextButton(onClick = { if (selected.isNotEmpty()) pinning = selected to allPinned(selected, pinned) },
                     enabled = selected.isNotEmpty(), modifier = Modifier.weight(1f).alpha(actionsAlpha)) {
@@ -417,10 +417,10 @@ fun Sider(
                 }
             }
         } else if (!searchExpanded || isWideLayout) {
-            // Match official drawer footer: 62dp row, flush 16dp start, 32dp avatar + username
+            
             val profile by settings.accountProfile.collectAsState()
             val displayName = profile.username.ifBlank { Strings.get("profileDefaultUsername") }
-            // ref .settings：Android 按压透明/淡骨架色，不使用默认中性灰涟漪整块背景。
+            
             val profilePress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             val profilePressed by profilePress.collectIsPressedAsState()
             Row(Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(12.dp))
@@ -444,7 +444,7 @@ fun Sider(
         }
     }
 
-    // long-press dropdown menu
+    
 
 
     renameFor?.let { s ->
@@ -600,12 +600,12 @@ fun Sider(
 
 private enum class DsBtn { Outlined, Primary, Danger }
 
-// ref Button default size l: h40, min-width 72, padding 0 14, pill r4096, 14/22;
-// outlined: transparent bg + borderL2 + w400; primary: brand fill; danger: error fill
+
+
 @Composable
 private fun DsModalButton(text: String, variant: DsBtn, onClick: () -> Unit) {
     val c = DsTheme.colors
-    // 去默认灰色涟漪：填充按钮按压整体变淡(alpha 0.8)，描边按钮按压极淡浅灰；clip 先于背景保护圆角。
+    
     val pressSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by pressSrc.collectIsPressedAsState()
     val restBg = when (variant) {
@@ -633,13 +633,13 @@ private fun DsModalButton(text: String, variant: DsBtn, onClick: () -> Unit) {
     }
 }
 
-// ref base/Modal: overlay rgba(0,0,0,.36) (dark .6) + backdrop-blur(2px);
-// card w380 max(100vw-32), padding 22/24, r24, bg-layer-2, inset borderInverted;
-// title 16/24 w500; body 14/22 secondary; footer end gap8 margin-top20
-// Popup, not Dialog: platform Dialog adds its own 0.6 dim behind (double dim).
-// ref .overlay backdrop-filter: blur(2px) — Popup windows can't blur what's
-// behind them, and RenderEffect is a no-op on this emulator's GPU path, so
-// the backdrop relies on the dim overlay only (see decisions.md).
+
+
+
+
+
+
+
 
 @Composable
 private fun DsModal(title: String, body: String?, onDismiss: () -> Unit,
@@ -666,8 +666,8 @@ private fun DsModal(title: String, body: String?, onDismiss: () -> Unit,
             .clickable(onClick = onDismiss),
             contentAlignment = Alignment.Center) {
             Column(
-                // ref width: min(380, 100vw-32) — pad outside the card so the
-                // card itself (bg + radius) spans the full constraint
+                
+                
                 Modifier.padding(horizontal = 16.dp)
                     .widthIn(max = 380.dp).fillMaxWidth()
                     .clip(RoundedCornerShape(24.dp))
@@ -675,14 +675,14 @@ private fun DsModal(title: String, body: String?, onDismiss: () -> Unit,
                     .background(c.bgLayer2)
                     .then(if (c.borderInverted.alpha > 0f)
                         Modifier.border(1.dp, c.borderInverted, RoundedCornerShape(24.dp)) else Modifier)
-                    // top pad +1.1dp / bottom -1.1dp: measured content sits ~3px
-                    // high inside the card vs ref at equal total height
+                    
+                    
                     .padding(start = 24.dp, end = 24.dp, top = 23.1.dp, bottom = 20.9.dp)) {
                 Text(title, fontSize = 16.sp, lineHeight = 24.sp,
                     fontWeight = FontWeight.Medium, color = c.labelPrimary)
                 if (body != null) {
-                    // measured: ref gaps are ~3px (1.1dp) wider after the title
-                    // and ~5px (1.8dp) wider before the footer than 12/20dp give
+                    
+                    
                     Spacer(Modifier.height(13.1.dp))
                     Text(body, fontSize = 14.sp, lineHeight = 22.sp, color = c.labelSecondary)
                 }
@@ -811,15 +811,15 @@ private fun SiderRow(s: SessionSummary, active: Boolean, selectionMode: Boolean,
                      onMultiSelect: () -> Unit = {}, onDelete: () -> Unit = {}) {
     val c = DsTheme.colors
     Box {
-    // [data-android] .item: h48, padding-inline 7/4, r12, font 16;
-    // active: bg nav-item-active-accent + color brand-primary-invert
+    
+    
     val pressSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by pressSrc.collectIsPressedAsState()
     Row(
         Modifier.fillMaxWidth().height(if (selectionMode) 48.dp else 40.dp)
             .clip(RoundedCornerShape(16.dp))
-            // selection rows render as plain .select buttons — no active accent;
-            // ref .item:active -> bg-skeleton
+            
+            
             .background(
                 when {
                         active && !selectionMode -> c.sidebarNavItemActiveAccent
@@ -834,7 +834,7 @@ private fun SiderRow(s: SessionSummary, active: Boolean, selectionMode: Boolean,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (selectionMode) {
-            // .select > span: 19px circle 1.5px border, checked = filled radial
+            
             Box(
                 Modifier.size(19.dp).clip(androidx.compose.foundation.shape.CircleShape)
                     .background(if (checked) c.brandText else androidx.compose.ui.graphics.Color.Transparent)
@@ -859,7 +859,7 @@ private fun SiderRow(s: SessionSummary, active: Boolean, selectionMode: Boolean,
             Modifier
                 .width(44.8f.dp)
                 .height(44.8f.dp)
-                .graphicsLayer { alpha = if (isBtnVisible) 1f else 0f } // 用透明度控制显隐，彻底告别重排阴影
+                .graphicsLayer { alpha = if (isBtnVisible) 1f else 0f } 
                 .clickable(
                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                     indication = null,
@@ -885,30 +885,30 @@ private fun SiderRow(s: SessionSummary, active: Boolean, selectionMode: Boolean,
         }
     }
     if (menuOpen) {
-        // ref base/Menu: anchored at the item's (invisible) ellipsis — align start
-        // -5px, offset +4 below; menu clamps to viewport with 8px padding, so its
-        // right edge lands at vw-8 and it can overflow the drawer into the scrim.
+        
+        
+        
         val density = androidx.compose.ui.platform.LocalDensity.current
         val vw = androidx.compose.ui.platform.LocalView.current.width.let {
             if (it > 0) it / density.density else 360f
         }
         val edge = kotlin.math.min(vw - 68.4f, 380f)
         val offX = with(density) { (vw - 8f - (edge - 24f)).dp.roundToPx() }
-        val offY = with(density) { 40.dp.roundToPx() } // 行高 40dp，菜单贴行底 +4 间隙
+        val offY = with(density) { 40.dp.roundToPx() } 
         androidx.compose.ui.window.Popup(
             alignment = Alignment.TopEnd,
             offset = androidx.compose.ui.unit.IntOffset(offX, offY),
             onDismissRequest = onMenuDismiss,
-            // focusable so the menu reaches the accessibility tree (uiautomator
-            // cannot see non-focusable popups) — ref menu is a real focusable listbox
+            
+            
             properties = androidx.compose.ui.window.PopupProperties(focusable = true),
         ) {
-            // .menu: min-width 124, pad 4, r12, bg menu, layered shadow
+            
             androidx.compose.material3.Surface(
                 color = c.menu, shape = RoundedCornerShape(12.dp),
                 shadowElevation = 8.dp,
-                // fixed 124: fillMaxWidth children otherwise widen the popup
-                // and shift its aligned right edge off-screen-left
+                
+                
                 modifier = Modifier.width(124.dp),
             ) {
                 Column(Modifier.padding(4.dp)) {
@@ -928,7 +928,7 @@ private fun SiderRow(s: SessionSummary, active: Boolean, selectionMode: Boolean,
     }
 }
 
-// .option: flex, gap 8, padding 8px 10px, r8, 14/24; .danger -> error color
+
 @Composable
 private fun SiderMenuOption(icon: Int, label: String, color: androidx.compose.ui.graphics.Color, onSelect: () -> Unit) {
     val c = DsTheme.colors

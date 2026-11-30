@@ -44,10 +44,10 @@ import io.github.lijiahua1024.dsnative.theme.DsTheme
 import io.github.lijiahua1024.dsnative.theme.Strings
 import kotlin.math.min
 
-/**
- * ref 官方回复底部「一摞硬币」账单入口：弹底部 sheet 展示本轮 token 分项与上下文占用。
- * 单价/金额需经开放平台定价核实，本面板不计算金额。
- */
+
+
+
+
 @Composable
 fun UsageBillPanel(
     reply: Message.Assistant,
@@ -104,7 +104,7 @@ fun UsageBillPanel(
                     .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
                     .background(if (c.dark) androidx.compose.ui.graphics.Color(0xFF292929) else c.bgBase),
             ) {
-                // 头部：56dp 居中标题 + 右侧 30dp 圆形关闭钮
+                
                 Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) {
                     Text(Strings.get("usageTitle"), fontSize = 16.75.sp, lineHeight = 24.sp,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = c.labelPrimary)

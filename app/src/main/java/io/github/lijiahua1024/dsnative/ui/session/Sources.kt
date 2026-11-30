@@ -60,7 +60,7 @@ import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
-/** 当前消息的搜索来源列表与打开来源面板的回调（面板挂在会话层） */
+
 val LocalSources = compositionLocalOf<List<Source>> { emptyList() }
 val LocalOpenSources = compositionLocalOf<(List<Source>) -> Unit> { {} }
 
@@ -86,7 +86,7 @@ private fun isDeepSearchKind(kind: String): Boolean =
 private fun isImageSearchKind(kind: String): Boolean =
     kind == "image_search" || kind == "deep_image_search"
 
-/** ref SourceRegistry：按出现顺序注册、按 url 去重 */
+
 private class Registry {
     val list = ArrayList<Source>()
     private val byUrl = HashMap<String, Source>()
@@ -149,7 +149,7 @@ private class Registry {
     }
 }
 
-/** ref view.ts：把 server_tool_use + 结果块、文本引用注册成来源列表 */
+
 fun searchSources(blocks: List<ReplyBlock>): List<Source> {
     val registry = Registry()
     val results = HashMap<String, JsonObject>()
@@ -208,7 +208,7 @@ fun searchSources(blocks: List<ReplyBlock>): List<Source> {
     return registry.list
 }
 
-/** 把文本块末尾补上 [citation:N] 标记（ref joinTextBlocks 的行为） */
+
 fun withCitationMarkers(blocks: List<ReplyBlock>, sources: List<Source>): List<ReplyBlock> {
     if (sources.isEmpty()) return blocks
     val indexOf = HashMap<String, Int>()
@@ -222,7 +222,7 @@ fun withCitationMarkers(blocks: List<ReplyBlock>, sources: List<Source>): List<R
     }
 }
 
-/** 单个 server_tool_use 块对应一个搜索 step；返回(该次调用注册的来源, 是否已完成) */
+
 sealed class ToolStep {
     data class Search(
         val sources: List<Source>,
@@ -243,7 +243,7 @@ private fun toolStatus(status: String?): ToolStatus = when (status) {
     else -> ToolStatus.FAILED
 }
 
-/** 工具块互查映射：按整组 blocks 构建一次，供各 Tool 条目反查结果块，避免逐条全表扫描。 */
+
 internal fun toolByIdMap(blocks: List<ReplyBlock>): Map<String, JsonObject> =
     blocks.filterIsInstance<ReplyBlock.Tool>()
         .mapNotNull { t -> t.payload.str("tool_use_id")?.let { it to t.payload } }
@@ -397,7 +397,7 @@ private object SiteIconCache {
     }
 }
 
-/** ref SiteLogo：优先加载 source.siteIcon，加载中/失败退回链接占位图标 */
+
 @Composable
 fun SiteLogo(
     size: androidx.compose.ui.unit.Dp,
@@ -433,7 +433,7 @@ fun SiteLogo(
     }
 }
 
-/** ref SiteThumbnails：前 4 个站点重叠缩略图 */
+
 @Composable
 private fun SiteThumbnails(sources: List<Source>) {
     Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -450,7 +450,7 @@ private fun SiteThumbnails(sources: List<Source>) {
     }
 }
 
-/** ref .summary：消息下方的来源汇总胶囊 */
+
 @Composable
 fun SourcesSummary(sources: List<Source>, onClick: () -> Unit) {
     val c = DsTheme.colors
@@ -476,7 +476,7 @@ fun SourcesSummary(sources: List<Source>, onClick: () -> Unit) {
     }
 }
 
-/** ref SearchRow：「已阅读 N 个网页」或「搜索到 N 个网页」步骤行，点击打开来源面板 */
+
 @Composable
 fun SearchStepRow(
     step: ToolStep.Search,

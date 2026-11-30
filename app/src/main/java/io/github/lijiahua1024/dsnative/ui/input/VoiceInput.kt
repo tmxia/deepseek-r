@@ -82,13 +82,13 @@ internal object WavAudio {
         header.put("RIFF".toByteArray(Charsets.US_ASCII))
         header.putInt(36 + pcmLength)
         header.put("WAVEfmt ".toByteArray(Charsets.US_ASCII))
-        header.putInt(16) // PCM fmt chunk size
-        header.putShort(1) // AudioFormat = PCM
-        header.putShort(1) // NumChannels = Mono
+        header.putInt(16) 
+        header.putShort(1) 
+        header.putShort(1) 
         header.putInt(sampleRate)
-        header.putInt(sampleRate * 2) // ByteRate = sampleRate * channels * bytesPerSample
-        header.putShort(2) // BlockAlign
-        header.putShort(16) // BitsPerSample
+        header.putInt(sampleRate * 2) 
+        header.putShort(2) 
+        header.putShort(16) 
         header.put("data".toByteArray(Charsets.US_ASCII))
         header.putInt(pcmLength)
         return header.array()
@@ -127,11 +127,11 @@ internal object WavAudio {
     }
 }
 
-/**
- * 语音输入状态机，对应参照物 useVoiceInput + useVoiceMode：
- * idle -> recording -> transcribing -> idle（或取消回 idle）。
- * 单例，与 ChatInput 的 holdButton 和全局 VoiceOverlay 共享。
- */
+
+
+
+
+
 object VoiceInput {
     enum class Status { IDLE, RECORDING, TRANSCRIBING }
 
@@ -144,8 +144,8 @@ object VoiceInput {
     var onText: ((String) -> Unit)? = null
     var onError: ((String) -> Unit)? = null
 
-    // 调试用（BuildConfig.DEBUG）：0 完整遮罩、1 无 DstIn 遮罩、
-    // 2 无渐变、3 仅文字。用于在会段错误的模拟器 GPU 上二分定位。
+    
+    
     var debugOverlayMode = 0
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
@@ -194,8 +194,8 @@ object VoiceInput {
     private var timerJob: kotlinx.coroutines.Job? = null
     private var autoFinishedByLimit = false
 
-    // 模拟器 goldfish 音频捕获会直接杀死 QEMU（实测），无真麦时跳过真实录音，
-    // 转写阶段照常走 ASR（mock 不校验内容）。真机不受影响。
+    
+    
     private val fakeRecorder = android.os.Build.HARDWARE.contains("ranchu") ||
         android.os.Build.FINGERPRINT.contains("generic")
 
@@ -410,17 +410,17 @@ object VoiceInput {
     }
 }
 
-// ref AndroidVoiceOverlay.module.css：底对齐、高 min(46vh,340px)、在导航栏上；
-// 蓝色纵向渐变 + 径向扩散动画（3200ms alternate）；取消时红色。
+
+
 @Composable
 fun VoiceOverlay(canceling: Boolean, level: () -> Float) {
     val mode = VoiceInput.debugOverlayMode
-    // ref .overlay: opacity 160ms ease-out 淡入（visibility 0s 160ms 延迟退出）
+    
     val enter = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) {
         enter.animateTo(1f, tween(160, easing = androidx.compose.animation.core.CubicBezierEasing(0f, 0f, 0.58f, 1f)))
     }
-    // ref .overlay: inset auto 0 var(--android-button-nav-inset)，即仅贴导航栏顶部
+    
     BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding()
         .graphicsLayer { alpha = enter.value }) {
         val h = (maxHeight * 0.46f).coerceAtMost(340.dp)
@@ -429,7 +429,7 @@ fun VoiceOverlay(canceling: Boolean, level: () -> Float) {
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(h)
         ) {
             if (mode < 2) VoiceGradient(canceling)
-            // .hint：bottom 168px，14/20 居中
+            
             Text(
                 Strings.get(if (canceling) "androidReleaseToCancel" else "androidSlideToCancel"),
                 fontSize = 14.sp, lineHeight = 20.sp, color = tint,
@@ -437,9 +437,9 @@ fun VoiceOverlay(canceling: Boolean, level: () -> Float) {
                     .padding(bottom = 168.dp).fillMaxWidth(),
                 textAlign = TextAlign.Center,
             )
-            // .wave：bottom 103px，48 根 1.5x3px 圆 1px，gap 4px，两侧 21%/79% 淡出
+            
             val samples = remember { mutableStateListOf<Float>().apply { repeat(24) { add(0f) } } }
-            // animator_duration_scale=0 时冻结采样（测试用；模拟器上逐帧动画会崩 QEMU）
+            
             val waveCtx = androidx.compose.ui.platform.LocalContext.current
             val waveFrozen = remember {
                 android.provider.Settings.Global.getFloat(
@@ -463,7 +463,7 @@ fun VoiceOverlay(canceling: Boolean, level: () -> Float) {
             }
             if (mode < 3) {
                 val maskFade: (Int) -> Float = { i ->
-                    // 与 DstIn 遮罩等效的逐条 alpha：0->0.21 和 0.79->1 线性渐变
+                    
                     val f = i / 47f
                     when {
                         f < 0.21f -> f / 0.21f
@@ -471,8 +471,8 @@ fun VoiceOverlay(canceling: Boolean, level: () -> Float) {
                         else -> 1f
                     }
                 }
-                // 两侧 21%/79% 渐隐用逐条 alpha 实现，不用 offscreen DstIn：
-                // saveLayer 混合在本模拟器的 swiftshader 上直接段错误杀死 QEMU（实测）。
+                
+                
                 Row(
                     Modifier.align(Alignment.BottomCenter).padding(bottom = 103.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -500,9 +500,9 @@ fun VoiceOverlay(canceling: Boolean, level: () -> Float) {
 
 @Composable
 private fun VoiceGradient(canceling: Boolean) {
-    // 扩散光斑：ellipse 52% x 54% at 50% 65%，translate(±3%) scale(1.03->1.09) 3200ms alternate
-    // animator_duration_scale=0 时冻结（测试场景用；活动动画会让本仓库的测试
-    // 模拟器 QEMU 崩溃）
+    
+    
+    
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val frozen = remember {
         android.provider.Settings.Global.getFloat(

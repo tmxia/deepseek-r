@@ -73,18 +73,18 @@ internal fun showDisabledSend(
     isStreaming: Boolean,
 ): Boolean = false
 
-/** 编辑 / 普通发送的可提交判定：非流式且文本非空或存在附件。 */
+
 internal fun canSubmitEditedMessage(
     draft: String,
     files: List<*>,
     isStreaming: Boolean,
 ): Boolean = !isStreaming && (draft.trim().isNotEmpty() || files.isNotEmpty())
 
-// Android composer per ChatInput.module.css [data-android] .wrapper: radius
-// 30px, font 16.75px, 1px border color-mix(currentColor 7%), shadow
-// 0 10px 22px 7% / 0 1px 4px 4%; textarea padding-top 14.75px padding-inline
-// 17px; functionRow h48 padding 0/7/4/11 gap4 center; toggles h32 r18 px11
-// font 14/20 w400; right gap 0; send/stop 30px circle margin-right 7px.
+
+
+
+
+
 @SuppressLint("ProduceStateDoesNotAssignValue")
 @Composable
 fun ChatInput(
@@ -111,9 +111,9 @@ fun ChatInput(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val holdScope = androidx.compose.runtime.rememberCoroutineScope()
-    // 参照 replica Web：发送后同步移除焦点、收起键盘，先于消息落库/会话状态变更，
-    // 不在下帧协程里与消息追加、流式回复的重组竞态。先拆掉输入连接再挂新气泡，避免
-    // 仍连着的输入框在后续布局/节点迁移中被系统重新挂起、把已收起的键盘再次唤起。
+    
+    
+    
     val sendDraftAndHide: (String) -> Unit = { draft ->
         val teardown = runCatching {
             focusManager.clearFocus()
@@ -132,11 +132,11 @@ fun ChatInput(
     val atts by remember(chatStore, activeId) {
         chatStore.draftAttachments.map { it[activeId] ?: emptyList() }.distinctUntilChanged()
     }.collectAsState(initial = chatStore.draftAttachments(activeId))
-    // ref android: send 按钮只在 draftReady（文本非空或附件就绪）时出现；
-    // 本地附件即时就绪
+    
+    
     val canSend = (text.isNotBlank() || atts.isNotEmpty()) && !isStreaming
-    // 编辑态：复用主输入框，不弹独立浮层。进入时把原消息内容与附件载入草稿槽位，
-    // 文本框 / 附件行 / 附件面板沿用现有逻辑；提交走 editMessage，取消清空草稿退出。
+    
+    
     val editing = editTarget != null
     LaunchedEffect(editTarget?.id) {
         val t = editTarget ?: return@LaunchedEffect
@@ -154,7 +154,7 @@ fun ChatInput(
         chatStore.clearDraft(activeId)
         onExitEdit()
     }
-    // 进入编辑态自动聚焦文本框并弹出键盘，与原编辑入口的唤起口径一致。
+    
     LaunchedEffect(editing) {
         if (editing) {
             try { focusRequester.requestFocus() } catch (_: IllegalStateException) {}
@@ -162,7 +162,7 @@ fun ChatInput(
                 .exceptionOrNull()?.let { DebugLog.exception("input", it) }
         }
     }
-    // 编辑态按系统返回先取消编辑，不直接离开会话。
+    
     androidx.activity.compose.BackHandler(enabled = editing) { cancelEdit() }
     fun submitEdit() {
         val t = editTarget ?: return
@@ -179,16 +179,16 @@ fun ChatInput(
         onExitEdit()
     }
     var showAttachments by remember { mutableStateOf(false) }
-    // 预览器「替换」时记录待被替换的草稿，选图返回后走 replaceDraftAttachment。
+    
     var replaceTarget by remember { mutableStateOf<DraftAttachment?>(null) }
-    // ref android-back: 附件面板打开时返回先收面板，不退出页面。
+    
     androidx.activity.compose.BackHandler(enabled = showAttachments) {
         showAttachments = false
     }
     val inputScope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
-    // ref MainActivity.showRecentPhotos：打开附件面板时按版本请求媒体读取权限，
-    // 每次会话只问一次；34+ 同时请求 READ_MEDIA_VISUAL_USER_SELECTED（部分授权也算）。
+    
+    
     var mediaGranted by remember { mutableStateOf(false) }
     val mediaPermission = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
@@ -300,7 +300,7 @@ fun ChatInput(
     }
     val voiceMode by VoiceInput.enabled.collectAsState()
     val voiceStatus by VoiceInput.status.collectAsState()
-    // ref: hold-to-talk 转写完成直接发送（sendSpoken）；点击语音键切模式时取消录音
+    
     VoiceInput.apiKey = { settings.apiKey.value }
     VoiceInput.onText = { t ->
         sendDraftAndHide(t)
@@ -350,7 +350,7 @@ fun ChatInput(
     Column(
         Modifier.fillMaxWidth()
             .padding(horizontal = 12.dp)
-            // During active voice recording, hide the composer card cleanly while keeping layout bounds.
+            
             .alpha(if (voiceStatus != VoiceInput.Status.IDLE) 0f else 1f)
             .softShadow(
                 cornerRadius = 24.dp,
@@ -501,7 +501,7 @@ fun ChatInput(
                             showAttachments = false
                         }
                     }
-                    // hold.delayed: pointerdown on empty unfocused field arms 380ms hold-to-talk timer.
+                    
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
@@ -720,7 +720,7 @@ fun ChatInput(
             }
         }
     }
-    // ref AndroidAttachments：卡片外、composer 列内展开的面板
+    
     AttachmentsPanel(
         open = showAttachments,
         photos = photos,
@@ -801,7 +801,7 @@ fun ChatInput(
 @Composable
 internal fun TogglePill(label: String, on: Boolean, onClick: () -> Unit, icon: Int) {
     val c = DsTheme.colors
-    // ref [data-android] .toggle:active -> transform: scale(.96), 100ms
+    
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val scale by androidx.compose.animation.core.animateFloatAsState(

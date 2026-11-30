@@ -429,7 +429,7 @@ fun readPlainTextAttachment(file: File, name: String, isImage: Boolean): String?
     }
 }
 
-// ---------------- Office (.docx / .pptx / .xlsx) 文本提取（参照 officeText.ts） ----------------
+
 
 private data class OfficeXmlNode(
     val name: String,

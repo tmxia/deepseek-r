@@ -61,10 +61,10 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-// From useAndroidDrawerGesture.ts / Sider.module.css of the WebView reference:
-// drawer edge = min(width - 68.4px, 380px); gain 1.031; touchSlop 8px;
-// fling: velocity window 60ms, pause cap 56ms, min 0.33px/ms; settle p>=0.5
-// or fling direction sign.
+
+
+
+
 @Composable
 fun App(settings: SettingsStore, chatStore: ChatStore) {
     val themePref by settings.themePreference.collectAsState()
@@ -79,7 +79,7 @@ fun App(settings: SettingsStore, chatStore: ChatStore) {
     val apiKey by settings.apiKey.collectAsState()
     var nav by remember { mutableStateOf<NavState>(NavState.Chat) }
 
-    // 系统栏图标对比度跟随应用主题（ref SystemBars.setAppearance）。
+    
     val barView = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(dark) {
         (barView.context as? android.app.Activity)?.window?.let { w ->
@@ -87,9 +87,9 @@ fun App(settings: SettingsStore, chatStore: ChatStore) {
                 isAppearanceLightStatusBars = !dark
                 isAppearanceLightNavigationBars = !dark
             }
-            // 窗口底色跟随应用生效主题，而不是跟随系统 uiMode 的默认窗底。
-            // 否则应用强制深色、系统浅色时，设置页进出转场的半透明层会透出
-            // 默认白底，形成一帧浅色闪屏；强制浅色、系统深色时同理透出黑底。
+            
+            
+            
             w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(colors.bgBase.toArgb()))
         }
     }
@@ -103,9 +103,9 @@ fun App(settings: SettingsStore, chatStore: ChatStore) {
         val contentFontScale = fontSizeSetting?.let { 1f + (it - 2) * 0.1f } ?: baseDensity.fontScale
         val contentDensity = Density(designDensity, fontScale = contentFontScale)
         androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides contentDensity) {
-        // ref base/Modal .overlay has backdrop-filter: blur(2px), but
-        // RenderEffect is a no-op on this emulator's GPU path, so the
-        // backdrop relies on the dim overlay only (see decisions.md).
+        
+        
+        
         if (apiKey == null) {
             Box(Modifier.fillMaxSize().background(DsTheme.colors.bgBase).statusBarsPadding()) {
                 ApiKeyScreen(settings)
@@ -286,7 +286,7 @@ fun DrawerFrame(
                 .distinctUntilChanged()
                 .collect { if (it) curOnCollapseSearch() }
         }
-        // Official drawer settle timing ~160ms ease-out.
+        
         val settleScope = rememberCoroutineScope()
         val settleEasing = androidx.compose.animation.core.CubicBezierEasing(0.18f, 0.23f, 0.32f, 1f)
         var settleJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -312,7 +312,7 @@ fun DrawerFrame(
             }
         }
 
-        // Back gesture closes an open drawer only while on Chat nav; latch active state so first move doesn't self-cancel.
+        
         var drawerBackActive by remember { mutableStateOf(false) }
         androidx.activity.compose.PredictiveBackHandler(enabled = nav == NavState.Chat && !searchExpanded && (drawerAtRestOpen || drawerBackActive)) { flow ->
             drawerBackActive = true
@@ -332,7 +332,7 @@ fun DrawerFrame(
         class Gesture {
             var downX = 0f; var downY = 0f
             var startedOpen = false
-            var start = -1f // -1 = not started (progress is 0..1)
+            var start = -1f 
             var current = 0f
             var cancelled = false
             var armed = false
@@ -430,8 +430,8 @@ fun DrawerFrame(
 
         Box(Modifier.fillMaxSize()) {
             val activeDrawerWidthPx = drawerWidthPx + (widthPx - drawerWidthPx) * searchFrac
-            // ref frame::before：scrim 是首子层，垫在抽屉面板与主卡片之下，只压暗层间背景，
-            // 不能叠在抽屉面板上方——否则浅色抽屉被黑罩压成左侧灰带（深色底上不可见）。
+            
+            
             Box(
                 Modifier.fillMaxSize().drawBehind {
                     val p = progress
@@ -459,8 +459,8 @@ fun DrawerFrame(
                     }
                 }
             }
-            // Main content layer: 与 Web 一致，抽屉开合只做纯水平平推，去掉 scale 收缩，
-            // 避免卡片上下边缘随缩放反复光栅化产生顶底横线闪。
+            
+            
             Box(
                 Modifier
                     .fillMaxSize()
@@ -474,8 +474,8 @@ fun DrawerFrame(
                     Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            // ref .main：圆角为开合两端离散值（关闭 0 / 打开 36dp），不逐帧插值，
-                            // 避免对整块消息容器做圆角裁剪重绘。
+                            
+                            
                             val open = progress > 0.5f
                             shape = if (open)
                                 androidx.compose.foundation.shape.RoundedCornerShape(36.dp)
@@ -487,7 +487,7 @@ fun DrawerFrame(
                     mainContent { settleTo(1f) }
                     io.github.lijiahua1024.dsnative.ui.session.DsToastHost()
                     if (drawerVisible) {
-                        // ref: .main::after — washes toward bg (light) or #232324 (blend ~#1D1D1D) card (dark)
+                        
                         Box(Modifier.fillMaxSize()
                             .graphicsLayer { alpha = 0.7f * progress }
                             .background(if (dark) Color(0xFF232324) else DsTheme.colors.bgBase)
@@ -502,9 +502,9 @@ fun DrawerFrame(
     }
 }
 
-// Cumulative scroll-offset probes for the fling-equivalence harness
-// (MotionServer `scroll`/`scrollreset`). Accumulates the px each list actually
-// consumed, including fling deltas, matching the ref's scrollTop metric.
+
+
+
 object ScrollProbe {
     @Volatile var chat = 0f
     @Volatile var sider = 0f
@@ -523,8 +523,8 @@ class ScrollTracker(val name: String) : androidx.compose.ui.input.nestedscroll.N
     }
 }
 
-// Feeds raw window-level MotionEvents (true historical times) to the active
-// drawer gesture handler; MainActivity.dispatchTouchEvent calls this first.
+
+
 object DrawerGestureBus {
     var handler: ((android.view.MotionEvent) -> Unit)? = null
     @Volatile var lastDownAt = -1L

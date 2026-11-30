@@ -102,15 +102,15 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/**
- * 原生 Mermaid 图表渲染卡片（零 WebView）。
- *
- * 对齐官方 DeepSeek `2.8.0`：
- * - `#FAFAFA` 卡片底色，左侧 `图表` / `代码` 分段胶囊，右侧 `保存` + `全屏` 图标文字操作
- * - Mermaid Classic 视觉风格（节点 `#ECECFF` 填充 / `#9370DB` 描边 / `#333333` 连线与字色，深色主题自动适配）
- * - 支持 Flowchart / Graph (TD/TB/LR/RL/BT)、Sequence、State、Class、ER、Pie 图表
- * - 支持全屏双指缩放与双击复位，以及高清 PNG 导出到系统相册
- */
+
+
+
+
+
+
+
+
+
 @Composable
 fun MermaidCodeBlock(
     literal: String,
@@ -124,7 +124,7 @@ fun MermaidCodeBlock(
     val fontFamilyResolver = LocalFontFamilyResolver.current
     val measurer = rememberTextMeasurer()
 
-    var tab by remember { mutableIntStateOf(0) } // 0 = 图表, 1 = 代码
+    var tab by remember { mutableIntStateOf(0) } 
     var showFullscreen by remember { mutableStateOf(false) }
 
     val parsed = remember(literal) { parseMermaidCached(literal) }
@@ -154,7 +154,7 @@ fun MermaidCodeBlock(
             .clip(RoundedCornerShape(12.dp))
             .background(cardBg),
     ) {
-        // 顶部栏：[ 图表 | 代码 ] ........... 保存   全屏
+        
         Row(
             Modifier
                 .fillMaxWidth()
@@ -493,7 +493,7 @@ private fun MermaidFullscreenDialog(
                         }
                     }
 
-                    // 左上角关闭 ×
+                    
                     IconButton(
                         onClick = ::closeAnimated,
                         modifier = Modifier
@@ -509,7 +509,7 @@ private fun MermaidFullscreenDialog(
                         )
                     }
 
-                    // 右下角 保存 胶囊按钮（官方 [48,48,49] 背景）
+                    
                     Row(
                         Modifier
                             .align(Alignment.BottomEnd)
@@ -588,9 +588,9 @@ private fun mermaidPalette(dark: Boolean): MermaidPalette = if (!dark) {
     )
 }
 
-// =============================================================================
-// 1. AST & Parser
-// =============================================================================
+
+
+
 
 private sealed class MermaidDiagram {
     data class Flowchart(
@@ -649,8 +649,8 @@ private sealed class SeqStep {
 
 private data class PieSlice(val label: String, val value: Float)
 
-// Mermaid 解析产物跨实例缓存：解析为纯字符串处理，不捕获 TextMeasurer/上下文；
-// 产物全部为 data class/enum/sealed 不可变数据。排版结果持有 TextLayoutResult，不入缓存。
+
+
 private val mermaidParseCache = object : android.util.LruCache<String, MermaidDiagram>(32) {
     override fun sizeOf(key: String, value: MermaidDiagram): Int = key.length + 16
 }
@@ -668,7 +668,7 @@ private fun parseMermaidDiagram(raw: String): MermaidDiagram? {
         .filter { it.isNotEmpty() && !it.startsWith("%%") }
     if (lines.isEmpty()) return null
 
-    // Skip optional YAML frontmatter --- ... ---
+    
     var idx = 0
     if (lines[0] == "---") {
         idx = 1
@@ -697,7 +697,7 @@ private fun parseMermaidDiagram(raw: String): MermaidDiagram? {
             parseFlowchart(dir, lines.subList(idx + 1, lines.size))
         }
         else -> {
-            // Heuristic fallback: if it contains `-->` or `---`, treat as TD flowchart
+            
             if (lines.any { it.contains("-->") || it.contains("-.-") || it.contains("==>") }) {
                 parseFlowchart(FlowDir.TD, lines.subList(idx, lines.size))
             } else {
@@ -747,7 +747,7 @@ private fun parseFlowchart(dir: FlowDir, rawLines: List<String>): MermaidDiagram
         return merged
     }
 
-    // Split semicolon-separated statements on a single line cleanly outside quotes/brackets
+    
     val stmts = rawLines.flatMap { splitStatements(it) }
     for (stmt in stmts) {
         val s = stmt.trim()
@@ -769,7 +769,7 @@ private fun parseFlowchart(dir: FlowDir, rawLines: List<String>): MermaidDiagram
             continue
         }
 
-        // Check if statement contains edge operators outside quotes/brackets
+        
         val chain = splitEdgeChain(s)
         if (chain.size > 1) {
             for (i in 0 until chain.size - 1) {
@@ -786,7 +786,7 @@ private fun parseFlowchart(dir: FlowDir, rawLines: List<String>): MermaidDiagram
                 }
             }
         } else {
-            // Standalone node declaration or `A & B`
+            
             for (tok in splitAmpersand(s)) {
                 ensureNode(tok)
             }
@@ -821,7 +821,7 @@ private val EDGE_REGEX = Regex(
 )
 
 private fun splitEdgeChain(stmt: String): List<ChainLink> {
-    // Find edge operators only at bracket/quote depth 0
+    
     val ops = ArrayList<Triple<IntRange, EdgeStyle, String>>()
     val headStarts = ArrayList<ArrowHead>()
     val headEnds = ArrayList<ArrowHead>()
@@ -844,7 +844,7 @@ private fun splitEdgeChain(stmt: String): List<ChainLink> {
         }
         var inlineLabel = pipeLabel
         if (inlineLabel.isEmpty()) {
-            // Check `-- text -->`, `-. text .->`, `== text ==>`
+            
             val stripped = opStr.trimStart('<', '-', '.', '=').trimEnd('>', '-', '.', '=', 'o', 'x').trim()
             if (stripped.isNotEmpty() && !stripped.all { it == '-' || it == '.' || it == '=' }) {
                 inlineLabel = cleanMermaidText(stripped)
@@ -951,12 +951,12 @@ private fun splitAmpersand(expr: String): List<String> {
 
 private fun parseNodeSpec(token: String, subgraphId: String?): FlowNode? {
     var t = token.trim()
-    // Strip :::className suffix
+    
     val classIdx = t.indexOf(":::")
     if (classIdx > 0) t = t.substring(0, classIdx).trim()
     if (t.isEmpty()) return null
 
-    // Find first shape opener outside quotes
+    
     val openers = setOf('[', '(', '{')
     val firstOpen = t.indexOfFirst { it in openers }
     if (firstOpen <= 0) {
@@ -1149,9 +1149,9 @@ private fun parseErAsFlow(lines: List<String>): MermaidDiagram.Flowchart? {
     return MermaidDiagram.Flowchart(FlowDir.TD, nodes.values.toList(), edges, emptyList())
 }
 
-// =============================================================================
-// 2. Layered Vector Layout & Compose Canvas Renderer
-// =============================================================================
+
+
+
 
 private data class MeasuredMermaidDiagram(
     val widthPx: Float,
@@ -1182,7 +1182,7 @@ private fun layoutFlowchart(
     val edgeTextStyle = TextStyle(color = p.text, fontSize = 12.sp, lineHeight = 15.sp)
     val clusterTitleStyle = TextStyle(color = p.clusterText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
 
-    // 1. Measure node boxes
+    
     val textLayouts = HashMap<String, TextLayoutResult>()
     val nodeSize = HashMap<String, Pair<Float, Float>>()
     for (n in flow.nodes) {
@@ -1228,15 +1228,15 @@ private fun layoutFlowchart(
         )
     }
 
-    // 2. Topological longest-path layer assignment (cycle-safe DFS)
+    
     val adj = HashMap<String, MutableList<String>>()
     val inDeg = HashMap<String, Int>()
     for (n in flow.nodes) {
         adj[n.id] = ArrayList()
         inDeg[n.id] = 0
     }
-    // Break back-edges via DFS order so cycles lay out stably without infinite loops
-    val visitState = HashMap<String, Int>() // 0=unvisited, 1=visiting, 2=done
+    
+    val visitState = HashMap<String, Int>() 
     val dagEdges = ArrayList<FlowEdge>()
     val rawAdj = HashMap<String, MutableList<FlowEdge>>()
     for (e in flow.edges) rawAdj.getOrPut(e.from) { ArrayList() }.add(e)
@@ -1246,7 +1246,7 @@ private fun layoutFlowchart(
             when (visitState[e.to] ?: 0) {
                 0 -> { dagEdges.add(e); dfs(e.to) }
                 2 -> dagEdges.add(e)
-                else -> Unit // back-edge breaks cycle
+                else -> Unit 
             }
         }
         visitState[u] = 2
@@ -1281,7 +1281,7 @@ private fun layoutFlowchart(
     val layerBuckets = Array(maxRank + 1) { ArrayList<FlowNode>() }
     for (n in flow.nodes) layerBuckets[rank[n.id] ?: 0].add(n)
 
-    // Simple 2-pass barycenter crossing reduction within each layer
+    
     val posInLayer = HashMap<String, Float>()
     fun refreshPositions() {
         for (l in layerBuckets) l.forEachIndexed { idx, node -> posInLayer[node.id] = idx.toFloat() }
@@ -1308,7 +1308,7 @@ private fun layoutFlowchart(
         }
     }
 
-    // 3. Coordinate assignment
+    
     val isHorizontal = flow.dir == FlowDir.LR || flow.dir == FlowDir.RL
     val reversed = flow.dir == FlowDir.BT || flow.dir == FlowDir.RL
     val orderedLayers = if (reversed) layerBuckets.reversedArray() else layerBuckets
@@ -1338,7 +1338,7 @@ private fun layoutFlowchart(
     }
     val maxCross = layerCrossTotals.maxOrNull() ?: 0f
 
-    // Determine main-axis spacing per gap (extra room if edges between these layers carry labels)
+    
     val layerOffsets = FloatArray(orderedLayers.size)
     var curMain = outerPad + sgTopPad
     for (r in orderedLayers.indices) {
@@ -1376,7 +1376,7 @@ private fun layoutFlowchart(
     val canvasW = if (isHorizontal) totalMain else totalCross
     val canvasH = if (isHorizontal) totalCross else totalMain
 
-    // Precompute subgraph bounding boxes
+    
     val sgRects = flow.subgraphs.mapNotNull { sg ->
         val rects = sg.nodeIds.mapNotNull { nodeRects[it] }
         if (rects.isEmpty()) null else {
@@ -1394,7 +1394,7 @@ private fun layoutFlowchart(
         widthPx = canvasW + (if (hasSubgraphs) 12f * d else 0f),
         heightPx = canvasH,
     ) {
-        // 1. Subgraph containers
+        
         for ((rect, tl, _) in sgRects) {
             drawRoundRect(
                 color = p.clusterFill,
@@ -1412,7 +1412,7 @@ private fun layoutFlowchart(
             drawText(tl, topLeft = Offset(rect.left + (rect.width - tl.size.width) * 0.5f, rect.top + 6f * d))
         }
 
-        // 2. Edges & labels
+        
         val dashEffect = PathEffect.dashPathEffect(floatArrayOf(5f * d, 4f * d), 0f)
         flow.edges.forEachIndexed { idx, edge ->
             val fromR = nodeRects[edge.from] ?: return@forEachIndexed
@@ -1463,7 +1463,7 @@ private fun layoutFlowchart(
             }
         }
 
-        // 3. Nodes & Labels
+        
         for (n in flow.nodes) {
             val rect = nodeRects[n.id] ?: continue
             drawFlowNodeShape(n.shape, rect, p, d)
@@ -1661,7 +1661,7 @@ private fun layoutSequence(
 
     return MeasuredMermaidDiagram(totalW, totalH) {
         val dash = PathEffect.dashPathEffect(floatArrayOf(5f * d, 4f * d), 0f)
-        // Lifelines
+        
         seq.participants.forEach { part ->
             val x = actorCentersX[part.id] ?: return@forEach
             drawLine(
@@ -1671,7 +1671,7 @@ private fun layoutSequence(
                 strokeWidth = 1.2f * d,
             )
         }
-        // Top & Bottom Actor boxes
+        
         seq.participants.forEachIndexed { idx, part ->
             val xCenter = actorCentersX[part.id] ?: return@forEachIndexed
             val w = actorWidths[idx]
@@ -1683,7 +1683,7 @@ private fun layoutSequence(
                 drawText(tl, topLeft = Offset(xCenter - tl.size.width * 0.5f, topY + (actorBoxH - tl.size.height) * 0.5f))
             }
         }
-        // Steps
+        
         var row = 0
         seq.steps.forEachIndexed { idx, step ->
             when (step) {

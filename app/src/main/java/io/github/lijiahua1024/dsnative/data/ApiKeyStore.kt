@@ -12,11 +12,11 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/**
- * API Key storage: AES/GCM/NoPadding under AndroidKeyStore alias "deepseek-api-key",
- * ciphertext (12-byte IV prefix) Base64-NO_WRAP in SharedPreferences "credentials".
- * Mirrors android/.../ApiKeyStore.java of the WebView reference.
- */
+
+
+
+
+
 class ApiKeyStore(context: Context) {
     private val preferences = context.getSharedPreferences("credentials", Context.MODE_PRIVATE)
 

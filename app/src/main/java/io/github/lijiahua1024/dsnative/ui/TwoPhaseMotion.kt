@@ -24,16 +24,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/**
- * Shared 2-phase horizontal page transition matching official DeepSeek Android (`2.8.0`):
- * - Total duration: 260 ms linear progress u in [0, 1] with handoff = 0.35.
- * - Enter (forward = true):
- *     u in [0, 0.35]: outgoing slides 0 -> -40dp & fades 1 -> 0; overlay bg fades 0 -> 1.
- *     u in [0.35, 1]: incoming slides +40dp -> 0 & fades 0 -> 1.
- * - Exit / Predictive Back (forward = false):
- *     u in [0, 0.35]: outgoing slides 0 -> +40dp & fades 1 -> 0 (follows finger immediately).
- *     u in [0.35, 1]: destination slides -40dp -> 0 & fades 0 -> 1; overlay bg fades 1 -> 0.
- */
+
+
+
+
+
+
+
+
+
+
 object TwoPhaseSpec {
     const val HANDOFF = 0.35f
     const val DURATION_MS = 260
@@ -235,7 +235,7 @@ fun Modifier.backdropBlur(radiusDp: Dp): Modifier =
         this
     }
 
-/** Layer-phase [backdropBlur] avoiding composition invalidations while blur radius animates. */
+
 fun Modifier.backdropBlur(radiusDp: () -> Dp): Modifier =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         graphicsLayer {

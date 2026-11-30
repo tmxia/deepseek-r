@@ -50,9 +50,9 @@ internal class PcmChunkAligner {
     }
 }
 
-// Порт src/services/speech/readAloud.ts: один активный朗读 на ответ,
-// статус loading (запрос ушёл, звука нет) -> playing -> idle.
-// POST /v1/tools/tts возвращает 16-bit PCM mono @ 24 kHz, стримим в AudioTrack.
+
+
+
 object ReadAloud {
     const val SAMPLE_RATE = 24000
 
@@ -84,8 +84,8 @@ object ReadAloud {
         _status.value = Status.IDLE
     }
 
-    // ref toggleReadAloud: повторный тап по читаемой = стоп.
-    // onError получает i18n-ключ тоста.
+    
+    
     fun toggle(
         scope: CoroutineScope,
         messageId: String,

@@ -70,12 +70,12 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-/** 流式回复 UI 刷新间隔（ms）：聚合 chunk 后再重组；解析已后台化，主线程刷新可更细密。 */
+
 private const val STREAM_FLUSH_INTERVAL_MS = 100L
 
-/** 流式空闲超时：连续这段时间收不到任何 SSE 帧（含 ping 保活）判定连接卡死。 */
 
-/** sessions 排序：updatedAt 新→旧 */
+
+
 private fun sortSessions(sessions: List<SessionSummary>) = sessions.sortedByDescending { it.updatedAt }
 
 internal fun orphanAttachmentPaths(
@@ -104,7 +104,7 @@ internal fun orphanAttachmentPaths(
     return candidates - referenced
 }
 
-/** 原子写入文件（先写同目录 .tmp 再 renameTo），防止写中途进程被杀损坏会话 JSON。 */
+
 internal fun atomicWriteText(target: File, content: String) {
     target.parentFile?.mkdirs()
     val tmp = File(target.parentFile, "${target.name}.tmp.${System.nanoTime()}")
@@ -115,7 +115,7 @@ internal fun atomicWriteText(target: File, content: String) {
             try {
                 out.fd.sync()
             } catch (_: Exception) {
-                // 部分文件系统不支持 fsync，忽略即可
+                
             }
         }
         if (!tmp.renameTo(target)) {
@@ -130,10 +130,10 @@ internal fun atomicWriteText(target: File, content: String) {
     }
 }
 
-/** 历史回传时，单个工具结果块内长文本叶子的字符上限（ref GitHubM context.ts 1500 字符裁剪）。 */
+
 private const val HISTORY_TOOL_RESULT_MAX_CHARS = 1500
 
-/** 递归裁剪 Json 内超长字符串叶子：保留首尾并标注截断；非字符串值与短文本原样保留。 */
+
 private fun trimLongToolText(element: JsonElement, maxChars: Int): JsonElement = when (element) {
     is JsonPrimitive -> {
         if (!element.isString) element
@@ -156,7 +156,7 @@ internal fun toAssistantMessageParam(
     reply: Message.Assistant,
     prefix: Boolean = false,
     thinking: Boolean = false,
-    /** 历史回传时裁剪较早轮次超长工具结果文本；当前轮续接（prefix）不裁剪。 */
+    
     trimLongToolResults: Boolean = false,
 ): JsonObject {
     val content = mutableListOf<JsonObject>()
@@ -242,7 +242,7 @@ internal fun toAssistantMessageParam(
     }
 }
 
-/** 规范化：rootMessageId 非空时按分支链取当前可见路径 */
+
 fun visibleMessages(session: Session): List<Message> {
     if (session.rootMessageId == null && session.messages.isEmpty()) return emptyList()
     val byId = session.messages.associateBy { it.id }
@@ -253,7 +253,7 @@ fun visibleMessages(session: Session): List<Message> {
         path.add(message)
         id = message.selectedChildId
     }
-    // 线性（旧数据）兼容
+    
     if (path.isEmpty() && session.rootMessageId == null) return session.messages
     return path
 }
@@ -332,7 +332,7 @@ private fun isUsableReply(message: Message): Boolean =
         message.blocks.none { it is ReplyBlock.Text && it.isTemplate } &&
         replyText(message).isNotEmpty()
 
-/** 会话分组：今天 / 昨天 / 7 天内 / 30 天内 / 按月（yyyy-MM） */
+
 fun groupSessions(sessions: List<SessionSummary>, now: Long): List<Pair<String, List<SessionSummary>>> {
     if (sessions.isEmpty()) return emptyList()
     val day = 86_400_000L
@@ -435,19 +435,19 @@ class ChatStore(
     private val _focusComposerRequests = MutableStateFlow(0)
     val focusComposerRequests: StateFlow<Int> = _focusComposerRequests
 
-    /** 正在生成的会话 id 集合 */
+    
     private val _streaming = MutableStateFlow<Set<String>>(emptySet())
     val streaming: StateFlow<Set<String>> = _streaming
 
-    /** 历史导入/全删期间锁定交互 */
+    
     private val _importingHistory = MutableStateFlow(false)
     val importingHistory: StateFlow<Boolean> = _importingHistory
 
-    /** 草稿：null key = 新对话 */
+    
     private val _drafts = MutableStateFlow<Map<String?, String>>(emptyMap())
     val drafts: StateFlow<Map<String?, String>> = _drafts
 
-    /** 草稿附件：null key = 新对话 */
+    
     private val _draftAttachments =
         MutableStateFlow<Map<String?, List<DraftAttachment>>>(emptyMap())
     val draftAttachments: StateFlow<Map<String?, List<DraftAttachment>>> = _draftAttachments
@@ -464,8 +464,8 @@ class ChatStore(
         mutex.withLock {
             val loaded = chatDir.listFiles { f -> f.extension == "json" && f.name != "index.json" }
                 ?.mapNotNull { file ->
-                    // 放宽到 Throwable：损坏或超大会话解码抛 OOM/Error 时跳过该记录，
-                    // 不让单个坏会话阻塞其余历史加载。
+                    
+                    
                     try {
                         json.decodeFromString<Session>(file.readText())
                     } catch (_: Throwable) {
@@ -503,7 +503,7 @@ class ChatStore(
                 val latest = _sessionCache.value[sessionId] ?: return@launch
                 writeSessionSync(latest)
             } catch (_: Throwable) {
-                // 保存失败（含 OOM/Error）：保留内存态，下次启动/再次保存时重试
+                
             }
         }
     }
@@ -569,7 +569,7 @@ class ChatStore(
         _drafts.value = _drafts.value + (sessionId to text)
     }
 
-    /** 清空指定会话的草稿文本与草稿附件（取消编辑 / 提交编辑后调用）。 */
+    
     fun clearDraft(sessionId: String?) {
         _drafts.value = _drafts.value - sessionId
         _draftAttachments.value = _draftAttachments.value - sessionId
@@ -638,7 +638,7 @@ class ChatStore(
         }
     }
 
-    /** 设置会话级角色覆盖；roleId 为 null 表示跟随全局默认角色。 */
+    
     fun setSessionRole(sessionId: String, roleId: String?) {
         val safe = roleId?.takeIf { isKnownRoleId(it) }
         scope.launch {
@@ -721,7 +721,7 @@ class ChatStore(
         }
     }
 
-    /** 提交草稿；null 目标表示新建会话。返回是否成功发出。 */
+    
     fun sendMessage(targetSessionId: String?): Boolean {
         if (_importingHistory.value || !_ready.value) {
             DebugLog.log("store", "sendMessage rejected: importing=${_importingHistory.value} ready=${_ready.value}")

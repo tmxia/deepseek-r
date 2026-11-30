@@ -1,8 +1,8 @@
 package io.github.lijiahua1024.dsnative.ui.session
 
-/**
- * Pure-Kotlin Markdown math extractor, DeepSeek LaTeX dialect sanitizer, and LaTeX inline AST parser.
- */
+
+
+
 
 data class ExtractedMathToken(
     val id: Int,
@@ -28,7 +28,7 @@ internal val INLINE_TOKEN_REGEX = Regex("""\uE000DSMI(\d+)\uE001""")
 private val HEX_6_OR_8_REGEX = Regex("""^[0-9a-fA-F]{6}$|^[0-9a-fA-F]{8}$""")
 private val HEX_3_WITH_DIGIT_REGEX = Regex("""^(?=.*\d)[0-9a-fA-F]{3}$""")
 
-/** 为不带 # 的 hex 颜色补齐 #（避开如 red/tan 等英文颜色名）。 */
+
 fun normalizeLatexColorArg(arg: String): String {
     val trimmed = arg.trim()
     return if (HEX_6_OR_8_REGEX.matches(trimmed) || HEX_3_WITH_DIGIT_REGEX.matches(trimmed)) {
@@ -89,10 +89,10 @@ private fun skipOptionalBracketArg(s: String, start: Int): Int {
     return i
 }
 
-/**
- * 清洗 DeepSeek / LLM 常见的非标准 LaTeX 方言（如 \scalebox、\resizebox、\bgcolor、\fgcolor、裸 hex 颜色），
- * 提升 KaTeX 与原生行内渲染的兼容性。
- */
+
+
+
+
 fun sanitizeLatexDialect(rawTex: String): String {
     val out = StringBuilder(rawTex.length)
     var i = 0
@@ -144,7 +144,7 @@ fun sanitizeLatexDialect(rawTex: String): String {
                         out.append("\\colorbox{${normalizeLatexColorArg(col.first)}}{${sanitizeLatexDialect(body.first)}}")
                         i = body.second
                     } else {
-                        // 无第二个花括号（如 {\bgcolor{yellow} x+1}）时直接移除 \bgcolor{...} 避免 KaTeX 报错
+                        
                         i = col.second
                     }
                     continue
@@ -268,10 +268,10 @@ private fun findClosingSingleDollar(s: String, from: Int): Int {
     return -1
 }
 
-/**
- * 在交给 CommonMark 解析前提取 $$...$$、\[...\]、\(...\) 与 $...$，
- * 避免代码围栏/行内代码误判及 CommonMark 转义/斜体破坏公式内容。
- */
+
+
+
+
 fun preprocessMarkdownMath(input: String): PreprocessedMarkdown {
     if (!input.contains('$') && !input.contains('\\')) {
         return PreprocessedMarkdown(input, emptyMap())
@@ -309,7 +309,7 @@ fun preprocessMarkdownMath(input: String): PreprocessedMarkdown {
         }
 
         val ch = input[i]
-        // 行内反引号代码原样保护
+        
         if (ch == '`') {
             var ticks = 0
             while (i + ticks < input.length && input[i + ticks] == '`') ticks++
@@ -341,7 +341,7 @@ fun preprocessMarkdownMath(input: String): PreprocessedMarkdown {
             continue
         }
 
-        // 转义字符保护：\\, \$, \( 与 \[ 之前有反斜杠时不视为公式起点
+        
         if (ch == '\\' && i + 1 < input.length) {
             val next = input[i + 1]
             when (next) {
@@ -429,7 +429,7 @@ fun preprocessMarkdownMath(input: String): PreprocessedMarkdown {
     return PreprocessedMarkdown(out.toString(), tokens)
 }
 
-// ---------------- LaTeX 行内 AST ----------------
+
 
 enum class MathTextStyle { MATH_ITALIC, UPRIGHT, BOLD, MONO, BLACKBOARD, CALLIGRAPHIC, OPERATOR }
 enum class MathAccentKind { VEC, RIGHTARROW, HAT, BAR, OVERLINE, UNDERLINE, TILDE, DOT, DDOT }
@@ -466,7 +466,7 @@ fun LatexNode.hasComplexLayout(): Boolean = when (this) {
 }
 
 private val LATEX_SYMBOLS: Map<String, Pair<String, MathTextStyle>> = mapOf(
-    // Lowercase Greek
+    
     "alpha" to ("α" to MathTextStyle.MATH_ITALIC),
     "beta" to ("β" to MathTextStyle.MATH_ITALIC),
     "gamma" to ("γ" to MathTextStyle.MATH_ITALIC),
@@ -496,7 +496,7 @@ private val LATEX_SYMBOLS: Map<String, Pair<String, MathTextStyle>> = mapOf(
     "chi" to ("χ" to MathTextStyle.MATH_ITALIC),
     "psi" to ("ψ" to MathTextStyle.MATH_ITALIC),
     "omega" to ("ω" to MathTextStyle.MATH_ITALIC),
-    // Uppercase Greek
+    
     "Gamma" to ("Γ" to MathTextStyle.UPRIGHT),
     "Delta" to ("Δ" to MathTextStyle.UPRIGHT),
     "Theta" to ("Θ" to MathTextStyle.UPRIGHT),
@@ -508,7 +508,7 @@ private val LATEX_SYMBOLS: Map<String, Pair<String, MathTextStyle>> = mapOf(
     "Phi" to ("Φ" to MathTextStyle.UPRIGHT),
     "Psi" to ("Ψ" to MathTextStyle.UPRIGHT),
     "Omega" to ("Ω" to MathTextStyle.UPRIGHT),
-    // Operators & symbols
+    
     "infty" to ("∞" to MathTextStyle.UPRIGHT),
     "partial" to ("∂" to MathTextStyle.UPRIGHT),
     "nabla" to ("∇" to MathTextStyle.UPRIGHT),
@@ -589,7 +589,7 @@ private val LATEX_SYMBOLS: Map<String, Pair<String, MathTextStyle>> = mapOf(
     "rfloor" to ("⌋" to MathTextStyle.UPRIGHT),
     "Vert" to ("∥" to MathTextStyle.UPRIGHT),
     "mid" to (" | " to MathTextStyle.UPRIGHT),
-    // Big ops (single occurrence)
+    
     "sum" to ("∑" to MathTextStyle.UPRIGHT),
     "prod" to ("∏" to MathTextStyle.UPRIGHT),
     "coprod" to ("∐" to MathTextStyle.UPRIGHT),
@@ -597,7 +597,7 @@ private val LATEX_SYMBOLS: Map<String, Pair<String, MathTextStyle>> = mapOf(
     "iint" to ("∬" to MathTextStyle.UPRIGHT),
     "iiint" to ("∭" to MathTextStyle.UPRIGHT),
     "oint" to ("∮" to MathTextStyle.UPRIGHT),
-    // Standard upright functions
+    
     "sin" to ("sin" to MathTextStyle.OPERATOR),
     "cos" to ("cos" to MathTextStyle.OPERATOR),
     "tan" to ("tan" to MathTextStyle.OPERATOR),
@@ -788,7 +788,7 @@ private class LatexInlineParser(private val src: String) {
     }
 
     private fun parseCommand(): LatexNode {
-        pos++ // skip '\'
+        pos++ 
         if (pos >= src.length) return LatexNode.Text("")
         val first = src[pos]
         if (!first.isLetter()) {

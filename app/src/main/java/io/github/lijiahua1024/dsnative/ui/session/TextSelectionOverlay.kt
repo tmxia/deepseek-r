@@ -71,10 +71,10 @@ internal fun resolveSelectedCopySlice(text: String, start: Int, end: Int): Strin
     return if (lo < hi) text.substring(lo, hi) else text
 }
 
-/**
- * Full-screen message free-text selection view with immediate draggable handles,
- * "全选" (Select all) when partially selected, and "复制" (Copy) using formatted plain/LaTeX text.
- */
+
+
+
+
 @Composable
 fun TextSelectionOverlay(
     text: String,

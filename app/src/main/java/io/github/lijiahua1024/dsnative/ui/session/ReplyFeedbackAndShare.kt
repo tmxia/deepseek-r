@@ -355,7 +355,7 @@ private suspend fun generateShareCardPng(
 
         data class BlockDraw(val isUser: Boolean, val layout: StaticLayout)
         val blocks = ArrayList<BlockDraw>()
-        var totalH = 140f // top header
+        var totalH = 140f 
         for (m in chosen) {
             val txt = when (m) {
                 is Message.User -> m.content.trim()

@@ -1,14 +1,14 @@
 package io.github.lijiahua1024.dsnative.api
 
-/**
- * 内置角色卡：对官方通道与自定义端点均生效。
- * 全局默认角色存于设置；单个会话可覆盖，会话未覆盖时跟随全局默认。
- *
- * @param id 稳定标识，用于持久化与单选回显
- * @param labelZh 简体名
- * @param labelEn 英文名
- * @param directive 角色职责片段；[GENERAL_ROLE_ID] 为空，表示沿用渠道身份基调。
- */
+
+
+
+
+
+
+
+
+
 data class BuiltinRole(
     val id: String,
     val labelZh: String,
@@ -16,10 +16,10 @@ data class BuiltinRole(
     val directive: String,
 )
 
-/** 通用助手：默认角色，不追加额外职责要求。 */
+
 const val GENERAL_ROLE_ID = "general"
 
-/** 会话级选择弹窗里表示"跟随全局默认"的哨兵 id（不落库）。 */
+
 const val ROLE_FOLLOW_DEFAULT = "__default__"
 
 val BUILTIN_ROLES: List<BuiltinRole> = listOf(
@@ -55,9 +55,9 @@ val BUILTIN_ROLES: List<BuiltinRole> = listOf(
     ),
 )
 
-/** 按 id 取角色；空串/未知 id 回落通用助手。 */
+
 fun roleById(id: String?): BuiltinRole =
     BUILTIN_ROLES.firstOrNull { it.id == id } ?: BUILTIN_ROLES.first()
 
-/** 角色是否为内置已知 id。 */
+
 fun isKnownRoleId(id: String?): Boolean = id != null && BUILTIN_ROLES.any { it.id == id }

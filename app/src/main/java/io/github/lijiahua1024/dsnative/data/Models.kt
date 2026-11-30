@@ -4,7 +4,7 @@ import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
-/** 草稿附件（尚未发送），localPath 指向缓存目录里的拷贝。 */
+
 @Immutable
 data class DraftAttachment(
     val id: String,
@@ -28,9 +28,9 @@ data class FileAttachment(
     val size: Long,
     val isImage: Boolean,
     val mimeType: String = "",
-    /** 本地原件路径；缺失时（导入无原件）只展示、不上传（ref FileAttachment 语义）。 */
+    
     val localPath: String? = null,
-    /** 已上传图片的最大边长（px）及是否经客户端转码，用于 15+ 张图限制与失效修复。 */
+    
     val serverImageMaxEdge: Int? = null,
     val serverImageConverted: Boolean? = null,
 )
@@ -64,7 +64,7 @@ sealed class ReplyBlock {
         val isTemplate: Boolean = false,
     ) : ReplyBlock()
 
-    /** 服务端工具调用/结果块按协议原样保存 */
+    
     @Immutable
     @Serializable
     data class Tool(val payload: JsonObject) : ReplyBlock()
@@ -72,7 +72,7 @@ sealed class ReplyBlock {
 
 enum class ReplyStatus { PENDING, STREAMING, DONE, STOPPED, ERROR }
 
-/** 渲染用的搜索来源条目（对应参照物 Source；index 为全回复注册顺序） */
+
 @Immutable
 data class Source(
     val index: Int,
@@ -84,7 +84,7 @@ data class Source(
     val siteIcon: String? = null,
 )
 
-/** 服务端本轮用量（Anthropic 协议口径，字段缺失时为 null）。 */
+
 @Immutable
 @Serializable
 data class TokenUsage(
@@ -159,10 +159,10 @@ data class Session(
     val createdAt: Long,
     val updatedAt: Long,
     val messages: List<Message> = emptyList(),
-    /** null 表示空会话 */
+    
     val rootMessageId: String? = null,
     val contextCheckpoints: List<ContextCheckpoint> = emptyList(),
-    /** 会话级角色覆盖；null 跟随全局默认角色。 */
+    
     val roleId: String? = null,
 )
 

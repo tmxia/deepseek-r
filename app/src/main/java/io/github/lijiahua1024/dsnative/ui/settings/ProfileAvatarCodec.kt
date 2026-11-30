@@ -30,10 +30,10 @@ import kotlin.math.min
 
 private const val MAX_AVATAR_EDGE = 256
 
-/**
- * Decodes, center-crops, and resizes a selected avatar image to a compact WebP data URL
- * matching the replica app's profile storage constraint (max 256px square).
- */
+
+
+
+
 suspend fun encodeProfileAvatarFromUri(context: Context, uri: Uri): String? =
     withContext(Dispatchers.IO) {
         val decoded = runCatching {

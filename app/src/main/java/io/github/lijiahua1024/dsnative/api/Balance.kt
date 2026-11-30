@@ -7,19 +7,19 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 
-/**
- * 官方账号余额（ref services/api/balance.ts）。
- * 注意：该接口只提供账号级余额，不提供单个 Key 的实时 token 消耗。
- */
+
+
+
+
 data class AccountBalance(
     val isAvailable: Boolean,
-    /** 币种：CNY / USD；缺失时为 null */
+    
     val currency: String?,
-    /** 总可用余额（字符串金额，保留两位小数） */
+    
     val totalBalance: String,
-    /** 未过期的赠金余额 */
+    
     val grantedBalance: String,
-    /** 充值余额 */
+    
     val toppedUpBalance: String,
 )
 
@@ -35,10 +35,10 @@ private fun JsonObject.text(key: String): String? {
 private fun asAmount(value: String?): String =
     if (value != null && value.trim().isNotEmpty()) value.trim() else "0.00"
 
-/**
- * 解析 GET /user/balance 响应。返回结构为 balance_infos 数组，首项即本账号余额；
- * 同时兼容旧版平铺字段。纯函数，便于单元测试直接喂样本。
- */
+
+
+
+
 fun parseAccountBalance(body: String): AccountBalance {
     val root = balanceJson.parseToJsonElement(body).jsonObject
     val infos = root["balance_infos"] as? JsonArray
@@ -55,17 +55,17 @@ fun parseAccountBalance(body: String): AccountBalance {
     )
 }
 
-/** 币种符号：人民币 ¥、美元 $；其他币种返回空串，由调用方补币种代码。 */
+
 fun balanceCurrencySymbol(currency: String?): String = when (currency) {
     "CNY" -> "¥"
     "USD" -> "$"
     else -> ""
 }
 
-/**
- * 进程内最近一次成功查询的账号余额快照（按 API Key 隔离）。
- * 重新进入账号页时先用快照填充，后台静默刷新，避免先显示「查询中」占位再跳变造成的跳闪。
- */
+
+
+
+
 @Volatile
 private var cachedKey: String? = null
 @Volatile

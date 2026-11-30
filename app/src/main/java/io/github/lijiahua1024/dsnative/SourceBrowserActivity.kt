@@ -32,8 +32,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import io.github.lijiahua1024.dsnative.theme.Strings
 
-// Порт SourceBrowserActivity из webview-референса: отдельный WebView
-// держит внешние страницы вне основного JS-контекста приложения.
+
+
 class SourceBrowserActivity : Activity() {
     private var page: WebView? = null
     private var root: LinearLayout? = null
@@ -142,7 +142,7 @@ class SourceBrowserActivity : Activity() {
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, current))
                 } catch (_: ActivityNotFoundException) {
-                    // Устройство без браузера.
+                    
                 }
             }
             toolbar.addView(external, FrameLayout.LayoutParams(dp(48f), -1, Gravity.END))

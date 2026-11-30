@@ -37,7 +37,7 @@ val EPHEMERAL_CACHE_CONTROL: JsonObject = buildJsonObject {
     put("type", "ephemeral")
 }
 
-/** 生成与官方 Android App 一致的 latest_reminder（平台恒为 App，跟随应用语言与本地时区）。 */
+
 fun latestReminderText(
     isZh: Boolean,
     now: Date = Date(),
@@ -54,7 +54,7 @@ fun latestReminderText(
     return "$date,$weekday,,App,$language"
 }
 
-/** 估算文本 token 数（参照 Replica context.ts estimateTextTokens）。 */
+
 fun estimateTextTokens(text: String): Int {
     if (text.isEmpty()) return 0
     var nonAscii = 0
@@ -65,10 +65,10 @@ fun estimateTextTokens(text: String): Int {
     return ceil(ascii / 3.0 + nonAscii * 1.25).toInt()
 }
 
-/**
- * 字段级合并用量：新帧出现的非空字段覆盖，缺失保留上一帧。
- * 用于 message_delta 仅带 output_tokens 累计值时，不丢失 message_start 带来的 input/cache 用量。
- */
+
+
+
+
 internal fun mergeTokenUsage(
     prev: TokenUsage?,
     inputTokens: Int?,
@@ -142,7 +142,7 @@ fun estimateRequestInputTokens(
     return total
 }
 
-/** 按上下文窗口预算动态缩减 max_tokens，避免长对话 input + max_tokens 直接顶破上限。 */
+
 fun computeDynamicMaxTokens(
     estimatedInputTokens: Int,
     thinking: Boolean,
@@ -205,7 +205,7 @@ private fun withCacheControlOnLastBlock(assistantMsg: JsonObject): JsonObject {
     }
 }
 
-/** 把历史摘要标作历史资料插入第一条 user 消息中（ref contextSummary.ts includeContextSummary）。 */
+
 internal fun includeContextSummaryInMessages(messages: MutableList<JsonObject>, summary: String?) {
     if (summary.isNullOrEmpty()) return
     val firstUserIdx = messages.indexOfFirst { (it["role"] as? JsonPrimitive)?.content == "user" }
@@ -282,7 +282,7 @@ internal fun buildRequestMessages(
         i++
     }
 
-    // 显式 Prompt Caching：历史末轮助手回复末块打 ephemeral 断点
+    
     if (lastHistoryAssistantIdx >= 0) {
         list[lastHistoryAssistantIdx] = withCacheControlOnLastBlock(list[lastHistoryAssistantIdx])
     }
@@ -485,11 +485,11 @@ fun isTransientRetryableError(error: ApiError): Boolean {
     return false
 }
 
-/** 401/403：鉴权失败（Key 无效/失效/被拒），重试无意义。 */
+
 fun isUnauthorizedError(error: ApiError): Boolean =
     error.status == 401 || error.status == 403
 
-/** 402：账户余额不足。 */
+
 fun isInsufficientBalanceError(error: ApiError): Boolean =
     error.status == 402
 

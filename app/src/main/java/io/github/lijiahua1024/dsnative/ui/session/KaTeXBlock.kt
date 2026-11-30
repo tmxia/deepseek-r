@@ -19,11 +19,11 @@ import androidx.compose.ui.unit.dp
 import io.github.lijiahua1024.dsnative.theme.DsColors
 import io.github.lijiahua1024.dsnative.ui.excludeFromDrawerGesture
 
-/**
- * 原生块级 LaTeX 数学公式渲染组件（零 WebView）。
- * 使用 [InlineLatex] 的 display-mode AST 排版引擎同步测量并在 Compose Canvas 上直接绘制，
- * 消除 WebView 异步加载闪烁与高度跳变。
- */
+
+
+
+
+
 @Composable
 fun KaTeXMath(
     tex: String,
@@ -115,7 +115,7 @@ private fun splitTopLevelDisplayRows(src: String): List<String> {
             cur.setLength(0)
             i += 2
             while (i < trimmed.length && trimmed[i] == '[' ) {
-                // Skip optional \\[length] spacing
+                
                 val endBracket = trimmed.indexOf(']', i + 1)
                 if (endBracket >= 0) i = endBracket + 1 else break
             }

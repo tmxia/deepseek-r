@@ -2,12 +2,12 @@ package io.github.lijiahua1024.dsnative.theme
 
 import io.github.lijiahua1024.dsnative.data.LocalePreference
 
-/**
- * zh-CN copy, keyed the same as src/i18n/zh.ts of the WebView reference.
- * en-US fallback for the subset the app renders.
- */
+
+
+
+
 object Strings {
-    // mutableStateOf：切语言时所有 Strings.get 调用点自动重组
+    
     var locale: LocalePreference
         get() = _locale.value
         set(v) { _locale.value = v }
@@ -36,8 +36,8 @@ object Strings {
         "你好，有什么我能帮你的吗？",
     )
 
-    // debug builds: shot drivers pin the greeting so captures are deterministic
-    // (ref picks via Math.random(), which is unreproducible across runs).
+    
+    
     object GreetingDebug {
         @Volatile var index: Int = -1
     }

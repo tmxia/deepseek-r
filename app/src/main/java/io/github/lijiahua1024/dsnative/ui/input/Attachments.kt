@@ -97,10 +97,10 @@ import java.io.FileOutputStream
 import java.util.UUID
 import kotlin.math.hypot
 
-/** 一张照片（MediaStore 最近照片行） */
+
 data class RecentPhoto(val id: String, val uri: Uri, val name: String, val mimeType: String)
 
-/** 查询最近照片（MediaStore，按添加时间倒序）。 */
+
 suspend fun queryRecentPhotos(context: Context, limit: Int = 40): List<RecentPhoto> =
     withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
@@ -110,7 +110,7 @@ suspend fun queryRecentPhotos(context: Context, limit: Int = 40): List<RecentPho
             MediaStore.Images.Media.DISPLAY_NAME,
             MediaStore.Images.Media.MIME_TYPE,
         )
-        // ref RecentPhotos：同秒入序按 _id 倒序
+        
         val sortOrder = "${MediaStore.Images.Media.DATE_ADDED} DESC, ${MediaStore.Images.Media._ID} DESC"
         val out = mutableListOf<RecentPhoto>()
         try {
@@ -133,10 +133,10 @@ suspend fun queryRecentPhotos(context: Context, limit: Int = 40): List<RecentPho
         out
     }
 
-/** 返回持久化附件目录（filesDir/attaches）。 */
+
 fun attachDir(context: Context): File = File(context.filesDir, "attaches").apply { mkdirs() }
 
-/** 复制 content:// 源到应用私有附件目录，返回 DraftAttachment。 */
+
 suspend fun importToDraft(context: Context, uri: Uri, photoId: String? = null): DraftAttachment? =
     withContext(Dispatchers.IO) {
         try {
@@ -221,13 +221,13 @@ internal fun thumbFor(path: String, sizePx: Int): ImageBitmap? {
     return bmp
 }
 
-// 消息/草稿缩略图位图跨实例缓存：ImageBitmap 只读渲染，回收重挂命中即免磁盘 IO 解码；
-// 键含路径与请求尺寸，替换草稿路径名带 UUID 天然区分。
+
+
 private val thumbBitmapCache = object : android.util.LruCache<String, ImageBitmap>(64) {
     override fun sizeOf(key: String, value: ImageBitmap): Int = 1
 }
 
-/** 缩略图：按 EXIF 方向校正后再缩放（命中位图缓存则免解码）。 */
+
 @SuppressLint("ProduceStateDoesNotAssignValue")
 @Composable
 internal fun orientedThumbFor(path: String, sizePx: Int): ImageBitmap? {
@@ -270,10 +270,10 @@ private fun photoThumb(resolver: ContentResolver, uri: Uri, sizePx: Int): ImageB
     return bmp
 }
 
-/**
- * ref AndroidAttachments panel：+ 按钮展开，位于输入卡片下方、占满屏宽
- *（ref margin-inline: -12px 相对卡片内边距）。
- */
+
+
+
+
 @Composable
 fun AttachmentsPanel(
     open: Boolean,
@@ -285,8 +285,8 @@ fun AttachmentsPanel(
     onFiles: () -> Unit,
     onWeChatFiles: () -> Unit = onFiles,
 ) {
-    // ref AndroidAttachments.module.css: grid-template-rows 260ms cubic-bezier(0.2,0.8,0.2,1)
-    // + opacity 160ms ease-out — expand/collapse the panel instead of instant mount
+    
+    
     val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
     var showFileSources by remember { mutableStateOf(false) }
     LaunchedEffect(open) {
@@ -306,14 +306,14 @@ fun AttachmentsPanel(
     val resolver = LocalContext.current.contentResolver
     Column(Modifier.fillMaxWidth()) {
         if (photos.isNotEmpty()) {
-            // .recent: gap 8, padding 24 20 0；80x80 r16 border-l2 skeleton
+            
             LazyRow(
                 Modifier.fillMaxWidth().padding(top = 12.dp).excludeFromDrawerGesture(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 itemsIndexed(photos, key = { _, p -> p.id }) { i, photo ->
                     val selected = photo.id in selectedPhotoIds
-                    // CSS padding 不裁剪可视区：首/末项自带 20dp 外边距，行满宽显示
+                    
                     Box(
                         Modifier.padding(
                                 start = if (i == 0) 20.dp else 0.dp,
@@ -330,7 +330,7 @@ fun AttachmentsPanel(
                         if (selected) {
                             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
                         }
-                        // 选中徽标：17px 圆，白边，未选黑底白边 / 选中白底黑勾
+                        
                         Box(
                             Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp)
                                 .size(17.dp)
@@ -349,7 +349,7 @@ fun AttachmentsPanel(
                 }
             }
         }
-        // .actions: 3 列 grid，gap 8，padding 20 20 33；按钮 h84 r18 currentColor 5%
+        
         Row(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 50.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -436,7 +436,7 @@ private fun FileSourceRow(icon: Int, label: String, onClick: () -> Unit) {
 @Composable
 private fun AttachmentAction(modifier: Modifier, icon: Int, label: String, onClick: () -> Unit) {
     val c = DsTheme.colors
-    // ref AndroidAttachments .action:active -> color-mix(currentColor 10%)
+    
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val tileBg = if (c.dark) {
@@ -457,10 +457,10 @@ private fun AttachmentAction(modifier: Modifier, icon: Int, label: String, onCli
     }
 }
 
-/**
- * ref AndroidDraftAttachments + DraftAttachments：卡片内 textarea 上方的
- * 80x80 缩略图行 + 图片附件专属快捷建议 chips。
- */
+
+
+
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun DraftAttachmentsRow(
@@ -472,8 +472,8 @@ fun DraftAttachmentsRow(
     onSuggestion: (String) -> Unit,
 ) {
     val c = DsTheme.colors
-    // ref .androidPreview/.quickSuggestions: grid-template-rows 0fr->1fr
-    // 300ms cubic-bezier(0.2,0,0,1)，内容 opacity 240ms + transform 300ms
+    
+    
     androidx.compose.animation.AnimatedVisibility(
         visible = items.isNotEmpty(),
         enter = androidx.compose.animation.expandVertically(
@@ -488,7 +488,7 @@ fun DraftAttachmentsRow(
                 androidx.compose.animation.core.tween(240)),
     ) {
     Column {
-        // [data-android] .attachments：padding 9 9 0，gap 10，item 80x80 r16
+        
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                 .padding(start = 9.dp, end = 9.dp, top = 9.dp),
@@ -496,8 +496,8 @@ fun DraftAttachmentsRow(
             verticalAlignment = Alignment.Bottom,
         ) {
             items.forEach { item ->
-                // ref .attachment: android-attachment-enter 210ms linear 90ms
-                // (opacity 0->1, translateY(12px)->0, scale .98->1)
+                
+                
                 val chipEnter = remember(item.id) { androidx.compose.animation.core.Animatable(0f) }
                 LaunchedEffect(item.id) {
                     chipEnter.animateTo(1f, androidx.compose.animation.core.tween(210, delayMillis = 90))
@@ -526,7 +526,7 @@ fun DraftAttachmentsRow(
                                 contentScale = ContentScale.Crop)
                         }
                     } else {
-                        // 非图片：FileCard 简化（图标 + 文件名）
+                        
                         Column(
                             Modifier.align(Alignment.Center).padding(6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -539,7 +539,7 @@ fun DraftAttachmentsRow(
                             )
                         }
                     }
-                    // [data-android] .remove：20x20 常显 #606164 圆底
+                    
                     Box(
                         Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp)
                             .size(20.dp).clip(CircleShape).background(Color(0xFF606164))
@@ -582,13 +582,13 @@ fun DraftAttachmentsRow(
     }
 }
 
-/**
- * ref AndroidImageViewer 预览态：全屏 dialog（#111317），图片 contain 居中，
- * 点按关闭；右下 action 行（裁剪、可下载时保存）。
- */
 
-/** ref saveAndroidImage: copia il file locale in MediaStore.Images (Pictures/).
- *  API<=28 richiede WRITE_EXTERNAL_STORAGE a runtime; se manca ritorna false. */
+
+
+
+
+
+
 internal fun saveImageToGallery(context: Context, localPath: String?, name: String, mime: String): Boolean {
     if (localPath.isNullOrEmpty()) return false
     if (Build.VERSION.SDK_INT <= 28 &&
@@ -720,11 +720,11 @@ private sealed interface PreviewDecode {
     data object Error : PreviewDecode
 }
 
-/**
- * 全屏预览解码：按 EXIF 方向校正后再按长边缩放（ref Web `<img>` 加载完成前显示
- * loading 占位，onError 才进入失败态）。三态分离避免旧实现「解码中先闪错误图标、
- * 再异步出图」造成的跳闪。
- */
+
+
+
+
+
 @SuppressLint("ProduceStateDoesNotAssignValue")
 @Composable
 private fun rememberPreviewDecode(path: String, maxEdge: Int): PreviewDecode {
@@ -792,10 +792,10 @@ private suspend fun exportCroppedAttachment(
     }
 }
 
-/**
- * 图片预览上交请求：待预览附件 + 各业务回调。覆盖层在宿主窗口内同图层渲染，
- * 不再创建独立系统窗口，避免挂窗/撤窗的合成间隙造成首帧透底与关闭硬切。
- */
+
+
+
+
 data class PreviewRequest(
     val item: DraftAttachment,
     val onCrop: () -> Unit = {},
@@ -810,10 +810,10 @@ fun ImagePreviewOverlay(
     request: PreviewRequest,
     onDismiss: () -> Unit,
 ) {
-    // 同窗口兄弟覆盖层：进出场在共享图层内由 Animatable 驱动。遮罩先压黑，内容稍后
-    // 淡入、放大并轻微托起；关闭时内容先缩小下移淡出，遮罩随后退出。不存在独立窗口
-    // 的首帧透明间隙。进度值在组合阶段读出局部变量再交给 layer/背景，与工程内已验证
-    // 浮层范式一致，避免在 graphicsLayer 块内读状态导致的帧时序偏差。
+    
+    
+    
+    
     val previewColors = DsTheme.colors
     val previewFontFamily = DsTheme.fontFamily
     val enterEase = io.github.lijiahua1024.dsnative.ui.TwoPhaseSpec.FadeInEase
@@ -834,7 +834,7 @@ fun ImagePreviewOverlay(
         }
     }
     val eff = prog.value.coerceIn(0f, 1f)
-    // 内容比遮罩滞后一小段起步：遮罩先压黑，图片再浮现，避免两层同步硬切。
+    
     val contentEff = ((eff - 0.12f) / 0.88f).coerceIn(0f, 1f)
     Box(
         Modifier.fillMaxSize()
@@ -888,10 +888,10 @@ private fun PreviewContent(
     var cropState by remember(item.id, item.localPath) { mutableStateOf<NormalizedCrop?>(null) }
     var cropError by remember { mutableStateOf<String?>(null) }
     var cropSaving by remember { mutableStateOf(false) }
-    // 预览态双指缩放 / 平移 / 双击复位（ref MermaidBlock 手势模型）。
+    
     var zoom by remember(item.id, item.localPath) { mutableStateOf(1f) }
     var pan by remember(item.id, item.localPath) { mutableStateOf(Offset.Zero) }
-    // 裁剪态按返回键先退出裁剪，而非直接关闭预览；非裁剪态返回键关闭预览。
+    
     BackHandler(enabled = cropState != null) { cropState = null; cropError = null }
     BackHandler(enabled = cropState == null) { onClose() }
     LaunchedEffect(downloadStatus) {
@@ -906,7 +906,7 @@ private fun PreviewContent(
             cropError = null
         }
     }
-        // 根背景首帧即不透明纯黑：不再做整体 alpha 淡入/缩放，避免打开过程的跳变。
+        
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             val activeCrop = cropState
             if (activeCrop != null) {
@@ -949,8 +949,8 @@ private fun PreviewContent(
                 }
                 is PreviewDecode.Ready -> {
                     val bmp = decoded.bitmap
-                    // 位图解码完成后自身再做一次短淡入，避免 Loading 白圈到 Ready 图片的硬贴换；
-                    // 从 0.35 起步而非全透明，避免与外层淡入相乘造成中段压暗顿挫。
+                    
+                    
                     val appear = remember(bmp) {
                         androidx.compose.animation.core.Animatable(0f)
                     }
@@ -964,8 +964,8 @@ private fun PreviewContent(
                         )
                     }
                     val appearAlpha = (0.35f + 0.65f * appear.value).coerceIn(0f, 1f)
-                    // 手势模型对齐 MermaidBlock（真机已验证缩放/平移）：放大后随手指平移，
-                    // 回到 1x 复位；平移量直接累加，不做像素口径限位钳制，避免平移被锁死。
+                    
+                    
                     Box(
                         Modifier.fillMaxSize()
                             .graphicsLayer {
@@ -1007,7 +1007,7 @@ private fun PreviewContent(
                         color = Color(0xFFF7F9FC), fontSize = 14.sp)
                 }
             }
-            // .previewControls：右下 fixed，避开系统导航栏内边距，贴底排列。
+            
             Column(
                 Modifier.align(Alignment.BottomEnd)
                     .navigationBarsPadding()
@@ -1015,7 +1015,7 @@ private fun PreviewContent(
                 horizontalAlignment = Alignment.End,
             ) {
                 downloadStatus?.let { key ->
-                    // ref .downloadStatus: pill sopra i bottoni, pad 6/12 r8 bg image-toolbar
+                    
                     Box(
                         Modifier.padding(bottom = 8.dp)
                             .clip(RoundedCornerShape(8.dp))
@@ -1139,7 +1139,7 @@ private fun CropEditorOverlay(
             .navigationBarsPadding()
             .padding(top = 36.dp, bottom = 16.dp),
     ) {
-        // 顶部操作栏：还原 + 旋转
+        
         Row(
             Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1170,7 +1170,7 @@ private fun CropEditorOverlay(
                 Text(Strings.get("androidCropRotate"), color = Color(0xFFF7F9FC), fontSize = 14.sp)
             }
         }
-        // 中央裁剪画布
+        
         BoxWithConstraints(
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
             contentAlignment = Alignment.Center,
@@ -1255,12 +1255,12 @@ private fun CropEditorOverlay(
                         val cw = (cr - cl).coerceAtLeast(1f)
                         val ch = (cb - ct).coerceAtLeast(1f)
                         val scrim = Color(0x99000000)
-                        // 上、下、左、右半透明遮罩
+                        
                         if (ct > imgTop) drawRect(scrim, Offset(imgLeft, imgTop), androidx.compose.ui.geometry.Size(imgW, ct - imgTop))
                         if (cb < imgTop + imgH) drawRect(scrim, Offset(imgLeft, cb), androidx.compose.ui.geometry.Size(imgW, imgTop + imgH - cb))
                         if (cl > imgLeft) drawRect(scrim, Offset(imgLeft, ct), androidx.compose.ui.geometry.Size(cl - imgLeft, ch))
                         if (cr < imgLeft + imgW) drawRect(scrim, Offset(cr, ct), androidx.compose.ui.geometry.Size(imgLeft + imgW - cr, ch))
-                        // 三分线与外框
+                        
                         val thirdW = cw / 3f
                         val thirdH = ch / 3f
                         val gridColor = Color.White.copy(alpha = 0.42f)
@@ -1270,7 +1270,7 @@ private fun CropEditorOverlay(
                         drawLine(gridColor, Offset(cl, ct + thirdH), Offset(cr, ct + thirdH), gridStroke)
                         drawLine(gridColor, Offset(cl, ct + 2 * thirdH), Offset(cr, ct + 2 * thirdH), gridStroke)
                         drawRect(Color.White, Offset(cl, ct), androidx.compose.ui.geometry.Size(cw, ch), style = Stroke(1.5.dp.toPx()))
-                        // 四角白色加粗柄
+                        
                         val arm = minOf(18.dp.toPx(), cw / 3f, ch / 3f)
                         val handleW = 3.dp.toPx()
                         drawLine(Color.White, Offset(cl, ct), Offset(cl + arm, ct), handleW)
@@ -1287,7 +1287,7 @@ private fun CropEditorOverlay(
                 CircularProgressIndicator(color = Color.White, modifier = Modifier.size(28.dp))
             }
         }
-        // 底部错误提示 + 取消 / 去提问按钮
+        
         if (errorKey != null) {
             Box(
                 Modifier.align(Alignment.CenterHorizontally)

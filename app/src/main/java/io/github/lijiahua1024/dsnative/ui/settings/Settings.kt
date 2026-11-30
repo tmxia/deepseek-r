@@ -84,10 +84,10 @@ fun ApiKeyScreen(settings: SettingsStore) {
     var verifying by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    // ref ApiKeyScreen.module.css: page padding 24, form grid gap 18, max-width 360,
-    // whale 52, h1 22, input/button minH48 r16, input 1px borderL2, button primary-fill
-    // ref .page spans below-status-bar to screen bottom (nav inset 0) → center sits
-    // ~22.5dp lower than Compose's inset-reduced center; matching with top padding
+    
+    
+    
+    
     Column(
         Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(top = 22.5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -98,8 +98,8 @@ fun ApiKeyScreen(settings: SettingsStore) {
         Text(Strings.get("apiKeyStart"), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = c.labelPrimary,
             modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
         Spacer(Modifier.height(18.dp))
-        // BasicTextField in a bordered box: OutlinedTextField's fixed internal
-        // padding crops the glyphs at the ref's 48dp field height.
+        
+        
         Box(
             Modifier.fillMaxWidth().height(48.dp)
                 .border(1.dp, c.borderL2, RoundedCornerShape(16.dp))
@@ -245,7 +245,7 @@ fun AndroidSettings(
 
     Box(
         Modifier.fillMaxSize()
-            // Isolate underlying Chat screen from touches whenever Settings is visible.
+            
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -537,8 +537,8 @@ fun AndroidSettings(
             },
         )
     }
-    // 日志/崩溃弹窗挂在固定遮罩层（与选择弹窗、确认弹窗同级），不进入滚动列，
-    // 避免 fillMaxSize 在可滚动列里塌缩成内容高度、两个卡片上下堆叠错位。
+    
+    
     if (showLogDialog) {
         val logText = remember(showLogDialog) { DebugLog.all().takeLast(400).joinToString("\n") }
         DsLogDialog(
@@ -650,7 +650,7 @@ private fun SettingsRootPage(
     val debugMode by settings.debugMode.collectAsState()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    // 清空日志后驱动「查看日志」计数立即重算，避免仍显示旧条数。
+    
     var logNonce by remember { mutableStateOf(0) }
     val exportLogLauncher = rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain"),
@@ -768,7 +768,7 @@ private fun InfoGlyph(glyph: String, tint: Color) {
 private fun Modifier.androidBorder(w: androidx.compose.ui.unit.Dp, color: Color) =
     this.then(Modifier.border(w, color, RoundedCornerShape(50)))
 
-// ref .group h2: muted 13/18 w400, margin 0 16px 8px; groups gap 28.2px
+
 @Composable
 private fun SettingsGroup(label: String?, card: Color, muted: Color, topGap: androidx.compose.ui.unit.Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit) {
@@ -787,7 +787,7 @@ private fun SettingsGroup(label: String?, card: Color, muted: Color, topGap: and
     Spacer(Modifier.height(14.dp))
 }
 
-// ref .row: minH48, padding 0 15px 0 16px, gap 12, font 16; icon box 22 (svg 18)
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun SettingsRow(
@@ -802,7 +802,7 @@ private fun SettingsRow(
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit = {},
 ) {
-    // ref button.row:active/a.row:active -> background: var(--settings-button)
+    
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
@@ -825,7 +825,7 @@ private fun SettingsRow(
     }
 }
 
-// ---- subpages (skeleton parity; per-entry polish tracked in .agent/inventory.json) ----
+
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -856,7 +856,7 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
     }
     val profileChanged = draftName.trim() != savedProfile.username || draftAvatar != savedProfile.avatarDataUrl
 
-    // ref useAccountBalance：进入账号页自动查询已保存 Key 余额；后台静默刷新保留旧值，避免区域跳闪。
+    
     val apiKey by settings.apiKey.collectAsState()
     var balanceNonce by remember { mutableStateOf(0) }
     var balanceData by remember(apiKey) { mutableStateOf(lastCachedBalance(apiKey)) }
@@ -877,7 +877,7 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
             balanceLoading = false; balanceRefreshing = false; balanceError = null
         } catch (e: Exception) {
             balanceLoading = false; balanceRefreshing = false
-            if (balanceData != null) return@LaunchedEffect // 已有旧余额：后台刷新失败保留旧值
+            if (balanceData != null) return@LaunchedEffect 
             val unauthorized = e is ApiError && (e.status == 401 || e.status == 402)
             balanceError = if (unauthorized) "unauthorized" else "other"
         }
@@ -958,12 +958,12 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
             )
         }
     }
-    // ref account page: 账户 group -> masked-key row + 开放平台 + 开放平台帮助 links
+    
     SettingsGroup(Strings.get("settingsGroupAccount"), card, muted) {
         SettingsRow(c, muted, Strings.get("apiKeyLabel"), { ProfileGlyph(c.labelPrimary) },
             value = "••••••••") { editing = !editing; error = null }
         if (editing) {
-            // ref .credentials: inline password field + confirm under the key row
+            
             var value by remember { mutableStateOf("") }
             Column(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
@@ -1018,7 +1018,7 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
             }
         }
 
-        // ── 服务商 / 模型 / 接口地址 / 连接测试 ──────────────────────
+        
         val provider by settings.providerId.collectAsState()
         val savedModel by settings.modelName.collectAsState()
         val savedOrigin by settings.customOrigin.collectAsState()
@@ -1035,7 +1035,7 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
         val selectionLabel = if (isCustom) Strings.get("settingsProviderCustom")
             else Strings.get(currentBuiltin?.labelKey ?: "modelFlash")
 
-        // 模型 / 通道选择：内置 DeepSeek 官方模型 + 自定义端点
+        
         SettingsRow(c, muted, Strings.get("settingsModelLabel"), value = selectionLabel) {
             editingModel = false
             editingOrigin = false
@@ -1137,8 +1137,8 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
                 value = Strings.get("settingsOriginDefault")) {}
         }
 
-        // 连接测试：跟随已保存的接口地址与 API Key。
-        // 测试连接行：按压态对齐标准行（pressTint 背景、无 ripple），避免整行灰条。
+        
+        
         val testSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         val testPressed by testSrc.collectIsPressedAsState()
         val testEnabled = apiKey != null && !testing
@@ -1173,7 +1173,7 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
             )
             if (testing) Text(Strings.get("connectionTesting"), fontSize = 14.sp, color = muted)
         }
-        // 固定等高结果槽位：成功 / 失败 / 空态占位高度一致，避免下方余额区被上下推挤。
+        
         Box(Modifier.fillMaxWidth().defaultMinSize(minHeight = 18.dp)
             .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) {
             when {
@@ -1184,7 +1184,7 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
             }
         }
         if (apiKey != null) {
-            // ref BalancePanel：总余额 + 赠金/充值分项，支持手动刷新；后台刷新失败保留旧值。
+            
             val data = balanceData
             val (valueText, valueColor) = when {
                 balanceLoading -> Strings.get("balanceLoading") to muted
@@ -1213,7 +1213,7 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
                         modifier = Modifier.weight(1f))
                     Text(valueText, fontSize = 16.sp, color = valueColor)
                     Spacer(Modifier.width(8.dp))
-                    // ref .balanceRefresh：28dp 圆形命中区、16dp 图标；刷新中旋转、禁用半透明。
+                    
                     Box(
                         Modifier.size(28.dp).alpha(if (refreshEnabled) 1f else 0.5f)
                             .clickable(enabled = refreshEnabled) { balanceNonce++ },

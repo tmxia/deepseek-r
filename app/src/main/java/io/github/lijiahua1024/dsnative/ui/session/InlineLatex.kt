@@ -30,11 +30,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.max
 
-/**
- * 原生 Compose Canvas + TextMeasurer 行内 LaTeX 数学引擎：
- * 同步测量与绘制分式、根号、上下标、重音（\vec/\hat/\bar）、定界符、矩阵/cases 等结构，
- * 避免内联公式退化成 a/b 或产生多余 WebView 异步闪烁。
- */
+
+
+
+
+
 internal data class MeasuredLatexFormula(
     val widthPx: Float,
     val heightPx: Float,
@@ -128,7 +128,7 @@ private fun measureTextBox(
     val w = layout.size.width.toFloat()
     val h = layout.size.height.toFloat()
     val baseline = if (layout.lineCount > 0) layout.getLineBaseline(0) else h * 0.78f
-    // math axis ≈ x-height/2 位于基线上方，令垂直对齐自然居中于行内文本
+    
     val axisFromTop = baseline * 0.68f
     return MathBox(
         width = w,
@@ -522,7 +522,7 @@ private fun DrawScope.drawMathDelimiter(cmd: DrawCmd.DelimDraw) {
 @Composable
 internal fun InlineLatexCanvas(measured: MeasuredLatexFormula) {
     val density = LocalDensity.current
-    // 防御：测量值异常放大时封顶画布尺寸，避免把超界尺寸带进 Constraints 测量。
+    
     val wDp = with(density) { measured.widthPx.toDp().value.coerceAtMost(1600f).dp }
     val hDp = with(density) { measured.heightPx.toDp().value.coerceAtMost(1600f).dp }
     Canvas(Modifier.size(wDp, hDp)) {
