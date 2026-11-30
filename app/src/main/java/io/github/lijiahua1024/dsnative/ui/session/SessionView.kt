@@ -1566,15 +1566,16 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
     val titleActive = msg.status == ReplyStatus.STREAMING && !hasResponse
     // ref ReplyArea.tsx: previewActive = android && thinking && titleActive（流式未出正文阶段）
     val previewActive = titleActive
-    // 流式预览内的手动展开（streamExpanded），独立于整体 override；出正文/停止后复位
-    var streamExpanded by remember(msg.id) { mutableStateOf(false) }
+    // 预览态是否已由用户点开为全文（previewFull）。与 override 解耦：override 只管整体收缩，
+    // previewFull 只管「128dp 预览窗口」是否升级为全文，两者互不覆盖，任何一次点击都只改一个。
+    var previewFull by remember(msg.id) { mutableStateOf(false) }
     var previewOverflow by remember(msg.id) { mutableStateOf(false) }
     val scrollState = rememberScrollState()
     val previewHeightPx = with(LocalDensity.current) { 128.dp.toPx().toInt() }
-    LaunchedEffect(previewActive) { if (!previewActive) streamExpanded = false }
+    LaunchedEffect(previewActive) { if (!previewActive) previewFull = false }
     // 预览态跟随滚动到最新思考（对齐 Web follow rAF 滚到底）
-    LaunchedEffect(block.thinking, previewActive, streamExpanded, override) {
-        if (previewActive && !streamExpanded && override != false) scrollState.scrollTo(scrollState.maxValue)
+    LaunchedEffect(block.thinking, previewActive, previewFull, override) {
+        if (previewActive && !previewFull && override != false) scrollState.scrollTo(scrollState.maxValue)
     }
     // 思考小步渐进释放（对齐官方 trickle）：store 全文是快速累积的目标值，这里按 tick 逐批
     // 追赶已显示长度，平稳期小步呈现、积压时加速追平；非流式 / 历史消息直接显示全文。
@@ -1602,7 +1603,7 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
     }
     if (revealedLen > targetLen) revealedLen = targetLen
     val visibleThinking = thinkingFull.take(revealedLen.coerceIn(0, targetLen))
-    val inPreview = previewActive && expanded && !streamExpanded
+    val inPreview = previewActive && expanded && !previewFull
     val titleColor = c.thinkingDot
     val titleStyle = if (titleActive) {
         val shimmer = androidx.compose.animation.core.rememberInfiniteTransition(label = "thinkShimmer")
@@ -1624,44 +1625,66 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
         TextStyle(color = titleColor, fontSize = 14.sp)
     }
     Column {
-        // 点击语义统一为「预览窗口 → 全文 → 收起」三态递进：
-        // 旧实现把展开分裂到 streamExpanded / override 两条路，且溢出时 override 分支不可达，
-        // 导致思考中 expanded 恒 true、点了只从全文回到 128dp 预览，看起来像没点中；
-        // 门控还依赖 onSizeChanged 回写的 previewOverflow，首帧判空使行为更不稳定。
-        Row(Modifier.fillMaxWidth().height(34.dp).clickable(
-            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-            indication = null,
-        ) {
+        // 点击 = 单一状态机：预览窗口 → 全文 → 收起 → 预览。
+        // 关键修正：不再用 previewOverflow 当点击门控。它由 heightIn(128dp) 内部的 onSizeChanged
+        // 回写，而该 Column 自身高度已被父约束钳在 128dp，取值随测量圆整/动画中间帧抖动，
+        // 导致同一按钮「有时切全文、有时收起」，表现为时好时坏点不上。
+        var arrowPressed by remember(msg.id) { mutableStateOf(false) }
+        val onToggle: () -> Unit = {
             when {
-                // 思考中已展开且内容超出预览窗口：第一次点击看点全文
-                previewActive && expanded && !streamExpanded && previewOverflow -> streamExpanded = true
+                // 展开且仍在预览窗口：第一次点击升级为全文
+                expanded && previewActive && !previewFull -> previewFull = true
+                // 展开（已全文 / 非预览）：真正的收起，并复位预览升级，下次展开重新从预览开始
+                expanded -> {
+                    override = false
+                    previewFull = false
+                }
+                // 收起：展开
                 else -> {
-                    streamExpanded = false
-                    override = !expanded
+                    override = true
+                    previewFull = false
                 }
             }
-        }, verticalAlignment = Alignment.CenterVertically) {
+        }
+        val toggle by rememberUpdatedState(onToggle)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .pointerInput(msg.id) {
+                    // 用 detectTapGestures 而非 clickable：onPress 先 consume，避免父级列表滚动
+                    // 在手指轻微位移时抢走手势，造成「点了没反应」。
+                    detectTapGestures(
+                        onPress = {
+                            arrowPressed = true
+                            tryAwaitRelease()
+                            arrowPressed = false
+                        },
+                        onTap = { toggle() },
+                    )
+                },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(title, style = titleStyle)
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(10.dp))
+            val arrowAlpha by androidx.compose.animation.core.animateFloatAsState(
+                if (arrowPressed) 0.35f else 1f,
+                androidx.compose.animation.core.tween(90), label = "thinkArrowPress")
+            val arrowTint = c.thinkingDot.copy(alpha = c.thinkingDot.alpha * arrowAlpha)
             when {
-                previewActive && expanded && previewOverflow -> {
-                    if (streamExpanded) {
-                        Icon(painterResource(R.drawable.ic_chevron_right), null, tint = c.thinkingDot,
-                            modifier = Modifier.size(14.dp).rotate(90f))
-                    } else {
-                        // ref .previewIcon：14dp 容器内两个 down chevron；首项 top -4 rotate 180 成 ∧，
-                        // 次项 top +4 成 ∨，left 对齐，两箭头尖端在中部相对。
-                        Box(Modifier.size(14.dp)) {
-                            Icon(painterResource(R.drawable.ic_chevron_down_14), null, tint = c.thinkingDot,
-                                modifier = Modifier.align(Alignment.TopStart).size(14.dp)
-                                    .offset(y = (-4).dp).rotate(180f))
-                            Icon(painterResource(R.drawable.ic_chevron_down_14), null, tint = c.thinkingDot,
-                                modifier = Modifier.align(Alignment.TopStart).size(14.dp)
-                                    .offset(y = 4.dp))
-                        }
+                previewActive && expanded && !previewFull -> {
+                    // ref .previewIcon：14dp 容器内两个 down chevron；首项 top -4 rotate 180 成 ∧，
+                    // 次项 top +4 成 ∨，left 对齐，两箭头尖端在中部相对。
+                    Box(Modifier.size(14.dp)) {
+                        Icon(painterResource(R.drawable.ic_chevron_down_14), null, tint = arrowTint,
+                            modifier = Modifier.align(Alignment.TopStart).size(14.dp)
+                                .offset(y = (-4).dp).rotate(180f))
+                        Icon(painterResource(R.drawable.ic_chevron_down_14), null, tint = arrowTint,
+                            modifier = Modifier.align(Alignment.TopStart).size(14.dp)
+                                .offset(y = 4.dp))
                     }
                 }
-                else -> Icon(painterResource(R.drawable.ic_chevron_right), null, tint = c.thinkingDot,
+                else -> Icon(painterResource(R.drawable.ic_chevron_right), null, tint = arrowTint,
                     modifier = Modifier.size(14.dp).rotate(chevDeg))
             }
         }
