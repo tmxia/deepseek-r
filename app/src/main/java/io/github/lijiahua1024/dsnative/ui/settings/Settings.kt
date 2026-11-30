@@ -2285,15 +2285,25 @@ private fun MemoryDialog(onDismiss: () -> Unit) {
                         inner()
                     },
                 )
-                Text(
-                    Strings.get("memoryAdd"),
-                    fontSize = 15.sp, fontWeight = FontWeight.Medium,
-                    color = if (draft.isBlank()) c.labelSecondary else c.brandPrimary,
-                    modifier = Modifier.clickable(enabled = draft.isNotBlank()) {
-                        memoryStore.add(draft)
-                        draft = ""
-                    },
-                )
+                val addSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val addPressed by addSrc.collectIsPressedAsState()
+                Box(
+                    Modifier.clip(RoundedCornerShape(12.dp))
+                        .background(if (addPressed) c.interactiveBgHover else Color.Transparent)
+                        .clickable(interactionSource = addSrc, indication = null,
+                            enabled = draft.isNotBlank()) {
+                            memoryStore.add(draft)
+                            draft = ""
+                        }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        Strings.get("memoryAdd"),
+                        fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                        color = if (draft.isBlank()) c.labelSecondary else c.brandPrimary,
+                    )
+                }
             }
 
             Box(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
@@ -2311,13 +2321,23 @@ private fun MemoryDialog(onDismiss: () -> Unit) {
                             ) {
                                 Text(item.text, fontSize = 14.sp, lineHeight = 20.sp,
                                     color = c.labelPrimary, modifier = Modifier.weight(1f))
-                                Icon(
-                                    painterResource(R.drawable.ic_trash),
-                                    Strings.get("memoryDelete"),
-                                    tint = c.stateErrorPrimary,
-                                    modifier = Modifier.size(20.dp)
-                                        .clickable { memoryStore.remove(item.id) },
-                                )
+                                val delSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                                val delPressed by delSrc.collectIsPressedAsState()
+                                Box(
+                                    Modifier.size(28.dp).clip(RoundedCornerShape(50))
+                                        .background(DsTheme.pressTint(delPressed, c.interactiveBgHoverDanger))
+                                        .clickable(interactionSource = delSrc, indication = null) {
+                                            memoryStore.remove(item.id)
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_trash),
+                                        Strings.get("memoryDelete"),
+                                        tint = c.stateErrorPrimary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -2327,18 +2347,24 @@ private fun MemoryDialog(onDismiss: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (items.isNotEmpty()) {
+                    val clearSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                    val clearPressed by clearSrc.collectIsPressedAsState()
                     Box(
                         Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
-                            .clickable { memoryStore.clear() },
+                            .background(DsTheme.pressTint(clearPressed, c.interactiveBgHoverDanger))
+                            .clickable(interactionSource = clearSrc, indication = null) { memoryStore.clear() },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(Strings.get("memoryClear"), fontSize = 16.sp, color = c.stateErrorPrimary)
                     }
                 }
+                val closeSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val closePressed by closeSrc.collectIsPressedAsState()
                 Box(
                     Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
                         .background(cancelBg)
-                        .clickable(onClick = onDismiss),
+                        .background(DsTheme.pressTint(closePressed, c.interactiveBgHover))
+                        .clickable(interactionSource = closeSrc, indication = null, onClick = onDismiss),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(Strings.get("close"), fontSize = 16.sp, color = c.labelPrimary)
