@@ -781,15 +781,21 @@ class ChatStore(
             now)
         val reply = createReply()
         val finalId = sessionId
-        scope.launch {
-            updateSession(finalId) { appendBranch(it, history.lastOrNull()?.id, listOf(question, reply)).copy(updatedAt = now) }
-            persist(finalId)
-        }
         _drafts.value = _drafts.value - targetSessionId
         _draftAttachments.value = _draftAttachments.value - targetSessionId
         val capturedHistory = history
-        streamJobs[finalId] = scope.launch(Dispatchers.IO) {
-            streamReply(finalId, reply, capturedHistory, question)
+        // 先落消息再启动流：两者并行时 streamReply 的首个 updateReplySync 可能早于 append
+        // 执行而对不上消息（no-op），随后 append 又把状态覆盖回 PENDING；若流已结束/报错，
+        // 覆盖后的 PENDING 就再没人更新，表现为新会话首条永久「三点等待」且看不到错误。
+        streamJobs[finalId] = scope.launch {
+            updateSession(finalId) {
+                appendBranch(it, capturedHistory.lastOrNull()?.id, listOf(question, reply))
+                    .copy(updatedAt = now)
+            }
+            persist(finalId)
+            withContext(Dispatchers.IO) {
+                streamReply(finalId, reply, capturedHistory, question)
+            }
         }
         return true
     }
@@ -825,11 +831,12 @@ class ChatStore(
         if (path.getOrNull(index)?.role() != "assistant") return
         val history = path.subList(0, index - 1)
         val reply = createReply()
-        scope.launch {
+        // 同 sendMessage：append 必须先于 streamReply，否则首帧状态会被 append 覆盖回 PENDING。
+        streamJobs[sessionId] = scope.launch {
             updateSession(sessionId) { appendBranch(it, question.id, listOf(reply)) }
             persist(sessionId)
+            withContext(Dispatchers.IO) { streamReply(sessionId, reply, history, question) }
         }
-        streamJobs[sessionId] = scope.launch(Dispatchers.IO) { streamReply(sessionId, reply, history, question) }
     }
 
     private fun Message.role() = when (this) {
@@ -1231,6 +1238,11 @@ class ChatStore(
             val reminder = prefix?.latestReminder ?: latestReminderText(Strings.isZh())
             reply = reply.copy(latestReminder = reminder)
             updateReplySync(sessionId, reply)
+            // 兜底取证：消息不在会话里说明 append 与 stream 的先后被打乱，
+            // 后续所有状态更新都会变成 no-op，UI 会停在首个状态（通常是三点等待）。
+            if (_sessionCache.value[sessionId]?.messages?.none { it.id == reply.id } == true) {
+                DebugLog.log("store", "streamReply: reply=${reply.id} 不在会话 $sessionId 内，状态更新会丢失")
+            }
             persist(sessionId)
 
             val key = settings.apiKey.value ?: ""
