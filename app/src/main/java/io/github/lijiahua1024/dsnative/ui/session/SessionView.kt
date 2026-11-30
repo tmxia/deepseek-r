@@ -1573,8 +1573,8 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
     val previewHeightPx = with(LocalDensity.current) { 128.dp.toPx().toInt() }
     LaunchedEffect(previewActive) { if (!previewActive) streamExpanded = false }
     // 预览态跟随滚动到最新思考（对齐 Web follow rAF 滚到底）
-    LaunchedEffect(block.thinking, previewActive, streamExpanded) {
-        if (previewActive && !streamExpanded) scrollState.scrollTo(scrollState.maxValue)
+    LaunchedEffect(block.thinking, previewActive, streamExpanded, override) {
+        if (previewActive && !streamExpanded && override != false) scrollState.scrollTo(scrollState.maxValue)
     }
     // 思考小步渐进释放（对齐官方 trickle）：store 全文是快速累积的目标值，这里按 tick 逐批
     // 追赶已显示长度，平稳期小步呈现、积压时加速追平；非流式 / 历史消息直接显示全文。
@@ -1602,7 +1602,7 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
     }
     if (revealedLen > targetLen) revealedLen = targetLen
     val visibleThinking = thinkingFull.take(revealedLen.coerceIn(0, targetLen))
-    val inPreview = previewActive && !streamExpanded
+    val inPreview = previewActive && expanded && !streamExpanded
     val titleColor = c.thinkingDot
     val titleStyle = if (titleActive) {
         val shimmer = androidx.compose.animation.core.rememberInfiniteTransition(label = "thinkShimmer")
@@ -1624,19 +1624,27 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
         TextStyle(color = titleColor, fontSize = 14.sp)
     }
     Column {
+        // 点击语义统一为「预览窗口 → 全文 → 收起」三态递进：
+        // 旧实现把展开分裂到 streamExpanded / override 两条路，且溢出时 override 分支不可达，
+        // 导致思考中 expanded 恒 true、点了只从全文回到 128dp 预览，看起来像没点中；
+        // 门控还依赖 onSizeChanged 回写的 previewOverflow，首帧判空使行为更不稳定。
         Row(Modifier.fillMaxWidth().height(34.dp).clickable(
             interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
             indication = null,
         ) {
             when {
-                previewActive && previewOverflow -> streamExpanded = !streamExpanded
-                else -> override = !expanded
+                // 思考中已展开且内容超出预览窗口：第一次点击看点全文
+                previewActive && expanded && !streamExpanded && previewOverflow -> streamExpanded = true
+                else -> {
+                    streamExpanded = false
+                    override = !expanded
+                }
             }
         }, verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = titleStyle)
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(6.dp))
             when {
-                previewActive && previewOverflow -> {
+                previewActive && expanded && previewOverflow -> {
                     if (streamExpanded) {
                         Icon(painterResource(R.drawable.ic_chevron_right), null, tint = c.thinkingDot,
                             modifier = Modifier.size(14.dp).rotate(90f))
