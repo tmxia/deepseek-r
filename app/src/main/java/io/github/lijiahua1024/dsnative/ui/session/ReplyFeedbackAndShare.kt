@@ -536,8 +536,9 @@ fun MessageShareOverlay(
                             ) {
                                 Text(
                                     text,
-                                    fontSize = 16.sp,
-                                    lineHeight = 26.sp,
+                                    // 与聊天正文/「选择文本」覆盖层同号，避免分享预览里字号被放大
+                                    fontSize = 14.sp,
+                                    lineHeight = 22.sp,
                                     color = if (c.dark) c.labelPrimary else c.labelSecondary,
                                 )
                             }
@@ -545,8 +546,9 @@ fun MessageShareOverlay(
                     } else {
                         Text(
                             text,
-                            fontSize = 16.sp,
-                            lineHeight = 28.sp,
+                            // 与「选择文本」覆盖层同号 14sp/22sp，分享预览不再放大字号
+                            fontSize = 14.sp,
+                            lineHeight = 22.sp,
                             color = c.labelPrimary,
                             modifier = Modifier.weight(1f).padding(vertical = 6.dp),
                         )
