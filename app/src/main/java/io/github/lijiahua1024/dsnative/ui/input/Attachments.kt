@@ -13,6 +13,7 @@ import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Size
+import android.view.View
 import android.view.WindowManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -856,21 +857,78 @@ fun ImagePreviewDialog(
         dialog.setOnDismissListener { onClose() }
         val w = dialog.window
         if (w != null) {
-            // 双保险真正隐藏状态栏：主题 windowFullscreen 之外，运行时再加全屏标记并让
-            // 内容不被系统栏内边距挤压。自管原生窗口不存在 Compose Dialog 的测量冲突，
-            // 窗口仍铺满整屏。
-            w.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
             WindowCompat.setDecorFitsSystemWindows(w, false)
+            // 窗口底与系统栏一律纯黑，显式关闭浅色状态栏/导航栏外观，避免顶部开槽露浅色。
+            w.setBackgroundDrawable(
+                android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK)
+            )
+            w.statusBarColor = android.graphics.Color.BLACK
+            w.navigationBarColor = android.graphics.Color.BLACK
+            // 主题 windowFullscreen 之外再加全屏标记。
+            w.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            // 关闭进出场动画：动画期内容/底色叠加缩放淡入，首帧透出浅色主题底，是打开
+            // 跳闪与关闭闪屏的主要来源；windowAnimations=0 即不播窗口动画。
+            w.attributes = w.attributes.apply { windowAnimations = 0 }
+            // 进入即铺满窗口，避免首帧仍按 wrap_content 测量、再被布局回调撑满造成的尺寸跳变。
+            w.setLayout(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+            )
         }
+        // 系统栏隐藏必须等到视图 attach 到窗口之后再执行：show() 同步阶段 inset 控制器
+        // 尚未就绪，此时 hide 会被系统丢弃，状态栏镂空压在图片上。这里复刻 Compose
+        // Dialog 在组合/附着后再操作窗口的时机，attach 后隐藏全部系统栏。
+        val attachListener = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                if (w != null) {
+                    val controller = WindowInsetsControllerCompat(w, w.decorView)
+                    controller.systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller.isAppearanceLightStatusBars = false
+                    controller.isAppearanceLightNavigationBars = false
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                }
+            }
+            override fun onViewDetachedFromWindow(v: View) {}
+        }
+        composeView.addOnAttachStateChangeListener(attachListener)
+        // 兜底：防止后续测量/回调把窗口尺寸改回 wrap_content。
+        val layoutListener = android.view.View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (w != null) {
+                val lp = w.attributes
+                if (lp.width != WindowManager.LayoutParams.MATCH_PARENT ||
+                    lp.height != WindowManager.LayoutParams.MATCH_PARENT
+                ) {
+                    w.setLayout(
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                    )
+                }
+            }
+        }
+        var fillRunnable: Runnable? = null
         dialog.show()
         if (w != null) {
-            val controller = WindowInsetsControllerCompat(w, w.decorView)
-            controller.hide(WindowInsetsCompat.Type.statusBars())
-            controller.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.isAppearanceLightStatusBars = false
+            fillRunnable = Runnable {
+                val lp = w.attributes
+                if (lp.width != WindowManager.LayoutParams.MATCH_PARENT ||
+                    lp.height != WindowManager.LayoutParams.MATCH_PARENT
+                ) {
+                    w.setLayout(
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                    )
+                }
+            }
+            w.decorView.post(fillRunnable)
+            w.decorView.addOnLayoutChangeListener(layoutListener)
         }
         onDispose {
+            composeView.removeOnAttachStateChangeListener(attachListener)
+            if (w != null) {
+                fillRunnable?.let { w.decorView.removeCallbacks(it) }
+                w.decorView.removeOnLayoutChangeListener(layoutListener)
+            }
             if (dialog.isShowing) dialog.dismiss()
         }
     }
