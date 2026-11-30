@@ -44,6 +44,9 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import io.github.lijiahua1024.dsnative.theme.dsPainterResource as painterResource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -77,6 +80,20 @@ private val FENCE_RE = Regex("```")
 
 private const val THINK_TRICKLE_INTERVAL_MS = 28L
 private const val THINK_TRICKLE_CHARS_PER_TICK = 2
+
+// 思考标题「文字 → 箭头」的光学间距。全角右括号/右引号在 14sp 字身内墨迹居中，
+// 右侧自带约 4.5dp 空白（汉字仅约 0.7dp），若统一用同一个 Spacer，
+// 「已思考（用时 43 秒）›」看着会比「正在思考 ⌃⌄」更远。这里按末字符扣掉字身留白，
+// 保证「文字墨迹 → 箭头」的间距在所有标题文案下完全一致。
+private val THINK_ARROW_GAP = 10.dp
+private val FULLWIDTH_RIGHT_BEARING = 4.5.dp
+private const val FULLWIDTH_RIGHT_CHARS = "）)」』》】］〉｝]}"
+
+internal fun thinkArrowGap(title: String): androidx.compose.ui.unit.Dp {
+    val last = title.lastOrNull() ?: return THINK_ARROW_GAP
+    return if (FULLWIDTH_RIGHT_CHARS.indexOf(last) >= 0) THINK_ARROW_GAP - FULLWIDTH_RIGHT_BEARING
+    else THINK_ARROW_GAP
+}
 
 @Composable
 fun SessionView(
@@ -1541,7 +1558,12 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
     val c = DsTheme.colors
     val hasResponse =
         msg.blocks.any { it is ReplyBlock.Text && it.text.isNotEmpty() }
-    var override by remember(msg.id) { mutableStateOf<Boolean?>(null) }
+    // override 用 rememberSaveable 双布尔：流式中条目可能被 LazyColumn 回收/重排，
+    // 普通 remember 会随之丢失，override 退回 null 后 expanded 又回到默认 true，
+    // 表现正是「点了立刻恢复原状 = 没反应」。
+    var ovSet by rememberSaveable(msg.id) { mutableStateOf(false) }
+    var ovVal by rememberSaveable(msg.id) { mutableStateOf(false) }
+    val override: Boolean? = if (ovSet) ovVal else null
     val expanded = override ?: defaultThinkingExpanded(foldThinking, hasResponse)
     val title = when {
         msg.status == ReplyStatus.STREAMING && !hasResponse -> Strings.get("messageThinking")
@@ -1568,7 +1590,7 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
     val previewActive = titleActive
     // 预览态是否已由用户点开为全文（previewFull）。与 override 解耦：override 只管整体收缩，
     // previewFull 只管「128dp 预览窗口」是否升级为全文，两者互不覆盖，任何一次点击都只改一个。
-    var previewFull by remember(msg.id) { mutableStateOf(false) }
+    var previewFull by rememberSaveable(msg.id) { mutableStateOf(false) }
     var previewOverflow by remember(msg.id) { mutableStateOf(false) }
     val scrollState = rememberScrollState()
     val previewHeightPx = with(LocalDensity.current) { 128.dp.toPx().toInt() }
@@ -1604,6 +1626,11 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
     if (revealedLen > targetLen) revealedLen = targetLen
     val visibleThinking = thinkingFull.take(revealedLen.coerceIn(0, targetLen))
     val inPreview = previewActive && expanded && !previewFull
+    // 日志：证明 expanded 是否真的随点击改变（调试模式下可用）
+    androidx.compose.runtime.LaunchedEffect(expanded) {
+        io.github.lijiahua1024.dsnative.data.DebugLog.log(
+            "thinkExpanded", "id=${msg.id} expanded=$expanded ovSet=$ovSet ovVal=$ovVal full=$previewFull st=${msg.status}")
+    }
     val titleColor = c.thinkingDot
     val titleStyle = if (titleActive) {
         val shimmer = androidx.compose.animation.core.rememberInfiniteTransition(label = "thinkShimmer")
@@ -1629,19 +1656,24 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
         // 关键修正：不再用 previewOverflow 当点击门控。它由 heightIn(128dp) 内部的 onSizeChanged
         // 回写，而该 Column 自身高度已被父约束钳在 128dp，取值随测量圆整/动画中间帧抖动，
         // 导致同一按钮「有时切全文、有时收起」，表现为时好时坏点不上。
-        var arrowPressed by remember(msg.id) { mutableStateOf(false) }
         val onToggle: () -> Unit = {
+            io.github.lijiahua1024.dsnative.data.DebugLog.log(
+                "thinkTap",
+                "id=${msg.id} pa=$previewActive exp=$expanded full=$previewFull ovf=$previewOverflow " +
+                    "st=${msg.status} fold=$foldThinking hasResp=$hasResponse")
             when {
                 // 展开且仍在预览窗口：第一次点击升级为全文
                 expanded && previewActive && !previewFull -> previewFull = true
                 // 展开（已全文 / 非预览）：真正的收起，并复位预览升级，下次展开重新从预览开始
                 expanded -> {
-                    override = false
+                    ovSet = true
+                    ovVal = false
                     previewFull = false
                 }
                 // 收起：展开
                 else -> {
-                    override = true
+                    ovSet = true
+                    ovVal = true
                     previewFull = false
                 }
             }
@@ -1652,25 +1684,31 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
                 .fillMaxWidth()
                 .height(34.dp)
                 .pointerInput(msg.id) {
-                    // 用 detectTapGestures 而非 clickable：onPress 先 consume，避免父级列表滚动
-                    // 在手指轻微位移时抢走手势，造成「点了没反应」。
-                    detectTapGestures(
-                        onPress = {
-                            arrowPressed = true
-                            tryAwaitRelease()
-                            arrowPressed = false
-                        },
-                        onTap = { toggle() },
-                    )
+                    // 自己实现 tap：按下立即 consume 并锁定该 pointer，容差放宽到 2×touchSlop，
+                    // 抬手才切换。避免 detectTapGestures/clickable 在列表轻微位移或重组时把
+                    // 手势判成取消，造成「点了没反应」。
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val ch = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (ch.changedToUpIgnoreConsumed()) {
+                                ch.consume()
+                                toggle()
+                                break
+                            }
+                            if (!ch.pressed) break
+                            if ((ch.position - down.position).getDistance() >
+                                viewConfiguration.touchSlop * 2) break
+                        }
+                    }
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(title, style = titleStyle)
-            Spacer(Modifier.width(10.dp))
-            val arrowAlpha by androidx.compose.animation.core.animateFloatAsState(
-                if (arrowPressed) 0.35f else 1f,
-                androidx.compose.animation.core.tween(90), label = "thinkArrowPress")
-            val arrowTint = c.thinkingDot.copy(alpha = c.thinkingDot.alpha * arrowAlpha)
+            Spacer(Modifier.width(thinkArrowGap(title)))
+            val arrowTint = c.thinkingDot
             when {
                 previewActive && expanded && !previewFull -> {
                     // ref .previewIcon：14dp 容器内两个 down chevron；首项 top -4 rotate 180 成 ∧，
