@@ -122,6 +122,11 @@ fun App(settings: SettingsStore, chatStore: ChatStore) {
         }.collectAsState(initial = true)
         val freePan = nav == NavState.Chat && isCurrentSessionEmpty
         Box(Modifier.fillMaxSize().background(DsTheme.colors.bgBase)) {
+            // 图片预览请求：上提到根 Box，在宿主窗口内同图层渲染为全屏覆盖层，
+            // 不创建独立系统窗口，避免挂窗/撤窗间隙导致首帧透底与关闭硬切。
+            var previewRequest by remember {
+                mutableStateOf<io.github.lijiahua1024.dsnative.ui.input.PreviewRequest?>(null)
+            }
             val settingsScope = rememberCoroutineScope()
             val settingsCtrl = remember {
                 TwoPhaseController(if (nav == NavState.Settings) "settings" else "chat", settingsScope) { settled ->
@@ -186,6 +191,7 @@ fun App(settings: SettingsStore, chatStore: ChatStore) {
                                 greetingIdentity = newChatRequests,
                                 showMenuButton = siderCollapsed,
                                 isWideCollapsed = siderCollapsed,
+                                onPreviewRequest = { previewRequest = it },
                             )
                             io.github.lijiahua1024.dsnative.ui.session.DsToastHost()
                         }
@@ -222,6 +228,7 @@ fun App(settings: SettingsStore, chatStore: ChatStore) {
                             onOpenSettings = { nav = NavState.Settings },
                             coldStartWelcome = coldStartWelcome,
                             greetingIdentity = newChatRequests,
+                            onPreviewRequest = { previewRequest = it },
                         )
                     }
                 }
@@ -239,6 +246,12 @@ fun App(settings: SettingsStore, chatStore: ChatStore) {
                     onBack = { nav = NavState.Chat },
                 )
                 io.github.lijiahua1024.dsnative.ui.session.DsToastHost()
+            }
+            previewRequest?.let { req ->
+                io.github.lijiahua1024.dsnative.ui.input.ImagePreviewOverlay(
+                    req,
+                    onDismiss = { previewRequest = null },
+                )
             }
         }
         }

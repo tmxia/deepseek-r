@@ -792,20 +792,26 @@ private suspend fun exportCroppedAttachment(
     }
 }
 
+/**
+ * 图片预览上交请求：待预览附件 + 各业务回调。覆盖层在宿主窗口内同图层渲染，
+ * 不再创建独立系统窗口，避免挂窗/撤窗的合成间隙造成首帧透底与关闭硬切。
+ */
+data class PreviewRequest(
+    val item: DraftAttachment,
+    val onCrop: () -> Unit = {},
+    val onConfirmCrop: ((DraftAttachment) -> Unit)? = null,
+    val onDownload: (() -> Unit)? = null,
+    val onReplace: (() -> Unit)? = null,
+    val onRemove: (() -> Unit)? = null,
+)
+
 @Composable
-fun ImagePreviewDialog(
-    item: DraftAttachment,
-    onClose: () -> Unit,
-    onCrop: () -> Unit = {},
-    onConfirmCrop: ((DraftAttachment) -> Unit)? = null,
-    onDownload: (() -> Unit)? = null,
-    onReplace: (() -> Unit)? = null,
-    onRemove: (() -> Unit)? = null,
+fun ImagePreviewOverlay(
+    request: PreviewRequest,
+    onDismiss: () -> Unit,
 ) {
-    // 借鉴 MTF 图片预览：用 Compose Popup（PopupWindow）承载预览层，不隐藏系统栏，
-    // 按默认系统栏布局加载。进出场走内容层平滑过渡：淡入 + 轻微放大上浮，关闭先反向
-    // 播完再真正收起；纯黑遮罩先于内容就位，首帧不透出宿主浅色。返回键/裁剪态路由
-    // 交给内部 BackHandler。
+    // 同窗口兄弟覆盖层：进出场在共享图层内由 Animatable 驱动——进入淡入并轻微放大，
+    // 关闭先把遮罩与内容一起反向淡出，播完再移除节点；不存在独立窗口的首帧透明间隙。
     val previewColors = DsTheme.colors
     val previewFontFamily = DsTheme.fontFamily
     val enterEase = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
@@ -821,52 +827,34 @@ fun ImagePreviewDialog(
             closing = true
             scope.launch {
                 prog.animateTo(0f, androidx.compose.animation.core.tween(180, easing = exitEase))
-                onClose()
+                onDismiss()
             }
         }
     }
-    val originProvider = remember {
-        object : androidx.compose.ui.window.PopupPositionProvider {
-            override fun calculatePosition(
-                anchorBounds: androidx.compose.ui.unit.IntRect,
-                windowSize: androidx.compose.ui.unit.IntSize,
-                layoutDirection: androidx.compose.ui.unit.LayoutDirection,
-                popupContentSize: androidx.compose.ui.unit.IntSize,
-            ) = androidx.compose.ui.unit.IntOffset(-anchorBounds.left, -anchorBounds.top)
-        }
-    }
-    androidx.compose.ui.window.Popup(
-        popupPositionProvider = originProvider,
-        onDismissRequest = requestClose,
-        properties = androidx.compose.ui.window.PopupProperties(
-            focusable = true,
-            dismissOnBackPress = false,
-            dismissOnClickOutside = false,
-        ),
+    Box(
+        Modifier.fillMaxSize()
+            .background(Color.Black.copy(alpha = prog.value)),
     ) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
-            Box(
-                Modifier.fillMaxSize()
-                    .graphicsLayer {
-                        alpha = prog.value
-                        val s = 0.95f + 0.05f * prog.value
-                        scaleX = s
-                        scaleY = s
-                        translationY = 16.dp.toPx() * (1f - prog.value)
-                    },
-            ) {
-                PreviewContent(
-                    item = item,
-                    colors = previewColors,
-                    fontFamily = previewFontFamily,
-                    onClose = requestClose,
-                    onCrop = onCrop,
-                    onConfirmCrop = onConfirmCrop,
-                    onDownload = onDownload,
-                    onReplace = onReplace,
-                    onRemove = onRemove,
-                )
-            }
+        Box(
+            Modifier.fillMaxSize()
+                .graphicsLayer {
+                    alpha = prog.value
+                    val s = 0.96f + 0.04f * prog.value
+                    scaleX = s
+                    scaleY = s
+                },
+        ) {
+            PreviewContent(
+                item = request.item,
+                colors = previewColors,
+                fontFamily = previewFontFamily,
+                onClose = requestClose,
+                onCrop = request.onCrop,
+                onConfirmCrop = request.onConfirmCrop,
+                onDownload = request.onDownload,
+                onReplace = request.onReplace,
+                onRemove = request.onRemove,
+            )
         }
     }
 }
@@ -1040,7 +1028,7 @@ private fun PreviewContent(
                     Row(
                         Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
                             .background(Color(0xFF20242B))
-                            .clickable { onReplace?.invoke() }
+                            .clickable { onReplace?.invoke(); onClose() }
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1055,7 +1043,7 @@ private fun PreviewContent(
                     Row(
                         Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
                             .background(Color(0xFF20242B))
-                            .clickable { onRemove?.invoke() }
+                            .clickable { onRemove?.invoke(); onClose() }
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
