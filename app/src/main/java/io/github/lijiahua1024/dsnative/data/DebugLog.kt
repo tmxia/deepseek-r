@@ -1,5 +1,6 @@
 package io.github.lijiahua1024.dsnative.data
 
+import io.github.lijiahua1024.dsnative.api.redactSecrets
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.text.SimpleDateFormat
@@ -22,7 +23,7 @@ object DebugLog {
     fun log(tag: String, message: String) {
         if (!enabled) return
         val stamp = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
-        entries.add("[$stamp][$tag] $message")
+        entries.add("[$stamp][$tag] ${redactSecrets(message)}")
         while (entries.size > MAX) entries.poll()
     }
 

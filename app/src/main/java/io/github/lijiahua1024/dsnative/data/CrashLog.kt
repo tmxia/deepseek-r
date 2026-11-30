@@ -1,6 +1,7 @@
 package io.github.lijiahua1024.dsnative.data
 
 import android.content.Context
+import io.github.lijiahua1024.dsnative.api.redactSecrets
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -32,7 +33,8 @@ object CrashLog {
                     .format(Date())
                 val sw = StringWriter()
                 throwable.printStackTrace(PrintWriter(sw))
-                val entry = "===== $stamp | thread=${thread.name} =====\n$sw\n\n"
+                val rawEntry = "===== $stamp | thread=${thread.name} =====\n$sw\n\n"
+                val entry = redactSecrets(rawEntry)
                 if (file.exists() && file.length() > MAX_BYTES) {
                     file.writeText(entry)
                 } else {

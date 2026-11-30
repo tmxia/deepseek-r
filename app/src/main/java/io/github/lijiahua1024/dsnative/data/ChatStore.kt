@@ -33,6 +33,7 @@ import io.github.lijiahua1024.dsnative.api.isUnauthorizedError
 import io.github.lijiahua1024.dsnative.api.isUploadParseFailed
 import io.github.lijiahua1024.dsnative.api.latestReminderText
 import io.github.lijiahua1024.dsnative.api.mergeTokenUsage
+import io.github.lijiahua1024.dsnative.api.modelSupportsVision
 import io.github.lijiahua1024.dsnative.api.openMessageStreamRaw
 import io.github.lijiahua1024.dsnative.api.prepareImageForUpload
 import io.github.lijiahua1024.dsnative.api.uploadFile
@@ -594,6 +595,13 @@ class ChatStore(
     }
 
     fun draft(sessionId: String?): String = _drafts.value[sessionId] ?: ""
+
+    /** 基础人设/角色指令之上，按当前提问召回长期记忆并拼接为系统提示片段。 */
+    private fun composeSystemPrompt(roleId: String?, query: String): String {
+        val base = systemPromptFor(settings.providerId.value, roleId)
+        val memoryPrompt = buildMemoryPrompt(MemoryStore.recall(query))
+        return if (memoryPrompt.isBlank()) base else "$base\n$memoryPrompt"
+    }
 
     fun draftAttachments(sessionId: String?): List<DraftAttachment> =
         _draftAttachments.value[sessionId] ?: emptyList()
@@ -1284,6 +1292,10 @@ class ChatStore(
                     ).also { historyContext = it }
 
                     preparing = true
+                    // 当前模型不支持视觉时，拦截当次提问携带的图片附件，避免无谓上传与被服务端拒绝。
+                    if (!modelSupportsVision(activeModel) && question.files.any { it.isImage }) {
+                        throw ApiError(ApiErrorKind.UPLOAD, Strings.get("modelNoVision"), code = "model_unsupported_vision")
+                    }
                     val preparedPair = prepareRequestFiles(sessionId, question, activeCtx.history, key)
                     preparedQuestion = preparedPair.first
                     preparedHistory = preparedPair.second
@@ -1322,7 +1334,7 @@ class ChatStore(
                     }
                     val built = buildCreateMessageRequest(
                         model = activeModel,
-                        systemPrompt = systemPromptFor(settings.providerId.value, effectiveRoleId),
+                        systemPrompt = composeSystemPrompt(effectiveRoleId, sendQuestion.content),
                         history = preparedHistory,
                         question = sendQuestion,
                         latestReminder = reminder,
@@ -1343,7 +1355,7 @@ class ChatStore(
                         if (isExtendedInputTooLong(e)) {
                             val basic = buildCreateMessageRequest(
                                 model = activeModel,
-                                systemPrompt = systemPromptFor(settings.providerId.value, effectiveRoleId),
+                                systemPrompt = composeSystemPrompt(effectiveRoleId, sendQuestion.content),
                                 history = preparedHistory,
                                 question = sendQuestion,
                                 latestReminder = reminder,

@@ -1464,6 +1464,15 @@ private fun PersonalizationPage(c: io.github.lijiahua1024.dsnative.theme.DsColor
             value = roleLabel(defaultRoleId), arrow = true,
             onClick = { onPopup("role") })
     }
+
+    var showMemory by remember { mutableStateOf(false) }
+    SettingsGroup(null, card, muted, topGap = 12.dp) {
+        SettingsRow(c, muted, Strings.get("memoryTitle"), arrow = true,
+            onClick = { showMemory = true })
+    }
+    if (showMemory) {
+        MemoryDialog(onDismiss = { showMemory = false })
+    }
 }
 
 @Composable
@@ -2204,6 +2213,128 @@ private fun VoiceArt(tone: String) {
                 androidx.compose.ui.geometry.Offset(size.width * pos.first, size.height * pos.second),
                 size.minDimension * r), radius = size.minDimension * r,
                 center = androidx.compose.ui.geometry.Offset(size.width * pos.first, size.height * pos.second))
+        }
+    }
+}
+
+@Composable
+private fun MemoryDialog(onDismiss: () -> Unit) {
+    val c = DsTheme.colors
+    val memoryStore = io.github.lijiahua1024.dsnative.data.MemoryStore
+    val items by memoryStore.items.collectAsState()
+    val enabled by memoryStore.enabled.collectAsState()
+    var draft by remember { mutableStateOf("") }
+
+    val ov = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { ov.animateTo(1f, androidx.compose.animation.core.tween(160)) }
+    val cardBg = if (c.dark) Color(0xFF292929) else Color.White
+    val rowBg = if (c.dark) Color(0xFF333336) else Color(0xFFF6F6F7)
+    val cancelBg = if (c.dark) Color(0xFF3A3A3D) else Color(0xFFF3F3F4)
+
+    Box(
+        Modifier.fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.48f * ov.value))
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.padding(horizontal = 32.dp)
+                .widthIn(max = 320.dp).fillMaxWidth()
+                .heightIn(max = 560.dp)
+                .graphicsLayer { alpha = ov.value }
+                .clip(RoundedCornerShape(24.dp))
+                .background(cardBg)
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(Strings.get("memoryTitle"), fontSize = 18.sp, fontWeight = FontWeight.Medium,
+                    color = c.labelPrimary, modifier = Modifier.weight(1f))
+                RefSwitch(enabled) { memoryStore.setEnabled(it) }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(Strings.get("memoryCaption"), fontSize = 12.sp, lineHeight = 18.sp, color = c.labelSecondary)
+
+            Row(
+                Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp).padding(top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                androidx.compose.foundation.text.BasicTextField(
+                    value = draft,
+                    onValueChange = { if (it.length <= 500) draft = it },
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = c.labelPrimary),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(c.brandPrimary),
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { inner ->
+                        if (draft.isEmpty()) {
+                            Text(Strings.get("memoryPlaceholder"), fontSize = 15.sp, color = c.labelSecondary)
+                        }
+                        inner()
+                    },
+                )
+                Text(
+                    Strings.get("memoryAdd"),
+                    fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                    color = if (draft.isBlank()) c.labelSecondary else c.brandPrimary,
+                    modifier = Modifier.clickable(enabled = draft.isNotBlank()) {
+                        memoryStore.add(draft)
+                        draft = ""
+                    },
+                )
+            }
+
+            Box(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
+                if (items.isEmpty()) {
+                    Text(Strings.get("memoryEmpty"), fontSize = 13.sp, lineHeight = 19.sp, color = c.labelSecondary)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items.forEach { item ->
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(rowBg)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(item.text, fontSize = 14.sp, lineHeight = 20.sp,
+                                    color = c.labelPrimary, modifier = Modifier.weight(1f))
+                                Icon(
+                                    painterResource(R.drawable.ic_trash),
+                                    Strings.get("memoryDelete"),
+                                    tint = c.stateErrorPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                        .clickable { memoryStore.remove(item.id) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (items.isNotEmpty()) {
+                    Box(
+                        Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
+                            .clickable { memoryStore.clear() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(Strings.get("memoryClear"), fontSize = 16.sp, color = c.stateErrorPrimary)
+                    }
+                }
+                Box(
+                    Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
+                        .background(cancelBg)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(Strings.get("close"), fontSize = 16.sp, color = c.labelPrimary)
+                }
+            }
         }
     }
 }
