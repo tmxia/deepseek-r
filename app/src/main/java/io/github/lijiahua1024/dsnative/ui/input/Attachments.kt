@@ -70,7 +70,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -803,9 +802,9 @@ fun ImagePreviewDialog(
     onReplace: (() -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
 ) {
-    // 借鉴 MTF 图片预览：用 Compose Popup（PopupWindow）承载全屏黑遮罩，不新建 Dialog
-    // 窗口，规避 Dialog 主题/背景/测量塌缩导致的浅色透出与状态栏镂空。Popup 复用宿主
-    // 窗口，黑 Box 铺满整屏；返回键与裁剪态路由交给内部 BackHandler。
+    // 借鉴 MTF 图片预览：用 Compose Popup（PopupWindow）承载预览层，根 Box 首帧即
+    // 纯黑、不做窗口动画；不隐藏系统栏，按默认系统栏布局加载，避免打开时的底色跳变。
+    // 返回键与裁剪态路由交给内部 BackHandler。
     val previewColors = DsTheme.colors
     val previewFontFamily = DsTheme.fontFamily
     val originProvider = remember {
@@ -953,7 +952,7 @@ private fun PreviewContent(
                         contentAlignment = Alignment.Center,
                     ) {
                         Image(bmp, item.name, Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop)
+                            contentScale = ContentScale.Fit)
                     }
                 }
                 PreviewDecode.Error -> Column(
@@ -966,12 +965,10 @@ private fun PreviewContent(
                         color = Color(0xFFF7F9FC), fontSize = 14.sp)
                 }
             }
-            // .previewControls：右下 right/bottom 16px fixed（ref 用 button-nav
-            // inset=0 的手势导航），gap 8。dialog 内容仍带着隐式 nav inset，
-            // 用 offset 把按钮推回屏幕底边
+            // .previewControls：右下 fixed，避开系统导航栏内边距，贴底排列。
             Column(
                 Modifier.align(Alignment.BottomEnd)
-                    .offset(y = 25.dp)
+                    .navigationBarsPadding()
                     .padding(end = 16.dp, bottom = 16.dp),
                 horizontalAlignment = Alignment.End,
             ) {
