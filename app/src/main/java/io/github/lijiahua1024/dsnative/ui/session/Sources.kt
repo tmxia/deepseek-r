@@ -599,6 +599,8 @@ fun SearchSourcesPanel(sources: List<Source>, numbered: Boolean, onClose: () -> 
     var closing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var sheetH by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(1) }
     var dragOffsetY by remember { mutableStateOf(0f) }
+    // 预测返回手势跟手进度：手势推进时驱动遮罩/面板回落，取消时回弹归零。
+    var dragBack by remember { mutableStateOf(0f) }
     LaunchedEffect(Unit) {
         prog.animateTo(1f, androidx.compose.animation.core.tween(240, easing = panelEase))
     }
@@ -612,8 +614,21 @@ fun SearchSourcesPanel(sources: List<Source>, numbered: Boolean, onClose: () -> 
         }
         Unit
     }
-    // 系统返回键/返回手势：走和关闭按钮同一条收起动画，不必非要点右上角。
-    androidx.activity.compose.BackHandler(enabled = !closing) { requestClose() }
+    // 系统返回键 / 预测返回手势：走和关闭按钮同一条收起动画。Popup 平行树内普通 BackHandler
+    // 注册不上预测手势，改用 PredictiveBackHandler（与反馈/分享/选项弹窗同款），跟手回落、取消回弹。
+    androidx.activity.compose.PredictiveBackHandler(enabled = !closing) { flow ->
+        try {
+            flow.collect { ev -> dragBack = ev.progress.coerceIn(0f, 1f) }
+            requestClose()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            val start = dragBack
+            panelScope.launch {
+                androidx.compose.animation.core.animate(start, 0f,
+                    animationSpec = androidx.compose.animation.core.tween(150)) { v, _ -> dragBack = v }
+            }
+            throw e
+        }
+    }
     val popupPositionProvider = androidx.compose.runtime.remember {
         object : androidx.compose.ui.window.PopupPositionProvider {
             override fun calculatePosition(
@@ -635,7 +650,7 @@ fun SearchSourcesPanel(sources: List<Source>, numbered: Boolean, onClose: () -> 
         Box(
             Modifier
                 .fillMaxSize()
-                .background(androidx.compose.ui.graphics.Color(0x52000000).copy(alpha = 0x52 / 255f * prog.value * (1f - dragFrac)))
+                .background(androidx.compose.ui.graphics.Color(0x52000000).copy(alpha = 0x52 / 255f * prog.value * (1f - dragFrac) * (1f - dragBack * 0.65f)))
                 .clickable(interactionSource = rememberMutableInteraction(),
                     indication = null) { requestClose() }
         )
@@ -645,7 +660,7 @@ fun SearchSourcesPanel(sources: List<Source>, numbered: Boolean, onClose: () -> 
                 .fillMaxWidth()
                 .heightIn(max = this.maxHeight - 44.dp)
                 .onSizeChanged { sheetH = it.height }
-                .offset { androidx.compose.ui.unit.IntOffset(0, ((1f - prog.value) * sheetH + dragOffsetY).toInt()) }
+                .offset { androidx.compose.ui.unit.IntOffset(0, ((1f - prog.value) * sheetH + dragOffsetY + dragBack * sheetH).toInt()) }
                 .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
                 .background(if (c.dark) androidx.compose.ui.graphics.Color(0xFF292929) else c.bgBase)
                 .pointerInput(sheetH) {
