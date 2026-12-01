@@ -1397,15 +1397,8 @@ fun AssistantView(
             ),
     ) {
     CompositionLocalProvider(LocalSources provides sources) {
-        val renderBlocks = remember(msg.blocks, sources) { withCitationMarkers(msg.blocks, sources) }
-        run {
-            val textBlocks = renderBlocks.filterIsInstance<ReplyBlock.Text>()
-            if (textBlocks.any { it.text.contains('|') }) {
-                val summary = textBlocks.mapIndexed { i, b ->
-                    "b$i(len=${b.text.length},pipe=${b.text.count { it == '|' }})"
-                }.joinToString(" ")
-                DebugLog.log("tableDiag", "msg ${msg.id.take(8)} textBlocks=${textBlocks.size} $summary")
-            }
+        val renderBlocks = remember(msg.blocks, sources) {
+            withCitationMarkers(mergeAdjacentText(msg.blocks), sources)
         }
         // 官方口径：检索/浏览步骤不在正文、也不在思考展开区显示；来源统一由正文末尾的
         // 来源条汇总回看。Tool 块整体跳过，不逐条铺开搜索/浏览过程。

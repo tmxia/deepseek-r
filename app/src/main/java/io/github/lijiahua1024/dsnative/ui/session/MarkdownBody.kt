@@ -178,43 +178,6 @@ private fun citeContent(c: io.github.lijiahua1024.dsnative.theme.DsColors): Map<
     }
 }
 
-// 诊断：把解析出的顶层块压缩成易读摘要，用于真机日志核对表格行列是否残缺。
-internal fun describeBlocks(blocks: List<Node>): String {
-    val out = ArrayList<String>()
-    for (node in blocks) {
-        when (node) {
-            is TableBlock -> {
-                var head = 0; var body = 0; var cols = 0
-                var section: Node? = node.firstChild
-                while (section != null) {
-                    var row: Node? = section.firstChild
-                    while (row != null) {
-                        if (row is TableRow) {
-                            var cells = 0
-                            var cell: Node? = row.firstChild
-                            while (cell != null) { if (cell is TableCell) cells++; cell = cell.next }
-                            cols = maxOf(cols, cells)
-                            if (section is TableHead) head++ else body++
-                        }
-                        row = row.next
-                    }
-                    section = section.next
-                }
-                out.add("T[h${head}b${body}x$cols]")
-            }
-            is Heading -> out.add("H${node.level}")
-            is Paragraph -> out.add("P")
-            is BulletList -> out.add("UL")
-            is OrderedList -> out.add("OL")
-            is FencedCodeBlock, is IndentedCodeBlock -> out.add("C")
-            is BlockQuote -> out.add("BQ")
-            is ThematicBreak -> out.add("TB")
-            else -> out.add(node.javaClass.simpleName)
-        }
-    }
-    return out.joinToString(",")
-}
-
 private data class ParsedMarkdownChunk(
     val source: String,
     val tokens: Map<Int, ExtractedMathToken>,
@@ -269,12 +232,7 @@ internal fun addedHasNewMarkup(prevText: String, rawChunk: String): Boolean {
 
 private fun getParsedMarkdownChunk(rawChunk: String, streaming: Boolean): ParsedMarkdownChunk {
     synchronized(markdownChunkCache) {
-        markdownChunkCache.get(rawChunk)?.let {
-            if (rawChunk.contains('|')) {
-                DebugLog.log("tableDiag", "cacheHit len=${rawChunk.length} streaming=$streaming blocks=${describeBlocks(it.blocks)}")
-            }
-            return it
-        }
+        markdownChunkCache.get(rawChunk)?.let { return it }
     }
 
 
@@ -287,9 +245,6 @@ private fun getParsedMarkdownChunk(rawChunk: String, streaming: Boolean): Parsed
                 prefixIsClosed(prevText) &&
                 !addedHasNewMarkup(prevText, rawChunk)
             ) {
-                if (rawChunk.contains('|')) {
-                    DebugLog.log("tableDiag", "reuseLast len=${rawChunk.length} blocks=${describeBlocks(prevParsed.blocks)}")
-                }
                 return prevParsed
             }
         }
@@ -301,9 +256,6 @@ private fun getParsedMarkdownChunk(rawChunk: String, streaming: Boolean): Parsed
     while (cur != null) {
         blocks.add(cur)
         cur = cur.next
-    }
-    if (rawChunk.contains('|')) {
-        DebugLog.log("tableDiag", "parse len=${rawChunk.length} streaming=$streaming blocks=${describeBlocks(blocks)}")
     }
     return ParsedMarkdownChunk(rawChunk, prep.tokens, blocks).also { parsed ->
         synchronized(markdownChunkCache) {
@@ -462,9 +414,6 @@ fun MarkdownBody(
     
     val heldText = parsedChunks.joinToString("") { it.source }
     val rawTail = if (text.length > heldText.length) text.substring(heldText.length) else ""
-    if (text.contains('|')) {
-        DebugLog.log("tableDiag", "body len=${text.length} chunks=${parsedChunks.size} held=${heldText.length} tail=${rawTail.length} tailHead=${rawTail.take(60).replace('\n', ' ')}")
-    }
     
     
     

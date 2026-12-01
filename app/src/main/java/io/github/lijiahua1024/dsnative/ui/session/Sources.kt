@@ -222,6 +222,28 @@ fun withCitationMarkers(blocks: List<ReplyBlock>, sources: List<Source>): List<R
     }
 }
 
+// 相邻同类正文块合并：服务端流式可能把一段回复（含跨块的表格 / 列表）拆成多个
+// text content_block；渲染时若逐块独立解析，表格后段失去表头 / 分隔行会退化成裸露
+// | 竖线段落。与历史归档把相邻 RESPONSE 合并成单段的口径保持一致，渲染前先把相邻
+// 非模板 Text 块拼回一块；Thinking / Tool / 模板块作为分界不参与合并。
+fun mergeAdjacentText(blocks: List<ReplyBlock>): List<ReplyBlock> {
+    val out = ArrayList<ReplyBlock>()
+    for (b in blocks) {
+        val last = out.lastOrNull()
+        if (b is ReplyBlock.Text && last is ReplyBlock.Text &&
+            !last.isTemplate && !b.isTemplate
+        ) {
+            out[out.size - 1] = last.copy(
+                text = last.text + b.text,
+                citations = last.citations + b.citations,
+            )
+        } else {
+            out.add(b)
+        }
+    }
+    return out
+}
+
 
 sealed class ToolStep {
     data class Search(
