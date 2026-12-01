@@ -1400,6 +1400,18 @@ fun AssistantView(
         val renderBlocks = remember(msg.blocks, sources) {
             withCitationMarkers(mergeAdjacentText(msg.blocks), sources)
         }
+        if (msg.status != ReplyStatus.STREAMING) {
+            fun summ(i: Int, b: ReplyBlock): String = when (b) {
+                is ReplyBlock.Text -> "t$i(len=${b.text.length},cite=${b.citations.size},tpl=${b.isTemplate},h=${b.text.take(25)},tail=${b.text.takeLast(25)})"
+                is ReplyBlock.Thinking -> "think$i"
+                is ReplyBlock.Tool -> "tool$i"
+                else -> "?$i"
+            }
+            DebugLog.log("tailDiag", "msg ${msg.id.take(8)} raw=${msg.blocks.size} " +
+                msg.blocks.mapIndexed(::summ).joinToString(" | "))
+            DebugLog.log("tailDiag", "msg ${msg.id.take(8)} merged=${renderBlocks.size} " +
+                renderBlocks.mapIndexed(::summ).joinToString(" | "))
+        }
         // 官方口径：检索/浏览步骤不在正文、也不在思考展开区显示；来源统一由正文末尾的
         // 来源条汇总回看。Tool 块整体跳过，不逐条铺开搜索/浏览过程。
         var prevWasStep = false

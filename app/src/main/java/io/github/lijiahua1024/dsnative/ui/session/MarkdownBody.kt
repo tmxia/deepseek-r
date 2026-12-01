@@ -414,6 +414,21 @@ fun MarkdownBody(
     
     val heldText = parsedChunks.joinToString("") { it.source }
     val rawTail = if (text.length > heldText.length) text.substring(heldText.length) else ""
+    if (text.contains("[citation:") || text.contains("**")) {
+        val desc = parsedChunks.flatMap { it.blocks }.joinToString(",") { b ->
+            when (b) {
+                is TableBlock -> "T"
+                is Heading -> "H${b.level}"
+                is Paragraph -> "P"
+                is BulletList -> "UL"
+                is OrderedList -> "OL"
+                is FencedCodeBlock, is IndentedCodeBlock -> "C"
+                is BlockQuote -> "BQ"
+                else -> b.javaClass.simpleName
+            }
+        }
+        DebugLog.log("tailDiag", "body len=${text.length} rawTail=${rawTail.length} tail=${rawTail.takeLast(50).replace('\n', ' ')} blocks=$desc")
+    }
     
     
     
