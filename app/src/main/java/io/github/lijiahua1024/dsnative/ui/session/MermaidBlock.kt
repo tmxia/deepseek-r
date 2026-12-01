@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.lijiahua1024.dsnative.R
+import io.github.lijiahua1024.dsnative.data.FrameTrace
 import io.github.lijiahua1024.dsnative.theme.DsColors
 import io.github.lijiahua1024.dsnative.theme.Strings
 import io.github.lijiahua1024.dsnative.ui.excludeFromDrawerGesture
@@ -127,7 +128,12 @@ fun MermaidCodeBlock(
     var tab by remember { mutableIntStateOf(0) } 
     var showFullscreen by remember { mutableStateOf(false) }
 
-    val parsed = remember(literal) { parseMermaidCached(literal) }
+    val parsed = remember(literal) {
+        val t0 = System.nanoTime()
+        val p = parseMermaidCached(literal)
+        FrameTrace.record("mermaidParse", System.nanoTime() - t0)
+        p
+    }
     val cardBg = if (c.dark) c.markdownCodeBlock else Color(0xFFFAFAFA)
     val segTrackBg = if (c.dark) c.bgLayer3 else Color(0xFFF0F0F0)
     val segActiveBg = if (c.dark) c.bgBase else Color.White
@@ -135,7 +141,10 @@ fun MermaidCodeBlock(
 
     val cardPalette = remember(c.dark) { mermaidPalette(dark = c.dark) }
     val measuredLayout = remember(parsed, cardPalette, density.density, density.fontScale) {
-        parsed?.let { layoutMermaidDiagram(it, cardPalette, measurer, density) }
+        val t0 = System.nanoTime()
+        val l = parsed?.let { layoutMermaidDiagram(it, cardPalette, measurer, density) }
+        FrameTrace.record("mermaidLayout", System.nanoTime() - t0)
+        l
     }
 
     fun exportDiagramToGallery() {
