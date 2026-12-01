@@ -612,6 +612,8 @@ fun SearchSourcesPanel(sources: List<Source>, numbered: Boolean, onClose: () -> 
         }
         Unit
     }
+    // 系统返回键/返回手势：走和关闭按钮同一条收起动画，不必非要点右上角。
+    androidx.activity.compose.BackHandler(enabled = !closing) { requestClose() }
     val popupPositionProvider = androidx.compose.runtime.remember {
         object : androidx.compose.ui.window.PopupPositionProvider {
             override fun calculatePosition(
