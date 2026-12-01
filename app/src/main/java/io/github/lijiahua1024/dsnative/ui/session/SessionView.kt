@@ -118,6 +118,10 @@ fun SessionView(
         chatStore.streaming
     }.collectAsState()
     val listState = rememberLazyListState()
+    // 进入会话的第一帧列表还没定位到底部，直接绘制会先看到内容停在顶部、下一帧再整体跳到底
+    // （日志里这类一次性位移最大到 14171px）。定位完成前先把列表设为不可见，避免这记跳变；
+    // 定位在同一帧尾完成，用户侧等同于“一进来就在底部”。
+    var bottomPositioned by remember(session?.id) { mutableStateOf(false) }
     
     
     val bubbleAnchors = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
@@ -405,6 +409,7 @@ fun SessionView(
             // 最新一轮判定基准只算一次，避免每个条目组合都整表扫描 visible。
             val lastUserIdx = visible.indexOfLast { it is Message.User }
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()
+                .graphicsLayer { alpha = if (bottomPositioned) 1f else 0f }
                 .nestedScroll(remember { io.github.lijiahua1024.dsnative.ui.ScrollTracker("chat") }),
                 contentPadding = PaddingValues(bottom = 20.5.dp)) {
                 items(visible.size, key = { visible[it].id }, contentType = { if (visible[it] is Message.User) "user" else "assistant" }) { index ->
@@ -553,6 +558,7 @@ fun SessionView(
                 if (msgs.isNotEmpty()) {
                     listState.scrollToItem(msgs.size - 1, Int.MAX_VALUE)
                 }
+                bottomPositioned = true
             }
         }
 
