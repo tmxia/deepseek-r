@@ -343,6 +343,7 @@ fun MarkdownBody(
     selectable: Boolean = false,
     fresh: Boolean = false,
     listState: LazyListState,
+    anchorPrefix: String,
 ) {
     val c = DsTheme.colors
     
@@ -420,7 +421,11 @@ fun MarkdownBody(
             }
         }
     }
-    CompositionLocalProvider(LocalListState provides listState) {
+    val foldScope = remember(anchorPrefix) { FoldScope(anchorPrefix, intArrayOf(0)) }
+    CompositionLocalProvider(
+        LocalListState provides listState,
+        LocalFoldScope provides foldScope,
+    ) {
         if (selectable) {
             SelectionContainer { content() }
         } else {
@@ -557,20 +562,11 @@ private fun RenderBlock(
                 
                 var collapsed by remember { mutableStateOf(!fresh) }
                 val blockListState = LocalListState.current
-                // 每个代码块自持展开前锚点与还原协程：同一回复内多个代码块各自记录、各自还原，互不串扰。
-                var preExpandAnchor by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-                var followSeq by remember { mutableStateOf(0) }
-                var followExpanding by remember { mutableStateOf(true) }
-                LaunchedEffect(followSeq) {
-                    if (followSeq == 0) return@LaunchedEffect
-                    if (!followExpanding) {
-                        val a = preExpandAnchor
-                        DebugLog.log("foldAnchor", "code collapse-effect anchor=$a " +
-                            "cur=(${blockListState?.firstVisibleItemIndex},${blockListState?.firstVisibleItemScrollOffset})")
-                        a?.let { (idx, off) -> blockListState?.restorePreExpandAnchor(idx, off) }
-                        preExpandAnchor = null
-                    }
-                }
+                val foldController = LocalFoldAnchor.current
+                val foldScope = LocalFoldScope.current
+                // 同一条回复内多个代码块各自取号，锚点 key 互不相同；锚点存储与还原协程
+                // 都由会话级常驻作用域承担，条目回收 / 子树重建不影响还原。
+                val blockKey = foldScope?.let { "${it.prefix}#code#${it.codeSeq[0]++}" } ?: "code"
                 
                 
                 
@@ -619,13 +615,12 @@ private fun RenderBlock(
                                     val curIdx = blockListState?.firstVisibleItemIndex ?: 0
                                     val curOff = blockListState?.firstVisibleItemScrollOffset ?: 0
                                     if (wasCollapsed) {
-                                        preExpandAnchor = curIdx to curOff
-                                        DebugLog.log("foldAnchor", "code expand recordAnchor=($curIdx,$curOff)")
+                                        foldController?.save(blockKey, curIdx to curOff)
+                                        DebugLog.log("foldAnchor", "code expand key=$blockKey recordAnchor=($curIdx,$curOff)")
                                     } else {
-                                        DebugLog.log("foldAnchor", "code collapse anchor=$preExpandAnchor cur=($curIdx,$curOff)")
+                                        DebugLog.log("foldAnchor", "code collapse key=$blockKey anchor=${foldController?.peek(blockKey)} cur=($curIdx,$curOff)")
+                                        foldController?.requestRestore(blockKey)
                                     }
-                                    followExpanding = wasCollapsed
-                                    followSeq++
                                     collapsed = !collapsed
                                 }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),

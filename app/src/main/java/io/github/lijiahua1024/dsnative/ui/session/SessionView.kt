@@ -129,6 +129,16 @@ fun SessionView(
     
     
     val bubbleAnchors = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
+    // 折叠还原事件序号与待还原 key：会话级常驻，消息条目回收 / 子树重建都不会打断还原协程。
+    var restoreSeq by remember { mutableStateOf(0) }
+    var restoreKey by remember { mutableStateOf<String?>(null) }
+    val foldController = remember {
+        FoldAnchorController(
+            save = { k, a -> bubbleAnchors[k] = a },
+            peek = { k -> bubbleAnchors[k] },
+            requestRestore = { k -> restoreKey = k; restoreSeq++ },
+        )
+    }
     var sourcesPanel by remember { mutableStateOf<List<Source>?>(null) }
     
     var billPanel by remember { mutableStateOf<Pair<Message.Assistant, Int>?>(null) }
@@ -421,6 +431,7 @@ fun SessionView(
             val lastUserIdx = visible.indexOfLast { it is Message.User }
             // 列表只承载 shown；条目内的一切下标都要换算回 visible 的绝对坐标
             // （最新轮判定、下一条上传回复、是否末条都按绝对下标算，否则补页后会错位）。
+            CompositionLocalProvider(LocalFoldAnchor provides foldController) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()
                 .graphicsLayer { alpha = if (bottomPositioned) 1f else 0f }
                 .nestedScroll(remember { io.github.lijiahua1024.dsnative.ui.ScrollTracker("chat") }),
@@ -469,6 +480,7 @@ fun SessionView(
                         )
                     }
                 }
+            }
             }
             androidx.compose.animation.AnimatedVisibility(
                 visible = showJump,
@@ -530,6 +542,17 @@ fun SessionView(
                     last.index == info.totalItemsCount - 1 &&
                         last.offset + last.size - info.viewportEndOffset < stickyPx
                 }
+            }
+            // 会话级常驻还原协程：收起请求到达后等两帧布局落定，回到展开前锚点；
+            // 挂在会话级作用域，消息条目被窗口化回收也不会取消协程。
+            LaunchedEffect(restoreSeq) {
+                if (restoreSeq == 0) return@LaunchedEffect
+                val key = restoreKey ?: return@LaunchedEffect
+                val a = bubbleAnchors[key]
+                DebugLog.log("foldAnchor", "session restore key=$key anchor=$a " +
+                    "cur=(${listState.firstVisibleItemIndex},${listState.firstVisibleItemScrollOffset})")
+                a?.let { (idx, off) -> listState.restorePreExpandAnchor(idx, off) }
+                bubbleAnchors.remove(key)
             }
             LaunchedEffect(session?.id) {
                 var lastPos = 0
@@ -1032,23 +1055,9 @@ fun UserBubble(
             // 折叠按钮对所有轮次可用，用户可自由展开/收起，手动选择优先并跨重组/回收保留。
             // key 只取消息 id：重发生成全新消息 id，新气泡按自身内容取默认态，不继承旧手动态。
             var collapsed by rememberSaveable(msg.id) { mutableStateOf(needsFold) }
-            // 事件序号作 effect key（单调递增、块内不清零），展开/收起方向单独存、不作 key；
-            // 避免把会被复位的布尔标志当 key，协程挂起等帧后标志复位触发 key 变化而被取消。
-            // 展开前锚点存在外层会话级 [anchorMap]，不随条目回收/子树重建丢失。
-            var followSeq by remember(msg.id) { mutableStateOf(0) }
-            var followExpanding by remember(msg.id) { mutableStateOf(true) }
-            LaunchedEffect(followSeq) {
-                if (followSeq == 0) return@LaunchedEffect
-                if (!followExpanding) {
-                    val a = anchorMap[msg.id]
-                    val vis = listState.layoutInfo.visibleItemsInfo
-                    DebugLog.log("foldAnchor", "bubble collapse-effect idx=$itemIndex anchor=$a " +
-                        "cur=(${listState.firstVisibleItemIndex},${listState.firstVisibleItemScrollOffset}) " +
-                        "vis=${vis.firstOrNull()?.index}..${vis.lastOrNull()?.index}")
-                    a?.let { (idx, off) -> listState.restorePreExpandAnchor(idx, off) }
-                    anchorMap.remove(msg.id)
-                }
-            }
+            val foldController = LocalFoldAnchor.current
+            // 展开前锚点存会话级 [anchorMap]，收起后的还原协程也挂在会话级常驻作用域：
+            // 条目被窗口化回收 / 子树重建都不会打断还原，锚点不随条目丢失。
             // 官方安卓气泡四角等圆角；不再沿用 web 版右下角 4dp 尖角尾。
             val bubbleShape = RoundedCornerShape(22.dp)
             Box(Modifier.fillMaxWidth().padding(start = 48.dp, end = 16.dp)) {
@@ -1106,9 +1115,8 @@ fun UserBubble(
                                             DebugLog.log("foldAnchor", "bubble collapse idx=$itemIndex " +
                                                 "anchor=${anchorMap[msg.id]} cur=($curIdx,$curOff) " +
                                                 "vis=${vis.firstOrNull()?.index}..${vis.lastOrNull()?.index}")
+                                            foldController?.requestRestore(msg.id)
                                         }
-                                        followExpanding = expanding
-                                        followSeq++
                                         collapsed = !collapsed
                                     }
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1424,6 +1432,7 @@ fun AssistantView(
                             streaming = msg.status == ReplyStatus.STREAMING,
                             fresh = fresh && index == 0,
                             listState = listState,
+                            anchorPrefix = msg.id,
                         )
                     }
                     prevWasStep = false
