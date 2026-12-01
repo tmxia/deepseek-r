@@ -1470,14 +1470,14 @@ fun AssistantView(
                             msg.error?.let { errorText(it) } ?: Strings.get("unknownError")))
                         DsToast.show(Strings.get("copied"))
                     }, modifier = Modifier.size(32.dp)) {
-                        Icon(painterResource(R.drawable.ic_copy), Strings.get("copy"), tint = c.labelTertiary, modifier = Modifier.size(18.dp))
+                        Icon(painterResource(R.drawable.ic_copy), Strings.get("copy"), tint = c.labelTertiary, modifier = Modifier.size(14.dp))
                     }
                     Spacer(Modifier.weight(1f))
                 IconButton({
                     if (chatStore.canContinueReply(msg)) chatStore.continueReply(sessionId, msg.id)
                     else chatStore.regenerateReply(sessionId, msg.id)
                 }, modifier = Modifier.size(32.dp)) {
-                        Icon(painterResource(R.drawable.ic_refresh), null, tint = c.labelTertiary, modifier = Modifier.size(16.dp))
+                        Icon(painterResource(R.drawable.ic_refresh), null, tint = c.labelTertiary, modifier = Modifier.size(14.dp))
                     }
                 }
             }
@@ -1488,7 +1488,7 @@ fun AssistantView(
                 verticalAlignment = Alignment.CenterVertically) {
                 BranchSwitcher(sessionId, siblingIds, msg.id, chatStore)
                 Row(modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                 val clipboard = remember(ctx) {
                     ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -1503,7 +1503,7 @@ fun AssistantView(
                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("reply", txt))
                     DsToast.show(Strings.get("copied"))
                 }, modifier = Modifier.size(32.dp)) {
-                    Icon(painterResource(R.drawable.ic_copy), Strings.get("copy"), tint = c.labelTertiary, modifier = Modifier.size(18.dp))
+                    Icon(painterResource(R.drawable.ic_copy), Strings.get("copy"), tint = c.labelTertiary, modifier = Modifier.size(14.dp))
                 }
                 val liked = msg.reaction == "like"
                 val disliked = msg.reaction == "dislike"
@@ -1557,7 +1557,7 @@ fun AssistantView(
                                 io.github.lijiahua1024.dsnative.data.ReadAloud.Status.PLAYING)
                         } else {
                             Icon(painterResource(R.drawable.ic_speaker), Strings.get("ttsPlay"),
-                                tint = iconTint, modifier = Modifier.size(18.dp))
+                                tint = iconTint, modifier = Modifier.size(14.dp))
                         }
                     }
                 }
@@ -1574,11 +1574,11 @@ fun AssistantView(
                 ) {
                     Icon(painterResource(R.drawable.ic_data), Strings.get("usageTitle"),
                         tint = if (msg.usage != null) iconTint else iconTint.copy(alpha = 0.4f),
-                        modifier = Modifier.size(18.dp))
+                        modifier = Modifier.size(14.dp))
                 }
                 Spacer(Modifier.weight(1f))
                 IconButton({ chatStore.regenerateReply(sessionId, msg.id) }, modifier = Modifier.size(32.dp)) {
-                    Icon(painterResource(R.drawable.ic_refresh), Strings.get("regenerate"), tint = iconTint, modifier = Modifier.size(18.dp))
+                    Icon(painterResource(R.drawable.ic_refresh), Strings.get("regenerate"), tint = iconTint, modifier = Modifier.size(14.dp))
                 }
                 }
                 // ref .continueButton：outlined s（h32 pill 1px l2 border 14/22 w400），margin-left:auto
