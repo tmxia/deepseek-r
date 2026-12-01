@@ -1380,9 +1380,19 @@ fun AssistantView(
                 if (b is ReplyBlock.Tool) toolStep(b, toolById, sources, msg.status == ReplyStatus.STREAMING) else null
             }
         }
+        // 官方口径：一次回答正常结束后，已完成的检索/浏览步骤不再常驻正文，
+        // 正文前只留「已思考（用时 N 秒）」一行；步骤信息改由展开思考标题、
+        // 以及正文末尾的来源条查看。流式过程中、以及异常/中止时仍实时显示步骤，
+        // 便于判断卡在哪一步。
+        val foldSteps = msg.status == ReplyStatus.DONE &&
+            renderBlocks.any { it is ReplyBlock.Thinking }
         var prevWasStep = false
         var bi = 0
         while (bi < renderBlocks.size) {
+            if (foldSteps && renderBlocks[bi] is ReplyBlock.Tool) {
+                bi++
+                continue
+            }
             when (val block = renderBlocks[bi]) {
                 is ReplyBlock.Thinking -> ThinkingBlock(block, msg, foldThinking).also { prevWasStep = true }
                 is ReplyBlock.Text -> {
