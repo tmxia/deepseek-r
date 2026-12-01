@@ -333,8 +333,7 @@ private fun bottomMargin(n: Node, isLast: Boolean): Int = when (n) {
 }
 
 
-private class ViewportFollowRequestor(val request: (expanding: Boolean) -> Unit)
-private val LocalViewportFollow = compositionLocalOf<ViewportFollowRequestor?> { null }
+private val LocalListState = compositionLocalOf<LazyListState?> { null }
 
 @Composable
 fun MarkdownBody(
@@ -344,7 +343,6 @@ fun MarkdownBody(
     selectable: Boolean = false,
     fresh: Boolean = false,
     listState: LazyListState,
-    itemIndex: Int,
 ) {
     val c = DsTheme.colors
     
@@ -402,35 +400,6 @@ fun MarkdownBody(
     
     
     
-    var preExpandAnchor by remember(itemIndex) { mutableStateOf<Pair<Int, Int>?>(null) }
-    var followSeq by remember(itemIndex) { mutableStateOf(0) }
-    var followExpanding by remember(itemIndex) { mutableStateOf(true) }
-    LaunchedEffect(followSeq) {
-        if (followSeq == 0) return@LaunchedEffect
-        
-        
-        if (!followExpanding) {
-            val a = preExpandAnchor
-            DebugLog.log("foldAnchor", "collapse-effect idx=$itemIndex anchor=$a " +
-                "cur=(${listState.firstVisibleItemIndex},${listState.firstVisibleItemScrollOffset})")
-            a?.let { (idx, off) -> listState.restorePreExpandAnchor(idx, off) }
-            preExpandAnchor = null
-        }
-    }
-    val followRequestor = remember(itemIndex) {
-        ViewportFollowRequestor { expanding ->
-            val curIdx = listState.firstVisibleItemIndex
-            val curOff = listState.firstVisibleItemScrollOffset
-            if (expanding) {
-                preExpandAnchor = curIdx to curOff
-                DebugLog.log("foldAnchor", "expand idx=$itemIndex recordAnchor=($curIdx,$curOff)")
-            } else {
-                DebugLog.log("foldAnchor", "collapse idx=$itemIndex anchor=$preExpandAnchor cur=($curIdx,$curOff)")
-            }
-            followExpanding = expanding
-            followSeq++
-        }
-    }
     val content: @Composable () -> Unit = {
         Column(modifier) {
             parsedChunks.forEachIndexed { chunkIdx, chunk ->
@@ -451,7 +420,7 @@ fun MarkdownBody(
             }
         }
     }
-    CompositionLocalProvider(LocalViewportFollow provides followRequestor) {
+    CompositionLocalProvider(LocalListState provides listState) {
         if (selectable) {
             SelectionContainer { content() }
         } else {
@@ -587,7 +556,21 @@ private fun RenderBlock(
                 
                 
                 var collapsed by remember { mutableStateOf(!fresh) }
-                val followRequest = LocalViewportFollow.current?.request
+                val blockListState = LocalListState.current
+                // 每个代码块自持展开前锚点与还原协程：同一回复内多个代码块各自记录、各自还原，互不串扰。
+                var preExpandAnchor by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+                var followSeq by remember { mutableStateOf(0) }
+                var followExpanding by remember { mutableStateOf(true) }
+                LaunchedEffect(followSeq) {
+                    if (followSeq == 0) return@LaunchedEffect
+                    if (!followExpanding) {
+                        val a = preExpandAnchor
+                        DebugLog.log("foldAnchor", "code collapse-effect anchor=$a " +
+                            "cur=(${blockListState?.firstVisibleItemIndex},${blockListState?.firstVisibleItemScrollOffset})")
+                        a?.let { (idx, off) -> blockListState?.restorePreExpandAnchor(idx, off) }
+                        preExpandAnchor = null
+                    }
+                }
                 
                 
                 
@@ -633,9 +616,17 @@ private fun RenderBlock(
                                 .background(c.buttonElevatedFill)
                                 .clickable {
                                     val wasCollapsed = collapsed
+                                    val curIdx = blockListState?.firstVisibleItemIndex ?: 0
+                                    val curOff = blockListState?.firstVisibleItemScrollOffset ?: 0
+                                    if (wasCollapsed) {
+                                        preExpandAnchor = curIdx to curOff
+                                        DebugLog.log("foldAnchor", "code expand recordAnchor=($curIdx,$curOff)")
+                                    } else {
+                                        DebugLog.log("foldAnchor", "code collapse anchor=$preExpandAnchor cur=($curIdx,$curOff)")
+                                    }
+                                    followExpanding = wasCollapsed
+                                    followSeq++
                                     collapsed = !collapsed
-                                    
-                                    followRequest?.invoke(wasCollapsed)
                                 }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center,

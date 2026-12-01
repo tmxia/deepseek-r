@@ -458,7 +458,6 @@ fun SessionView(
                             siblingIds = siblingIdsByParent[msg.parentId].orEmpty(),
                             chatStore = chatStore,
                             listState = listState,
-                            itemIndex = absIndex,
                             isLast = absIndex == visible.size - 1,
                             fresh = isLatestTurn,
                             onOpenSettings = onOpenSettings,
@@ -1347,7 +1346,6 @@ fun AssistantView(
     siblingIds: List<String>,
     chatStore: ChatStore,
     listState: LazyListState,
-    itemIndex: Int,
     isLast: Boolean = false,
     fresh: Boolean = false,
     onOpenSettings: () -> Unit = {},
@@ -1426,7 +1424,7 @@ fun AssistantView(
                             streaming = msg.status == ReplyStatus.STREAMING,
                             fresh = fresh && index == 0,
                             listState = listState,
-                            itemIndex = itemIndex)
+                        )
                     }
                     prevWasStep = false
                 }
