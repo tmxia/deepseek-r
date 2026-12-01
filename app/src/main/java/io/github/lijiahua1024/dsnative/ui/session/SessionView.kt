@@ -542,6 +542,8 @@ fun SessionView(
                     }
             }
             LaunchedEffect(session?.id) {
+                var lastSize = -1
+                var lastGrowth = -1
                 snapshotFlow {
                     // 以窗口内的条数为准：列表只挂载 shown，和 visible 全量对不上。
                     val msgs = curShown
@@ -561,6 +563,12 @@ fun SessionView(
                     )
                 }.collect { snap ->
                     val size = snap[0]
+                    val growth = snap[1]
+                    // 本次是否由内容增长驱动（条数增加或正文/思考/工具块变长）；
+                    // 手动展开/收起折叠区只改高度，条数与增长键都不变，记为非增长。
+                    val grew = size > lastSize || growth > lastGrowth
+                    lastSize = size
+                    lastGrowth = growth
                     if (sticky && size > 0) {
                         val info = listState.layoutInfo
                         // 末条下标一律以列表实际布局的条目数为准：窗口化后顶部可能多一条
@@ -579,9 +587,13 @@ fun SessionView(
                             // 内容变矮（收起代码块/折叠区）不在这里处理：MarkdownBody 自己记了
                             // 展开前的锚点并在收起后还原，这里再强制贴底会和它互相拉扯，
                             // 表现为收起时整块内容跳一下。
-                        } else {
-                            FrameTrace.record("stickyJump", 0L, "last=${lastVis?.index} total=$total")
-                            if (total > 0) listState.scrollToItem(total - 1, Int.MAX_VALUE)
+                        } else if ((nearBottom || grew) && total > 0) {
+                            // 非末条且原本贴底、或确有内容增长时才回底。
+                            // 用户在历史轮手动展开/收起折叠区属于非增长且不在底部，
+                            // 不强制拽回底部；视口交由折叠锚点还原与列表自然锚定处理，
+                            // 否则收起后整块会被跳到底部，锚点还原协程也随条目滚出屏被中断。
+                            FrameTrace.record("stickyJump", 0L, "last=${lastVis?.index} total=$total grew=$grew")
+                            listState.scrollToItem(total - 1, Int.MAX_VALUE)
                         }
                     }
                 }
