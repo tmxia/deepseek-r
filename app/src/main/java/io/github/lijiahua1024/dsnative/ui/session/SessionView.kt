@@ -575,11 +575,10 @@ fun SessionView(
                                 // 耗时通道复用于记录单次跟随位移：快照 max 即最大单次溢出(px)，count 为触发次数。
                                 FrameTrace.record("stickyRawDelta", overflow.toLong(), "overflow=$overflow")
                                 listState.dispatchRawDelta(overflow.toFloat())
-                            } else if (overflow < -2) {
-                                // 内容变矮（收起代码块/折叠区）：底部被顶上来，跟随态下重新贴底。
-                                FrameTrace.record("stickyShrink", overflow.toLong(), "overflow=$overflow")
-                                listState.scrollToItem(total - 1, Int.MAX_VALUE)
                             }
+                            // 内容变矮（收起代码块/折叠区）不在这里处理：MarkdownBody 自己记了
+                            // 展开前的锚点并在收起后还原，这里再强制贴底会和它互相拉扯，
+                            // 表现为收起时整块内容跳一下。
                         } else {
                             FrameTrace.record("stickyJump", 0L, "last=${lastVis?.index} total=$total")
                             if (total > 0) listState.scrollToItem(total - 1, Int.MAX_VALUE)
