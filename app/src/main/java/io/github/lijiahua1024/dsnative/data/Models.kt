@@ -174,3 +174,20 @@ data class SessionSummary(
     val createdAt: Long,
     val updatedAt: Long,
 )
+
+private val PROJECT_NAME_RE = Regex(
+    """deepseek[-‑–—−_ ]?r(?![A-Za-z0-9]) ?""",
+    RegexOption.IGNORE_CASE,
+)
+
+/**
+ * 生成结果里不应保留当前工程名署名/前缀（如标题行 "deepseek-r 全面架构…"）。
+ * 渲染富文本与纯文本出口统一调用本函数剔除；兼容大小写、下划线/空格/各类连字符变体。
+ * 后向断言要求 r 后不接字母数字，避免误伤 deepseek_read_url / deepseek_web_search 等内部标识；
+ * token 后随的一个空格一并带走，避免标题/句中残留多余空白。
+ */
+internal fun stripProjectName(raw: String): String {
+    var s = PROJECT_NAME_RE.replace(raw, "")
+    s = s.replace(Regex("[ \\t]{2,}"), " ")
+    return s
+}

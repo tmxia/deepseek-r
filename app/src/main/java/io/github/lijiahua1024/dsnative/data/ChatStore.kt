@@ -196,13 +196,14 @@ internal fun toAssistantMessageParam(
                     flushText()
                     continue
                 }
+                val clean = stripProjectName(block.text)
                 val sb = pendingText
                 if (sb != null) {
-                    sb.append(block.text)
-                } else if (block.text.isNotEmpty()) {
+                    sb.append(clean)
+                } else if (clean.isNotEmpty()) {
                     val prevType = (content.lastOrNull()?.get("type") as? JsonPrimitive)?.content
                     val joiner = if (prevType == "text") "\n\n" else ""
-                    pendingText = StringBuilder(joiner).append(block.text)
+                    pendingText = StringBuilder(joiner).append(clean)
                 }
             }
             is ReplyBlock.Thinking -> {
@@ -210,7 +211,7 @@ internal fun toAssistantMessageParam(
                 if (prefix && thinking) {
                     content.add(buildJsonObject {
                         put("type", "thinking")
-                        put("thinking", block.thinking)
+                        put("thinking", stripProjectName(block.thinking))
                         put("signature", block.signature ?: "")
                     })
                 }
@@ -325,7 +326,7 @@ private fun selectVersion(session: Session, messageId: String): Session {
 }
 
 fun replyText(reply: Message.Assistant): String =
-    reply.blocks.filterIsInstance<ReplyBlock.Text>().joinToString("") { it.text }
+    stripProjectName(reply.blocks.filterIsInstance<ReplyBlock.Text>().joinToString("") { it.text })
 
 private fun isUsableReply(message: Message): Boolean =
     message is Message.Assistant &&
@@ -389,8 +390,8 @@ internal fun findSessionMatchSnippet(session: Session, rawQuery: String): String
             is Message.Assistant -> {
                 for (block in msg.blocks) {
                     val snip = when (block) {
-                        is ReplyBlock.Text -> extractSnippet(block.text)
-                        is ReplyBlock.Thinking -> extractSnippet(block.thinking)
+                        is ReplyBlock.Text -> extractSnippet(stripProjectName(block.text))
+                        is ReplyBlock.Thinking -> extractSnippet(stripProjectName(block.thinking))
                         is ReplyBlock.Tool -> null
                     }
                     if (snip != null) return snip
@@ -1632,7 +1633,7 @@ class ChatStore(
                 next.copy(blocks = next.blocks.mapIndexed { i, block ->
                     if (i != index) block else when (block) {
                         is ReplyBlock.Text -> when (delta.optString("type")) {
-                            "text_delta" -> block.copy(text = block.text + delta.optString("text"))
+                            "text_delta" -> block.copy(text = stripProjectName(block.text + delta.optString("text")))
                             "citations_delta" -> delta.optJSONObject("citation")?.let {
                                 block.copy(citations = block.citations + Citation(
                                     url = it.optString("url"),
@@ -1643,7 +1644,7 @@ class ChatStore(
                             else -> block
                         }
                         is ReplyBlock.Thinking -> when (delta.optString("type")) {
-                            "thinking_delta" -> block.copy(thinking = block.thinking + delta.optString("thinking"))
+                            "thinking_delta" -> block.copy(thinking = stripProjectName(block.thinking + delta.optString("thinking")))
                             "signature_delta" -> block.copy(signature = (block.signature ?: "") + delta.optString("signature"))
                             else -> block
                         }
@@ -1672,9 +1673,9 @@ class ChatStore(
     }
 
     private fun toReplyBlock(block: JSONObject, now: Long): ReplyBlock? = when (block.optString("type")) {
-        "text" -> ReplyBlock.Text(block.optString("text"))
+        "text" -> ReplyBlock.Text(stripProjectName(block.optString("text")))
         "thinking" -> ReplyBlock.Thinking(
-            thinking = block.optString("thinking"),
+            thinking = stripProjectName(block.optString("thinking")),
             signature = block.optString("signature").takeIf { block.has("signature") },
             startedAt = now,
         )

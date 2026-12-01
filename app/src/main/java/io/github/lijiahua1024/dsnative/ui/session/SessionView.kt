@@ -1424,7 +1424,8 @@ fun AssistantView(
                     // 超长正文按「段落边界 + 代码围栏」切段渲染：单段高度远低于
                     // Compose 1.7 Constraints 的 32766px 最小值上限，既不会崩也不会被裁掉，
                     // 也不需要套内层滚动。普通长度正文只有一段，行为完全不变。
-                    val chunks = remember(block.text) { chunkMarkdownText(block.text) }
+                    val cleanText = stripProjectName(block.text)
+                    val chunks = remember(cleanText) { chunkMarkdownText(cleanText) }
                     chunks.forEachIndexed { index, chunk ->
                         MarkdownBody(chunk,
                             Modifier.padding(top = if (index == 0 && prevWasStep) 5.dp else 0.dp),
@@ -1714,7 +1715,7 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
     }
     // 思考小步渐进释放（对齐官方 trickle）：store 全文是快速累积的目标值，这里按 tick 逐批
     // 追赶已显示长度，平稳期小步呈现、积压时加速追平；非流式 / 历史消息直接显示全文。
-    val thinkingFull = block.thinking
+    val thinkingFull = stripProjectName(block.thinking)
     val thinkingStreaming = msg.status == ReplyStatus.STREAMING
     var targetLen by remember(msg.id) { mutableStateOf(thinkingFull.length) }
     targetLen = thinkingFull.length

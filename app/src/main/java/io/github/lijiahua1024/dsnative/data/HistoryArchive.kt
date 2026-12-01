@@ -365,10 +365,11 @@ private fun assistantToFragments(message: Message.Assistant): JsonArray {
                     flushText()
                     pendingType = t
                 }
-                pendingBuf.append(if (usedWeb) citationRegex.replace(block.text, "") else block.text)
+                pendingBuf.append(stripProjectName(if (usedWeb) citationRegex.replace(block.text, "") else block.text))
             }
             is ReplyBlock.Thinking -> {
-                if (block.thinking.isNotEmpty()) {
+                val cleanThinking = stripProjectName(block.thinking)
+                if (cleanThinking.isNotEmpty()) {
                     flushText()
                     val elapsed: Double? = block.elapsedSeconds?.toDouble()
                         ?: if (block.startedAt != null && block.endedAt != null) {
@@ -376,7 +377,7 @@ private fun assistantToFragments(message: Message.Assistant): JsonArray {
                         } else null
                     out.add(buildJsonObject {
                         put("type", "THINK")
-                        put("content", block.thinking)
+                        put("content", cleanThinking)
                         if (elapsed != null) put("elapsed_secs", elapsed) else put("elapsed_secs", JsonNull)
                     })
                 }
@@ -599,7 +600,7 @@ private fun parseFragmentsToBlocks(fragments: JsonArray, msgId: String): List<Re
     }
     if (parsed.size == 1 && parsed[0].optStrOrNull("type") == "RESPONSE") {
         val c = (parsed[0]["content"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: ""
-        return listOf(ReplyBlock.Text(c))
+        return listOf(ReplyBlock.Text(stripProjectName(c)))
     }
     val searchKind = if (parsed.any {
             val t = it.optStrOrNull("type")
@@ -610,15 +611,15 @@ private fun parseFragmentsToBlocks(fragments: JsonArray, msgId: String): List<Re
     parsed.forEachIndexed { idx, frag ->
         val id = "history-$msgId-$idx"
         when (frag.optStrOrNull("type")) {
-            "RESPONSE" -> blocks.add(ReplyBlock.Text(frag.reqStr("content")))
-            "TEMPLATE_RESPONSE" -> blocks.add(ReplyBlock.Text(frag.reqStr("content"), isTemplate = true))
+            "RESPONSE" -> blocks.add(ReplyBlock.Text(stripProjectName(frag.reqStr("content"))))
+            "TEMPLATE_RESPONSE" -> blocks.add(ReplyBlock.Text(stripProjectName(frag.reqStr("content")), isTemplate = true))
             "THINK" -> {
                 val secsEl = frag["elapsed_secs"]
                 val secs = if (secsEl == null || secsEl is JsonNull) null else {
                     val d = frag.reqNumber("elapsed_secs")
                     kotlin.math.round(d).toLong()
                 }
-                blocks.add(ReplyBlock.Thinking(thinking = frag.reqStr("content"), elapsedSeconds = secs))
+                blocks.add(ReplyBlock.Thinking(thinking = stripProjectName(frag.reqStr("content")), elapsedSeconds = secs))
             }
             "TOOL_SEARCH" -> {
                 val queries = frag.reqArr("queries").map {

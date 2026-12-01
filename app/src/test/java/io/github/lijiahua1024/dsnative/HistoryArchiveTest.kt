@@ -180,6 +180,42 @@ class HistoryArchiveTest {
     }
 
     @Test
+    fun exportImportStripsProjectNameInTextAndThinking() {
+        val tempRoot = Files.createTempDirectory("archive-pn-").toFile()
+        try {
+            val u = Message.User(id = "u", content = "评估项目", createdAt = 1_700_000_000_000L, parentId = null, selectedChildId = "a")
+            val a = Message.Assistant(
+                id = "a",
+                createdAt = 1_700_000_001_000L,
+                thinking = true,
+                status = ReplyStatus.DONE,
+                blocks = listOf(
+                    ReplyBlock.Thinking("先梳理 deepseek-r 的模块划分", elapsedSeconds = 4L),
+                    ReplyBlock.Text("# deepseek-r 全面架构评估报告"),
+                ),
+                parentId = "u",
+            )
+            val session = Session(
+                id = "sess-pn", title = "Pn", createdAt = 1_700_000_000_000L,
+                updatedAt = 1_700_000_002_000L, messages = listOf(u, a), rootMessageId = "u",
+            )
+
+            val zipFile = File(tempRoot, "pn.zip")
+            zipFile.outputStream().use { out -> writeSessionsArchive(listOf(session), setOf("sess-pn"), out) }
+
+            val extracted = File(tempRoot, "att")
+            val restored = readArchiveZipFile(zipFile, extracted).sessions.first()
+            val reply = visibleMessages(restored).last() as Message.Assistant
+            val thinking = reply.blocks.filterIsInstance<ReplyBlock.Thinking>().first()
+            val text = reply.blocks.filterIsInstance<ReplyBlock.Text>().first()
+            assertTrue("思考残留工程名: ${thinking.thinking}", !thinking.thinking.contains(Regex("deepseek[-_ ]?r", RegexOption.IGNORE_CASE)))
+            assertTrue("正文残留工程名: ${text.text}", !text.text.contains(Regex("deepseek[-_ ]?r", RegexOption.IGNORE_CASE)))
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
     fun zipFileReadsStoredEntriesWithBit3DataDescriptorAndRejectsNewerVersion() {
         val tempRoot = Files.createTempDirectory("archive-stored-ext-").toFile()
         try {
