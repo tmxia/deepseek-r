@@ -619,6 +619,14 @@ fun SessionView(
         )
     }
     }
+    // 系统返回键 / 返回手势：这几处浮层原本只能点关闭按钮退出（或点遮罩）。
+    // 按声明顺序注册、后注册者优先，所以从最下层开始写，预览放最后。
+    // sourcesPanel 的返回在面板内部处理（要带动画），这里不重复注册。
+    androidx.activity.compose.BackHandler(enabled = billPanel != null) { billPanel = null }
+    androidx.activity.compose.BackHandler(enabled = bubbleMenu != null) { bubbleMenu = null }
+    androidx.activity.compose.BackHandler(enabled = assistantMenu != null) { assistantMenu = null }
+    // 分享面板、反馈面板、划词浮层自己已有 PredictiveBackHandler（带跟手动效），这里不重复注册。
+    androidx.activity.compose.BackHandler(enabled = previewRequest != null) { previewRequest = null }
     sourcesPanel?.let { SearchSourcesPanel(it, numbered = true) { sourcesPanel = null } }
     billPanel?.let { (bmsg, ctxTokens) -> UsageBillPanel(bmsg, ctxTokens) { billPanel = null } }
     val voiceStatus by VoiceInput.status.collectAsState()
