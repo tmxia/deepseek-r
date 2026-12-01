@@ -2009,17 +2009,26 @@ internal fun chunkMarkdownText(text: String, maxChars: Int = CHUNK_TARGET_CHARS)
     val out = ArrayList<String>()
     val sb = StringBuilder()
     var openFence: String? = null
+    // 表格连续行整体视为不可切分单元：若在表格中部切断，后一块缺表头/分隔行，
+    // 单独解析不会被识别为表格，整段退化成裸露 | 竖线的普通段落。
+    var inTable = false
     for (line in text.split('\n')) {
         val isFence = line.trimStart().startsWith("```")
         if (isFence) openFence = if (openFence == null) line else null
+        val isTableLine = line.trimStart().startsWith("|")
+        if (isTableLine) inTable = true
+        else if (line.isNotBlank()) inTable = false
         sb.append(line).append('\n')
-        if (sb.length >= maxChars && !isFence) {
+        // 表格内即使超长也不切；仅当单块膨胀到阈值 3 倍这种极端情况才兜底放开，避免单块超高。
+        val tableOverflow = inTable && sb.length >= maxChars * 3
+        if (sb.length >= maxChars && !isFence && (!inTable || tableOverflow)) {
             val closed = openFence
             if (closed != null) sb.append("```")
             val piece = sb.toString().trim('\n')
             if (piece.isNotEmpty()) out.add(piece)
             sb.setLength(0)
             if (closed != null) sb.append(closed).append('\n')
+            inTable = false
         }
     }
     val rest = sb.toString().trim('\n')

@@ -1011,16 +1011,17 @@ private fun RenderTableGrid(
 
         Column(
             Modifier
-                .fillMaxWidth()
-                .then(if (needHScroll) Modifier.excludeFromDrawerGesture().horizontalScroll(tableScroll) else Modifier),
+                .then(if (needHScroll) Modifier.excludeFromDrawerGesture().horizontalScroll(tableScroll) else Modifier.fillMaxWidth()),
         ) {
             rows.forEachIndexed { rIdx, (isHeader, rowCells) ->
                 // 不再用 IntrinsicSize.Max 做等高：固有（max-intrinsic）测量会在最窄宽度下
                 // 把长段落重排为爆炸高度并带入 Constraints 打包，触发位宽越界闪退。行高由
                 // Row wrap-content 取最高单元格，行背景整行铺色；单元格顶对齐。
+                // 宽表横向滚动时 Row 不 fillMaxWidth，否则行宽被锁死屏宽、超出列被裁切；
+                // 仅非滚动的窄表铺满整行。
                 Row(
                     Modifier
-                        .fillMaxWidth()
+                        .then(if (needHScroll) Modifier else Modifier.fillMaxWidth())
                         .background(if (isHeader) headerBg else bodyBg),
                 ) {
                     for (colIdx in 0 until cols) {
