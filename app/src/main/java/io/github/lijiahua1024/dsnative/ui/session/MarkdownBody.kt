@@ -247,7 +247,10 @@ internal fun addedHasNewMarkup(prevText: String, rawChunk: String): Boolean {
 
 private fun getParsedMarkdownChunk(rawChunk: String, streaming: Boolean): ParsedMarkdownChunk {
     synchronized(markdownChunkCache) {
-        markdownChunkCache.get(rawChunk)?.let { return it }
+        markdownChunkCache.get(rawChunk)?.let {
+            FrameTrace.record("mdCacheHit", 1L)
+            return it
+        }
     }
 
 
@@ -260,12 +263,16 @@ private fun getParsedMarkdownChunk(rawChunk: String, streaming: Boolean): Parsed
                 prefixIsClosed(prevText) &&
                 !addedHasNewMarkup(prevText, rawChunk)
             ) {
+                FrameTrace.record("mdReuse", 1L)
                 return prevParsed
             }
         }
     }
+    FrameTrace.record("mdCacheMiss", 1L)
+    val parseT0 = System.nanoTime()
     val prep = preprocessMarkdownMath(rawChunk)
     val doc = parser.parse(prep.markdown)
+    FrameTrace.record("mdParseMs", System.nanoTime() - parseT0)
     val blocks = ArrayList<Node>()
     var cur = doc.firstChild
     while (cur != null) {
@@ -427,8 +434,9 @@ fun MarkdownBody(
     
     
     
-    val heldText = parsedChunks.joinToString("") { it.source }
-    val rawTail = if (text.length > heldText.length) text.substring(heldText.length) else ""
+    // heldText 仅用于取切点长度：累加各块长度即可，避免每重组把整段正文拼回成字符串。
+    val heldLen = parsedChunks.sumOf { it.source.length }
+    val rawTail = if (text.length > heldLen) text.substring(heldLen) else ""
     if (text.contains("[citation:") || text.contains("**")) {
         val desc = parsedChunks.flatMap { it.blocks }.joinToString(",") { b ->
             when (b) {
