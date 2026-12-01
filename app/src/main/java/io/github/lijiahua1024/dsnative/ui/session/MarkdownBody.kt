@@ -418,17 +418,18 @@ fun MarkdownBody(
     
     var asyncChunks by remember { mutableStateOf<List<ParsedMarkdownChunk>?>(null) }
     LaunchedEffect(text, streaming) {
-        val t0 = System.nanoTime()
         val chunks = withContext(Dispatchers.Default) {
+            val bgT0 = System.nanoTime()
             val splitT0 = System.nanoTime()
             val parts = splitMarkdownChunks(text)
             FrameTrace.record("mdSplitMs", System.nanoTime() - splitT0)
             val mapT0 = System.nanoTime()
-            parts.map { getParsedMarkdownChunk(it, streaming) }.also {
+            val res = parts.map { getParsedMarkdownChunk(it, streaming) }.also {
                 FrameTrace.record("mdParseMapMs", System.nanoTime() - mapT0)
             }
+            FrameTrace.record("mdBgParse", System.nanoTime() - bgT0, "len=${text.length}")
+            res
         }
-        FrameTrace.record("mdBgParse", System.nanoTime() - t0, "len=${text.length}")
         asyncChunks = chunks
     }
     val parsedChunks = asyncChunks ?: run {
