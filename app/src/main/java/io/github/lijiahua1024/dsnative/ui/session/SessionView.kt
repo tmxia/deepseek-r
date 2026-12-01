@@ -1398,48 +1398,14 @@ fun AssistantView(
     ) {
     CompositionLocalProvider(LocalSources provides sources) {
         val renderBlocks = remember(msg.blocks, sources) { withCitationMarkers(msg.blocks, sources) }
-        // 工具块互查映射按整组 blocks 构建一次，避免每个 Tool 条目重组时全表扫描。
-        val toolById = remember(msg.blocks) { toolByIdMap(msg.blocks) }
-        // 每个工具块的解析结果先整体算一次，便于把「连续同类型步骤」合并展示。
-        val steps = remember(renderBlocks, toolById, sources, msg.status) {
-            renderBlocks.map { b ->
-                if (b is ReplyBlock.Tool) toolStep(b, toolById, sources, msg.status == ReplyStatus.STREAMING) else null
-            }
-        }
-        // 连续多次「打开页面」合并成一条：官方是一条「已浏览 N 个页面」+ 叠层图标，
-        // 逐个渲染会把多次调用堆成多行，把正文挤到很下面。
-        val displaySteps = remember(steps) {
-            val out = ArrayList<ToolStep>()
-            var i = 0
-            while (i < steps.size) {
-                val s = steps[i]
-                if (s is ToolStep.Open && s.status == ToolStatus.DONE && s.sources.isNotEmpty()) {
-                    val merged = ArrayList(s.sources)
-                    var j = i + 1
-                    while (j < steps.size) {
-                        val n = steps[j]
-                        if (n is ToolStep.Open && n.status == ToolStatus.DONE && n.sources.isNotEmpty()) {
-                            merged.addAll(n.sources)
-                            j++
-                        } else break
-                    }
-                    out.add(s.copy(sources = merged.distinctBy { it.url }))
-                    i = j
-                } else {
-                    if (s != null) out.add(s)
-                    i++
-                }
-            }
-            out
-        }
-        // 官方口径：检索/浏览步骤不常驻正文，正文前只留「正在/已思考」标题；
-        // 步骤收进思考展开区，以及正文末尾的来源条回看。流式过程中也不再逐条铺开。
+        // 官方口径：检索/浏览步骤不在正文、也不在思考展开区显示；来源统一由正文末尾的
+        // 来源条汇总回看。Tool 块整体跳过，不逐条铺开搜索/浏览过程。
         var prevWasStep = false
         var bi = 0
         while (bi < renderBlocks.size) {
             when (val block = renderBlocks[bi]) {
                 is ReplyBlock.Tool -> { bi++; continue }
-                is ReplyBlock.Thinking -> ThinkingBlock(block, msg, foldThinking, displaySteps, openSources).also { prevWasStep = true }
+                is ReplyBlock.Thinking -> ThinkingBlock(block, msg, foldThinking).also { prevWasStep = true }
                 is ReplyBlock.Text -> {
                     // 超长正文按「段落边界 + 代码围栏」切段渲染：单段高度远低于
                     // Compose 1.7 Constraints 的 32766px 最小值上限，既不会崩也不会被裁掉，
@@ -1687,13 +1653,7 @@ internal fun defaultThinkingExpanded(foldThinking: Boolean, hasResponse: Boolean
     !foldThinking || !hasResponse
 
 @Composable
-fun ThinkingBlock(
-    block: ReplyBlock.Thinking,
-    msg: Message.Assistant,
-    foldThinking: Boolean = true,
-    steps: List<ToolStep> = emptyList(),
-    onOpenSources: (List<Source>) -> Unit = {},
-) {
+fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinking: Boolean = true) {
     val c = DsTheme.colors
     val hasResponse =
         msg.blocks.any { it is ReplyBlock.Text && it.text.isNotEmpty() }
@@ -1889,17 +1849,6 @@ fun ThinkingBlock(
                                     softWrap = true,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
                                 )
-                                if (steps.isNotEmpty()) {
-                                    Spacer(Modifier.height(6.dp))
-                                    steps.forEach { step ->
-                                        when (step) {
-                                            is ToolStep.Search -> SearchStepRow(step, onOpenSources, stopped = msg.status == ReplyStatus.STOPPED)
-                                            is ToolStep.Open -> OpenStepRow(step, onOpenSources)
-                                            is ToolStep.Find -> FindStepRow(step)
-                                            is ToolStep.ReadLink -> if (step.status == ToolStatus.WIP) ReadLinkStepRow(step)
-                                        }
-                                    }
-                                }
                             }
                             // ref .previewFade：预览超出时底部渐变淡出到会话背景
                             if (inPreview && previewOverflow) {
