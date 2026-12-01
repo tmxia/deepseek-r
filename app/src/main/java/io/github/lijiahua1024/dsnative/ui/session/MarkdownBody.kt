@@ -391,6 +391,7 @@ fun MarkdownBody(
     val recomp = remember { intArrayOf(0) }
     recomp[0]++
     FrameTrace.record("mdBodyRecomp", 1L, "n=${recomp[0]}")
+    val recompT0 = System.nanoTime()
     val baseUriHandler = LocalUriHandler.current
     val linkCtx = androidx.compose.ui.platform.LocalContext.current
     val dark = c.dark
@@ -419,7 +420,13 @@ fun MarkdownBody(
     LaunchedEffect(text, streaming) {
         val t0 = System.nanoTime()
         val chunks = withContext(Dispatchers.Default) {
-            splitMarkdownChunks(text).map { getParsedMarkdownChunk(it, streaming) }
+            val splitT0 = System.nanoTime()
+            val parts = splitMarkdownChunks(text)
+            FrameTrace.record("mdSplitMs", System.nanoTime() - splitT0)
+            val mapT0 = System.nanoTime()
+            parts.map { getParsedMarkdownChunk(it, streaming) }.also {
+                FrameTrace.record("mdParseMapMs", System.nanoTime() - mapT0)
+            }
         }
         FrameTrace.record("mdBgParse", System.nanoTime() - t0, "len=${text.length}")
         asyncChunks = chunks
@@ -491,6 +498,7 @@ fun MarkdownBody(
             content()
         }
     }
+    FrameTrace.record("mdBodyRecompMs", System.nanoTime() - recompT0)
 }
 
 @Composable
