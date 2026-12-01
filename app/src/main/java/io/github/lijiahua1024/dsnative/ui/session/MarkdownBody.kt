@@ -211,20 +211,39 @@ private fun prefixIsClosed(text: String): Boolean {
     return fenceCount % 2 == 0
 }
 
+// 流式复用上一版 AST 前，检查本次新增尾部是否接续出了新的 markdown 结构
+// （表格行 / 标题 / 代码围栏 / 分隔线 / 列表前缀）。若出现，上一版的开放段落
+// 即将被升级成表格、代码块等结构，复用上一版 AST 会让这些结构在流式期间无法
+// 成形，退化成裸露的 | 竖线或符号；此时必须放弃复用、对当前文本重新解析。
+internal fun addedHasNewMarkup(prevText: String, rawChunk: String): Boolean {
+    val added = if (rawChunk.length > prevText.length) rawChunk.substring(prevText.length) else rawChunk
+    for (raw in added.lineSequence()) {
+        val t = raw.trimStart()
+        if (t.isEmpty()) continue
+        if (t.startsWith("|") || t.startsWith("#") ||
+            t.startsWith("```") || t.startsWith("~~~") ||
+            t == "---" || t == "***" || t == "___" ||
+            ORDERED_LIST_PREFIX_RE.matches(t) ||
+            t.startsWith("- ") || t.startsWith("* ")
+        ) return true
+    }
+    return false
+}
+
 private fun getParsedMarkdownChunk(rawChunk: String, streaming: Boolean): ParsedMarkdownChunk {
     synchronized(markdownChunkCache) {
         markdownChunkCache.get(rawChunk)?.let { return it }
     }
-    
-    
-    
-    
+
+
+
     if (streaming) {
         lastChunk?.let { (prevText, prevParsed) ->
             if (prevText.length >= 64 &&
                 rawChunk.length > prevText.length &&
                 rawChunk.startsWith(prevText) &&
-                prefixIsClosed(prevText)
+                prefixIsClosed(prevText) &&
+                !addedHasNewMarkup(prevText, rawChunk)
             ) {
                 return prevParsed
             }
