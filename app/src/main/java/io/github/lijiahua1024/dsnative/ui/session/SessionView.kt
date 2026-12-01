@@ -1369,10 +1369,20 @@ fun AssistantView(
     recomp[0]++
     FrameTrace.record("assistantRecomp", 1L, "n=${recomp[0]}")
     val ctx = LocalContext.current
-    val sources = remember(msg.blocks) { searchSources(msg.blocks) }
+    val sources = remember(msg.blocks) {
+        val t0 = System.nanoTime()
+        val r = searchSources(msg.blocks)
+        FrameTrace.record("srcSearch", System.nanoTime() - t0)
+        r
+    }
     val openSources = LocalOpenSources.current
     val hasFinishedReply = (msg.status == ReplyStatus.DONE || msg.status == ReplyStatus.STOPPED) &&
-        replyText(msg).isNotEmpty()
+        run {
+            val t0 = System.nanoTime()
+            val ok = replyText(msg).isNotEmpty()
+            FrameTrace.record("replyText", System.nanoTime() - t0)
+            ok
+        }
     val coordsRef = remember { CoordsRef() }
     Column(
         Modifier
@@ -1398,7 +1408,10 @@ fun AssistantView(
     ) {
     CompositionLocalProvider(LocalSources provides sources) {
         val renderBlocks = remember(msg.blocks, sources) {
-            withCitationMarkers(mergeAdjacentText(msg.blocks), sources)
+            val t0 = System.nanoTime()
+            val r = withCitationMarkers(mergeAdjacentText(msg.blocks), sources)
+            FrameTrace.record("renderBlocks", System.nanoTime() - t0)
+            r
         }
         if (msg.status != ReplyStatus.STREAMING) {
             fun summ(i: Int, b: ReplyBlock): String = when (b) {

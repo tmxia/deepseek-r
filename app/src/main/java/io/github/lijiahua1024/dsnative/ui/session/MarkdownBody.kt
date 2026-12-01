@@ -437,7 +437,8 @@ fun MarkdownBody(
     // heldText 仅用于取切点长度：累加各块长度即可，避免每重组把整段正文拼回成字符串。
     val heldLen = parsedChunks.sumOf { it.source.length }
     val rawTail = if (text.length > heldLen) text.substring(heldLen) else ""
-    if (text.contains("[citation:") || text.contains("**")) {
+    // 诊断块类型串仅在调试模式下拼接；关闭调试时含 ** 的常规正文也不应每帧 flatMap+joinToString 拼串丢弃。
+    if (DebugLog.enabled && (text.contains("[citation:") || text.contains("**"))) {
         val desc = parsedChunks.flatMap { it.blocks }.joinToString(",") { b ->
             when (b) {
                 is TableBlock -> "T"
