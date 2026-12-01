@@ -1330,7 +1330,9 @@ private fun inlineText(
                 for (m in CITE_RE.findAll(ch.literal)) {
                     hit = true
                     if (m.range.first > pos) append(ch.literal.substring(pos, m.range.first))
-                    appendInlineContent("cite_" + m.groupValues[1], m.value)
+                    // 备用文本只放编号，不带 [citation:N] 骨架；长字面在角标折行/缺键
+                    // 回退时会被当普通文本折出裸标记。命中占位由胶囊组件替换。
+                    appendInlineContent("cite_" + m.groupValues[1], m.groupValues[1])
                     pos = m.range.last + 1
                 }
                 if (!hit || pos < ch.literal.length) append(ch.literal.substring(pos))
