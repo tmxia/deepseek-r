@@ -126,6 +126,21 @@ private val mathBlock = Regex("\\$\\$([\\s\\S]+?)\\$\\$")
 
 private val CITE_RE = Regex("\\[citation:(\\d+)\\]")
 
+// 流式复用旧 AST 时，未覆盖的新增尾部走纯文本兜底；这一段常是被截断在半截的
+// citation 标记链（如 itation:70][citation:31]）。兜底文本不经过 inlineText 的角标
+// 替换，直接渲染会裸出 [citation:] 骨架。这里剥除完整标记与尾部残骸，保留其余正文。
+internal fun stripCitationMarkup(raw: String): String {
+    var s = CITE_RE.replace(raw, "")
+    val tailRe = Regex("""[a-z0-9:\[\]]+$""")
+    val debrisRe = Regex("""citation|:\d|\[|\]|:""")
+    while (true) {
+        val m = tailRe.find(s) ?: break
+        if (!debrisRe.containsMatchIn(m.value)) break
+        s = s.removeSuffix(m.value)
+    }
+    return s
+}
+
 
 
 private val dsLineStyle = LineHeightStyle(
@@ -450,8 +465,9 @@ fun MarkdownBody(
                     RenderMarkdownChunk(chunk, c, uriHandler, tailStreaming, fresh)
                 }
             }
-            if (rawTail.isNotEmpty()) {
-                ParagraphText(androidx.compose.ui.text.AnnotatedString(rawTail), c)
+            val cleanedTail = stripCitationMarkup(rawTail)
+            if (cleanedTail.isNotEmpty()) {
+                ParagraphText(androidx.compose.ui.text.AnnotatedString(cleanedTail), c)
             }
         }
     }
