@@ -546,30 +546,43 @@ fun SessionView(
                     // 以窗口内的条数为准：列表只挂载 shown，和 visible 全量对不上。
                     val msgs = curShown
                     val last = msgs.lastOrNull() as? Message.Assistant
-                    val lastVis = listState.layoutInfo.visibleItemsInfo.lastOrNull()
-                    val atEnd = lastVis != null && listState.layoutInfo.totalItemsCount > 0 &&
-                        lastVis.index == listState.layoutInfo.totalItemsCount - 1 &&
-                        (lastVis.offset + lastVis.size - listState.layoutInfo.viewportEndOffset) < stickyPx
-                    Triple(
+                    val info = listState.layoutInfo
+                    val lastVis = info.visibleItemsInfo.lastOrNull()
+                    val atEnd = lastVis != null && info.totalItemsCount > 0 &&
+                        lastVis.index == info.totalItemsCount - 1 &&
+                        (lastVis.offset + lastVis.size - info.viewportEndOffset) < stickyPx
+                    listOf(
                         msgs.size,
                         last?.let { replyGrowthKey(it) } ?: 0,
-                        atEnd,
+                        if (atEnd) 1 else 0,
+                        // 末条的“下标 + 实测高度”也进快照：手动收起代码块/折叠区只改高度，
+                        // 条数与正文文本都不变，不带进来这次变化就发不出，视口不会跟着贴底。
+                        lastVis?.let { it.index * 1_000_000 + it.size } ?: -1,
                     )
-                }.collect { (size, _, _) ->
+                }.collect { snap ->
+                    val size = snap[0]
                     if (sticky && size > 0) {
                         val info = listState.layoutInfo
+                        // 末条下标一律以列表实际布局的条目数为准：窗口化后顶部可能多一条
+                        // 「加载更早」行，用它去和 shown.size 比较会永远差 1，导致每帧都走
+                        // 跳转分支（日志里 total=81 却反复 stickyJump last=80），
+                        // 收起代码块、流式增长时视口就跟不上底部。
+                        val total = info.totalItemsCount
                         val lastVis = info.visibleItemsInfo.lastOrNull()
-                        if (lastVis != null && lastVis.index == size - 1 && info.totalItemsCount == size) {
-                            // size 已是 shown 的条数，index 与 totalItemsCount 同坐标系。
+                        if (lastVis != null && total > 0 && lastVis.index == total - 1) {
                             val overflow = (lastVis.offset + lastVis.size - info.viewportEndOffset) + info.afterContentPadding
                             if (overflow > 2) {
                                 // 耗时通道复用于记录单次跟随位移：快照 max 即最大单次溢出(px)，count 为触发次数。
                                 FrameTrace.record("stickyRawDelta", overflow.toLong(), "overflow=$overflow")
                                 listState.dispatchRawDelta(overflow.toFloat())
+                            } else if (overflow < -2) {
+                                // 内容变矮（收起代码块/折叠区）：底部被顶上来，跟随态下重新贴底。
+                                FrameTrace.record("stickyShrink", overflow.toLong(), "overflow=$overflow")
+                                listState.scrollToItem(total - 1, Int.MAX_VALUE)
                             }
                         } else {
-                            FrameTrace.record("stickyJump", 0L, "last=${lastVis?.index}")
-                            listState.scrollToItem(size - 1, Int.MAX_VALUE)
+                            FrameTrace.record("stickyJump", 0L, "last=${lastVis?.index} total=$total")
+                            if (total > 0) listState.scrollToItem(total - 1, Int.MAX_VALUE)
                         }
                     }
                 }
@@ -581,7 +594,9 @@ fun SessionView(
                 sticky = true
                 val msgs = curShown
                 if (msgs.isNotEmpty()) {
-                    listState.scrollToItem(msgs.size - 1, Int.MAX_VALUE)
+                    // 顶部有「加载更早」行时，消息整体下移一位，末条下标要加回这一位。
+                    val topExtra = if (windowStart > 0) 1 else 0
+                    listState.scrollToItem(msgs.size - 1 + topExtra, Int.MAX_VALUE)
                 }
                 bottomPositioned = true
             }
