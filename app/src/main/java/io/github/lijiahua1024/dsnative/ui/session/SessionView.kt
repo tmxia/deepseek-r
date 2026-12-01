@@ -1406,21 +1406,40 @@ fun AssistantView(
                 if (b is ReplyBlock.Tool) toolStep(b, toolById, sources, msg.status == ReplyStatus.STREAMING) else null
             }
         }
-        // 官方口径：一次回答正常结束后，已完成的检索/浏览步骤不再常驻正文，
-        // 正文前只留「已思考（用时 N 秒）」一行；步骤信息改由展开思考标题、
-        // 以及正文末尾的来源条查看。流式过程中、以及异常/中止时仍实时显示步骤，
-        // 便于判断卡在哪一步。
-        val foldSteps = msg.status == ReplyStatus.DONE &&
-            renderBlocks.any { it is ReplyBlock.Thinking }
+        // 连续多次「打开页面」合并成一条：官方是一条「已浏览 N 个页面」+ 叠层图标，
+        // 逐个渲染会把多次调用堆成多行，把正文挤到很下面。
+        val displaySteps = remember(steps) {
+            val out = ArrayList<ToolStep>()
+            var i = 0
+            while (i < steps.size) {
+                val s = steps[i]
+                if (s is ToolStep.Open && s.status == ToolStatus.DONE && s.sources.isNotEmpty()) {
+                    val merged = ArrayList(s.sources)
+                    var j = i + 1
+                    while (j < steps.size) {
+                        val n = steps[j]
+                        if (n is ToolStep.Open && n.status == ToolStatus.DONE && n.sources.isNotEmpty()) {
+                            merged.addAll(n.sources)
+                            j++
+                        } else break
+                    }
+                    out.add(s.copy(sources = merged.distinctBy { it.url }))
+                    i = j
+                } else {
+                    if (s != null) out.add(s)
+                    i++
+                }
+            }
+            out
+        }
+        // 官方口径：检索/浏览步骤不常驻正文，正文前只留「正在/已思考」标题；
+        // 步骤收进思考展开区，以及正文末尾的来源条回看。流式过程中也不再逐条铺开。
         var prevWasStep = false
         var bi = 0
         while (bi < renderBlocks.size) {
-            if (foldSteps && renderBlocks[bi] is ReplyBlock.Tool) {
-                bi++
-                continue
-            }
             when (val block = renderBlocks[bi]) {
-                is ReplyBlock.Thinking -> ThinkingBlock(block, msg, foldThinking).also { prevWasStep = true }
+                is ReplyBlock.Tool -> { bi++; continue }
+                is ReplyBlock.Thinking -> ThinkingBlock(block, msg, foldThinking, displaySteps, openSources).also { prevWasStep = true }
                 is ReplyBlock.Text -> {
                     // 超长正文按「段落边界 + 代码围栏」切段渲染：单段高度远低于
                     // Compose 1.7 Constraints 的 32766px 最小值上限，既不会崩也不会被裁掉，
@@ -1436,36 +1455,6 @@ fun AssistantView(
                         )
                     }
                     prevWasStep = false
-                }
-                is ReplyBlock.Tool -> {
-                    val step = steps[bi]
-                    // 连续多次「打开页面」合并成一条：官方是一条「已浏览 N 个页面」+ 叠层图标，
-                    // 逐个渲染会把 6 次调用堆成 6 行「已浏览 1 个页面」，把正文挤到很下面。
-                    if (step is ToolStep.Open && step.status == ToolStatus.DONE && step.sources.isNotEmpty()) {
-                        val merged = ArrayList(step.sources)
-                        var next = bi + 1
-                        while (next < renderBlocks.size) {
-                            val s = steps[next]
-                            if (s is ToolStep.Open && s.status == ToolStatus.DONE && s.sources.isNotEmpty()) {
-                                merged.addAll(s.sources)
-                                next++
-                            } else break
-                        }
-                        val deduped = merged.distinctBy { it.url }
-                        OpenStepRow(step.copy(sources = deduped), openSources)
-                        prevWasStep = true
-                        bi = next
-                        continue
-                    }
-                    when (step) {
-                        is ToolStep.Search -> { SearchStepRow(step, openSources, stopped = msg.status == ReplyStatus.STOPPED); prevWasStep = true }
-                        is ToolStep.Open -> { OpenStepRow(step, openSources); prevWasStep = true }
-                        is ToolStep.Find -> { FindStepRow(step); prevWasStep = true }
-                        is ToolStep.ReadLink -> if (step.status == ToolStatus.WIP) {
-                            ReadLinkStepRow(step); prevWasStep = true
-                        }
-                        null -> {}
-                    }
                 }
             }
             bi++
@@ -1698,7 +1687,13 @@ internal fun defaultThinkingExpanded(foldThinking: Boolean, hasResponse: Boolean
     !foldThinking || !hasResponse
 
 @Composable
-fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinking: Boolean = true) {
+fun ThinkingBlock(
+    block: ReplyBlock.Thinking,
+    msg: Message.Assistant,
+    foldThinking: Boolean = true,
+    steps: List<ToolStep> = emptyList(),
+    onOpenSources: (List<Source>) -> Unit = {},
+) {
     val c = DsTheme.colors
     val hasResponse =
         msg.blocks.any { it is ReplyBlock.Text && it.text.isNotEmpty() }
@@ -1894,6 +1889,17 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
                                     softWrap = true,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
                                 )
+                                if (steps.isNotEmpty()) {
+                                    Spacer(Modifier.height(6.dp))
+                                    steps.forEach { step ->
+                                        when (step) {
+                                            is ToolStep.Search -> SearchStepRow(step, onOpenSources, stopped = msg.status == ReplyStatus.STOPPED)
+                                            is ToolStep.Open -> OpenStepRow(step, onOpenSources)
+                                            is ToolStep.Find -> FindStepRow(step)
+                                            is ToolStep.ReadLink -> if (step.status == ToolStatus.WIP) ReadLinkStepRow(step)
+                                        }
+                                    }
+                                }
                             }
                             // ref .previewFade：预览超出时底部渐变淡出到会话背景
                             if (inPreview && previewOverflow) {
