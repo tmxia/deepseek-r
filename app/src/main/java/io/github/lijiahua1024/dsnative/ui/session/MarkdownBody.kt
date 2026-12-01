@@ -421,7 +421,7 @@ fun MarkdownBody(
             }
         }
     }
-    val foldScope = remember(anchorPrefix) { FoldScope(anchorPrefix, intArrayOf(0)) }
+    val foldScope = remember(anchorPrefix) { FoldScope(anchorPrefix) }
     CompositionLocalProvider(
         LocalListState provides listState,
         LocalFoldScope provides foldScope,
@@ -448,7 +448,7 @@ private fun RenderMarkdownChunk(
         if (idx > 0) {
             Spacer(Modifier.height(maxOf(bottomMargin(blocks[idx - 1], false), topMargin(node)).dp))
         }
-        RenderBlock(node, c, uriHandler, streaming, chunk.tokens, fresh)
+        RenderBlock(node, c, uriHandler, streaming, chunk.tokens, fresh, blockPath = "b$idx")
     }
 }
 
@@ -460,6 +460,7 @@ private fun RenderBlock(
     streaming: Boolean = false,
     mathTokens: Map<Int, ExtractedMathToken> = emptyMap(),
     fresh: Boolean = false,
+    blockPath: String = "",
 ) {
     when (node) {
         is Paragraph -> {
@@ -564,9 +565,9 @@ private fun RenderBlock(
                 val blockListState = LocalListState.current
                 val foldController = LocalFoldAnchor.current
                 val foldScope = LocalFoldScope.current
-                // 同一条回复内多个代码块各自取号，锚点 key 互不相同；锚点存储与还原协程
-                // 都由会话级常驻作用域承担，条目回收 / 子树重建不影响还原。
-                val blockKey = foldScope?.let { "${it.prefix}#code#${it.codeSeq[0]++}" } ?: "code"
+                // 锚点 key 用渲染树内的稳定路径下标：重组/回收后同一块路径不变，展开记下的锚点
+                // 收起时能按同一 key 取回；锚点存储与还原协程由会话级常驻作用域承担。
+                val blockKey = foldScope?.let { "${it.prefix}#$blockPath" } ?: "code"
                 
                 
                 
@@ -647,7 +648,8 @@ private fun RenderBlock(
                     IntrinsicHeightGuard {
                         Column {
                             var ch = node.firstChild
-                            while (ch != null) { RenderBlock(ch, c, uriHandler, streaming, mathTokens, fresh); ch = ch.next }
+                            var sub = 0
+                            while (ch != null) { RenderBlock(ch, c, uriHandler, streaming, mathTokens, fresh, blockPath = "$blockPath.q${sub++}"); ch = ch.next }
                         }
                     }
                 }
@@ -656,18 +658,21 @@ private fun RenderBlock(
         is BulletList -> {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 var item = node.firstChild
+                var li = 0
                 while (item != null) {
                     if (item is ListItem) {
                         Row(Modifier.fillMaxWidth().padding(start = 2.dp)) {
-                            
+
                             Box(Modifier.width(16.dp).height(24.dp), contentAlignment = Alignment.Center) {
                                 Box(Modifier.size(5.8.dp).background(c.labelSecondary, CircleShape))
                             }
                             Column(Modifier.weight(1f)) {
                                 var ch = item.firstChild
-                                while (ch != null) { RenderBlock(ch, c, uriHandler, streaming, mathTokens, fresh); ch = ch.next }
+                                var sub = 0
+                                while (ch != null) { RenderBlock(ch, c, uriHandler, streaming, mathTokens, fresh, blockPath = "$blockPath.l${li}.c${sub++}"); ch = ch.next }
                             }
                         }
+                        li++
                     }
                     item = item.next
                 }
@@ -677,6 +682,7 @@ private fun RenderBlock(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 var i = node.startNumber
                 var item = node.firstChild
+                var li = 0
                 while (item != null) {
                     if (item is ListItem) {
                         Row(Modifier.fillMaxWidth().padding(start = 2.dp)) {
@@ -684,10 +690,12 @@ private fun RenderBlock(
                                 style = cssLeading, modifier = Modifier.widthIn(min = 16.dp).padding(end = 4.dp))
                             Column(Modifier.weight(1f)) {
                                 var ch = item.firstChild
-                                while (ch != null) { RenderBlock(ch, c, uriHandler, streaming, mathTokens, fresh); ch = ch.next }
+                                var sub = 0
+                                while (ch != null) { RenderBlock(ch, c, uriHandler, streaming, mathTokens, fresh, blockPath = "$blockPath.l${li}.c${sub++}"); ch = ch.next }
                             }
                         }
                         i++
+                        li++
                     }
                     item = item.next
                 }
@@ -703,7 +711,8 @@ private fun RenderBlock(
         }
         else -> {
             var ch = node.firstChild
-            while (ch != null) { RenderBlock(ch, c, uriHandler, streaming, mathTokens, fresh); ch = ch.next }
+            var sub = 0
+            while (ch != null) { RenderBlock(ch, c, uriHandler, streaming, mathTokens, fresh, blockPath = "$blockPath.q${sub++}"); ch = ch.next }
         }
     }
 }

@@ -18,10 +18,9 @@ class FoldAnchorController(
 
 val LocalFoldAnchor = compositionLocalOf<FoldAnchorController?> { null }
 
-/** 代码块锚点作用域：前缀（消息 id）+ 块内取号器，保证同一条回复内多个代码块 key 互不相同。 */
+/** 代码块锚点作用域：前缀（消息 id）；块身份由渲染树内的稳定路径下标给出，不靠重组期自增计数。 */
 class FoldScope(
     val prefix: String,
-    val codeSeq: IntArray,
 )
 
 val LocalFoldScope = compositionLocalOf<FoldScope?> { null }
