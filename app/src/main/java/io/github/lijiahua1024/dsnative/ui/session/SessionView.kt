@@ -1374,9 +1374,16 @@ fun AssistantView(
         val renderBlocks = remember(msg.blocks, sources) { withCitationMarkers(msg.blocks, sources) }
         // 工具块互查映射按整组 blocks 构建一次，避免每个 Tool 条目重组时全表扫描。
         val toolById = remember(msg.blocks) { toolByIdMap(msg.blocks) }
+        // 每个工具块的解析结果先整体算一次，便于把「连续同类型步骤」合并展示。
+        val steps = remember(renderBlocks, toolById, sources, msg.status) {
+            renderBlocks.map { b ->
+                if (b is ReplyBlock.Tool) toolStep(b, toolById, sources, msg.status == ReplyStatus.STREAMING) else null
+            }
+        }
         var prevWasStep = false
-        for (block in renderBlocks) {
-            when (block) {
+        var bi = 0
+        while (bi < renderBlocks.size) {
+            when (val block = renderBlocks[bi]) {
                 is ReplyBlock.Thinking -> ThinkingBlock(block, msg, foldThinking).also { prevWasStep = true }
                 is ReplyBlock.Text -> {
                     // 超长正文按「段落边界 + 代码围栏」切段渲染：单段高度远低于
@@ -1394,7 +1401,25 @@ fun AssistantView(
                     prevWasStep = false
                 }
                 is ReplyBlock.Tool -> {
-                    val step = toolStep(block, toolById, sources, msg.status == ReplyStatus.STREAMING)
+                    val step = steps[bi]
+                    // 连续多次「打开页面」合并成一条：官方是一条「已浏览 N 个页面」+ 叠层图标，
+                    // 逐个渲染会把 6 次调用堆成 6 行「已浏览 1 个页面」，把正文挤到很下面。
+                    if (step is ToolStep.Open && step.status == ToolStatus.DONE && step.sources.isNotEmpty()) {
+                        val merged = ArrayList(step.sources)
+                        var next = bi + 1
+                        while (next < renderBlocks.size) {
+                            val s = steps[next]
+                            if (s is ToolStep.Open && s.status == ToolStatus.DONE && s.sources.isNotEmpty()) {
+                                merged.addAll(s.sources)
+                                next++
+                            } else break
+                        }
+                        val deduped = merged.distinctBy { it.url }
+                        OpenStepRow(step.copy(sources = deduped), openSources)
+                        prevWasStep = true
+                        bi = next
+                        continue
+                    }
                     when (step) {
                         is ToolStep.Search -> { SearchStepRow(step, openSources, stopped = msg.status == ReplyStatus.STOPPED); prevWasStep = true }
                         is ToolStep.Open -> { OpenStepRow(step, openSources); prevWasStep = true }
@@ -1406,6 +1431,7 @@ fun AssistantView(
                     }
                 }
             }
+            bi++
         }
         if (msg.status != ReplyStatus.STREAMING && msg.status != ReplyStatus.ERROR && sources.isNotEmpty()) {
             SourcesSummary(sources) { openSources(sources) }
