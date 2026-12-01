@@ -1574,7 +1574,7 @@ fun AssistantView(
                 ) {
                     Icon(painterResource(R.drawable.ic_data), Strings.get("usageTitle"),
                         tint = if (msg.usage != null) iconTint else iconTint.copy(alpha = 0.4f),
-                        modifier = Modifier.size(14.dp))
+                        modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.weight(1f))
                 IconButton({ chatStore.regenerateReply(sessionId, msg.id) }, modifier = Modifier.size(32.dp)) {
