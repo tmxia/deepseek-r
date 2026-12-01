@@ -61,6 +61,7 @@ import io.github.lijiahua1024.dsnative.R
 import io.github.lijiahua1024.dsnative.data.*
 import io.github.lijiahua1024.dsnative.data.replyText
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -83,6 +84,9 @@ private const val THINK_TRICKLE_CHARS_PER_TICK = 2
 // 超长正文切段长度：4000 字按 15sp/24sp 排版约 11000px，稳稳低于 Compose 1.7
 // Constraints 的 32766px 最小值上限，同时段落足够大，不影响 Markdown 结构连续性。
 private const val CHUNK_TARGET_CHARS = 4000
+
+// 长会话分段加载的每页条数。一页 80 条足够填满两三屏，向上补页时用户几乎感知不到停顿。
+private const val HISTORY_PAGE_SIZE = 80
 
 // 思考标题「文字 → 箭头」的光学间距。全角右括号/右引号在 14sp 字身内墨迹居中，
 // 右侧自带约 4.5dp 空白（汉字仅约 0.7dp），若统一用同一个 Spacer，
@@ -216,6 +220,13 @@ fun SessionView(
 
         val visible = remember(session) { session?.let { visibleMessages(it) } ?: emptyList() }
         val curVisible by rememberUpdatedState(visible)
+        // 长会话分段加载：默认只挂载最近 HISTORY_PAGE_SIZE 条，往上游到顶部再补一批。
+        // 此前是全量塞进 LazyColumn——虽然只组合可视区，但上千条消息对象连同它们的派生状态
+        // 全部常驻，长会话的内存与首帧成本随历史线性上涨。
+        var loadedCount by remember(session?.id) { mutableStateOf(HISTORY_PAGE_SIZE) }
+        val windowStart = historyWindowStart(visible.size, loadedCount)
+        val shown = if (windowStart == 0) visible else visible.subList(windowStart, visible.size)
+        val curShown by rememberUpdatedState(shown)
         val siblingIdsByParent = remember(session?.messages) {
             val msgs = session?.messages ?: return@remember emptyMap()
             val map = HashMap<String?, MutableList<String>>()
@@ -408,23 +419,34 @@ fun SessionView(
             Box(Modifier.weight(1f).fillMaxWidth()) {
             // 最新一轮判定基准只算一次，避免每个条目组合都整表扫描 visible。
             val lastUserIdx = visible.indexOfLast { it is Message.User }
+            // 列表只承载 shown；条目内的一切下标都要换算回 visible 的绝对坐标
+            // （最新轮判定、下一条上传回复、是否末条都按绝对下标算，否则补页后会错位）。
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()
                 .graphicsLayer { alpha = if (bottomPositioned) 1f else 0f }
                 .nestedScroll(remember { io.github.lijiahua1024.dsnative.ui.ScrollTracker("chat") }),
                 contentPadding = PaddingValues(bottom = 20.5.dp)) {
-                items(visible.size, key = { visible[it].id }, contentType = { if (visible[it] is Message.User) "user" else "assistant" }) { index ->
+                if (windowStart > 0) {
+                    item(key = "load-earlier", contentType = "loader") {
+                        LoadEarlierRow(
+                            remaining = windowStart,
+                            onLoad = { loadedCount += HISTORY_PAGE_SIZE },
+                        )
+                    }
+                }
+                items(shown.size, key = { shown[it].id }, contentType = { if (shown[it] is Message.User) "user" else "assistant" }) { index ->
+                    val absIndex = windowStart + index
                     // 最新一轮：最后一条用户消息及其后所有回复。该轮内容默认展开；更早轮次默认折叠。
-                    val isLatestTurn = lastUserIdx >= 0 && index >= lastUserIdx
-                    when (val msg = visible[index]) {
+                    val isLatestTurn = lastUserIdx >= 0 && absIndex >= lastUserIdx
+                    when (val msg = visible[absIndex]) {
                         is Message.User -> {
                             UserBubble(
                                 msg = msg,
                                 sessionId = curSessionId,
                                 siblingIds = siblingIdsByParent[msg.parentId].orEmpty(),
-                                uploadReply = visible.getOrNull(index + 1) as? Message.Assistant,
+                                uploadReply = visible.getOrNull(absIndex + 1) as? Message.Assistant,
                                 chatStore = chatStore,
                                 listState = listState,
-                                itemIndex = index,
+                                itemIndex = absIndex,
                                 anchorMap = bubbleAnchors,
                                 onMenu = onUserMenu,
                                 onPreviewRequest = { previewRequest = it },
@@ -436,8 +458,8 @@ fun SessionView(
                             siblingIds = siblingIdsByParent[msg.parentId].orEmpty(),
                             chatStore = chatStore,
                             listState = listState,
-                            itemIndex = index,
-                            isLast = index == visible.size - 1,
+                            itemIndex = absIndex,
+                            isLast = absIndex == visible.size - 1,
                             fresh = isLatestTurn,
                             onOpenSettings = onOpenSettings,
                             foldThinking = foldThinking,
@@ -460,15 +482,16 @@ fun SessionView(
                     Modifier.size(44.dp)
                         .clickable(jSrc, null) {
                             scope.launch {
-                                val msgs = session?.let { visibleMessages(it) } ?: return@launch
-                                if (msgs.isNotEmpty()) {
+                                // 列表只挂载 shown，末条下标直接取当前条目总数，避免全量下标越界。
+                                val lastIdx = listState.layoutInfo.totalItemsCount - 1
+                                if (lastIdx >= 0) {
                                     // 长会话远距跳转时，animateScrollToItem 内部会先按
                                     // teleport 锚定末条再补动画；末条尚未测量时锚点估算
                                     // 会落在上一条用户气泡，表现为先停在用户气泡、再才到底。
                                     // 先把末条锚到可见区完成测量，再带动画滚到底，
                                     // 第二次调用时末条已可见，不再走 teleport 两段式。
-                                    listState.scrollToItem(msgs.size - 1)
-                                    listState.animateScrollToItem(msgs.size - 1, Int.MAX_VALUE)
+                                    listState.scrollToItem(lastIdx)
+                                    listState.animateScrollToItem(lastIdx, Int.MAX_VALUE)
                                 }
                             }
                         },
@@ -520,7 +543,8 @@ fun SessionView(
             }
             LaunchedEffect(session?.id) {
                 snapshotFlow {
-                    val msgs = curVisible
+                    // 以窗口内的条数为准：列表只挂载 shown，和 visible 全量对不上。
+                    val msgs = curShown
                     val last = msgs.lastOrNull() as? Message.Assistant
                     val lastVis = listState.layoutInfo.visibleItemsInfo.lastOrNull()
                     val atEnd = lastVis != null && listState.layoutInfo.totalItemsCount > 0 &&
@@ -536,6 +560,7 @@ fun SessionView(
                         val info = listState.layoutInfo
                         val lastVis = info.visibleItemsInfo.lastOrNull()
                         if (lastVis != null && lastVis.index == size - 1 && info.totalItemsCount == size) {
+                            // size 已是 shown 的条数，index 与 totalItemsCount 同坐标系。
                             val overflow = (lastVis.offset + lastVis.size - info.viewportEndOffset) + info.afterContentPadding
                             if (overflow > 2) {
                                 // 耗时通道复用于记录单次跟随位移：快照 max 即最大单次溢出(px)，count 为触发次数。
@@ -554,11 +579,19 @@ fun SessionView(
             // 流式增长时 id 不变，不重复触发，由上面的粘性增长跟随接管。
             LaunchedEffect(visible.lastOrNull()?.id) {
                 sticky = true
-                val msgs = curVisible
+                val msgs = curShown
                 if (msgs.isNotEmpty()) {
                     listState.scrollToItem(msgs.size - 1, Int.MAX_VALUE)
                 }
                 bottomPositioned = true
+            }
+            // 往上游到列表顶部（顶部加载行进入前两条）且还有更早的消息时，自动补一页。
+            // 头部插入后 LazyColumn 按 key 把当前可见条钉住，画面不会跳。
+            LaunchedEffect(windowStart) {
+                if (windowStart <= 0) return@LaunchedEffect
+                snapshotFlow { listState.firstVisibleItemIndex }
+                    .first { it <= 1 }
+                loadedCount += HISTORY_PAGE_SIZE
             }
         }
 
@@ -1866,6 +1899,34 @@ private fun unknownErrorWithDetail(e: ReplyError): String {
  * 下一段用原围栏行（含语言）重开，保证每一段自身仍是合法 Markdown。
  * 目的：单段排版高度远低于 Compose 1.7 Constraints 的 32766px 最小值上限。
  */
+// 分段加载窗口起点：总条数减去已装载条数，不足一页时从 0 开始（即全量）。
+internal fun historyWindowStart(total: Int, loaded: Int): Int = (total - loaded).coerceAtLeast(0)
+
+// 顶部分段加载行：还有更早消息时出现的提示条，点击或滚到这里都会补一页。
+@Composable
+private fun LoadEarlierRow(remaining: Int, onLoad: () -> Unit) {
+    val c = DsTheme.colors
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Box(
+        Modifier.fillMaxWidth()
+            .padding(top = 3.dp, bottom = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                .clickable(src, indication = null) { onLoad() }
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+        ) {
+            Text(
+                "加载更早的 $remaining 条消息",
+                fontSize = 12.sp,
+                color = c.labelSecondary,
+            )
+        }
+    }
+}
+
 internal fun chunkMarkdownText(text: String, maxChars: Int = CHUNK_TARGET_CHARS): List<String> {
     if (text.length <= maxChars) return listOf(text)
     val out = ArrayList<String>()
