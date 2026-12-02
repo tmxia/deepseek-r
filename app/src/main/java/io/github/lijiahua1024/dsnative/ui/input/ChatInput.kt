@@ -599,7 +599,7 @@ fun ChatInput(
             val attSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             val attPressed by attSrc.collectIsPressedAsState()
             Box(
-                Modifier.align(Alignment.CenterVertically).size(28.dp)
+                Modifier.align(Alignment.CenterVertically).size(32.dp)
                     .clickable(attSrc, null) {
                         if (!showAttachments) {
                             runCatching {
@@ -647,7 +647,7 @@ fun ChatInput(
                         androidx.compose.animation.core.tween(100, delayMillis = 260, easing = easeOut))
                 }
                 Box(
-                    Modifier.align(Alignment.CenterVertically).size(28.dp, 28.dp)
+                    Modifier.align(Alignment.CenterVertically).size(32.dp, 32.dp)
                         .clickable(voiceSrc, null) {
                             VoiceInput.cancel()
                             VoiceInput.enabled.value = !VoiceInput.enabled.value
@@ -677,7 +677,7 @@ fun ChatInput(
                 }
             } else if (!editing) {
                 Box(
-                    Modifier.align(Alignment.CenterVertically).size(28.dp, 28.dp)
+                    Modifier.align(Alignment.CenterVertically).size(32.dp, 32.dp)
                         .clickable(voiceSrc, null) {
                             VoiceInput.cancel()
                             VoiceInput.enabled.value = !VoiceInput.enabled.value
@@ -691,10 +691,11 @@ fun ChatInput(
                             .background(DsTheme.pressTint(voicePressed, c.interactiveBgHover)))
                 }
             }
+            Spacer(Modifier.width(6.dp))
             if (canSend || isStreaming) {
                 Box(
                     Modifier.align(Alignment.CenterVertically)
-                        .size(28.dp, 28.dp),
+                        .size(32.dp, 32.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
