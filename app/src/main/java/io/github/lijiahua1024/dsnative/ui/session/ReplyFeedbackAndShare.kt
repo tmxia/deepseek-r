@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -461,7 +460,7 @@ fun MessageShareOverlay(
 
     val allSelected = messages.isNotEmpty() && selectedIds.size == messages.size
     val selectedGroups = selectedShareGroupCount(messages, selectedIds)
-    val blue = Color(0xFF4D80F0)
+    val blue = Color(0xFF3C6CFC)
     val eff = (enter.value * (1f - backFrac)).coerceIn(0f, 1f)
 
     Column(
@@ -574,8 +573,6 @@ fun MessageShareOverlay(
             }
         }
 
-        HorizontalDivider(thickness = 0.5.dp, color = c.borderL2.copy(alpha = 0.6f))
-
         Column(Modifier.fillMaxWidth().background(c.bgBase)) {
             Box(
                 Modifier
@@ -584,8 +581,8 @@ fun MessageShareOverlay(
             ) {
                 Text(
                     Strings.get("selectedGroups", "count" to selectedGroups),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Normal,
                     color = c.labelPrimary,
                     modifier = Modifier.align(Alignment.Center),
                 )
@@ -610,7 +607,7 @@ fun MessageShareOverlay(
             ) {
                 ShareActionItem(
                     label = Strings.get("generateImage"),
-                    circleBg = Color(0xFF4F8BF7),
+                    circleBg = Color(0xFF50A0F8),
                     iconTint = Color.White,
                     iconRes = R.drawable.ic_image_outline,
                 ) {
@@ -635,7 +632,7 @@ fun MessageShareOverlay(
                 }
                 ShareActionItem(
                     label = Strings.get("copyLink"),
-                    circleBg = blue,
+                    circleBg = Color(0xFF4870F8),
                     iconTint = Color.White,
                     iconRes = R.drawable.ic_link,
                 ) {
@@ -647,7 +644,7 @@ fun MessageShareOverlay(
                 }
                 ShareActionItem(
                     label = Strings.get("shareToWeChat"),
-                    circleBg = Color(0xFF24C466),
+                    circleBg = Color(0xFF07C160),
                     iconTint = Color.White,
                     iconRes = R.drawable.ic_wechat,
                 ) {
@@ -671,7 +668,7 @@ fun MessageShareOverlay(
                 }
                 ShareActionItem(
                     label = Strings.get("moreSharing"),
-                    circleBg = if (c.dark) Color(0xFF1E2B40) else Color(0xFFEDF3FE),
+                    circleBg = if (c.dark) Color(0xFF1E2B40) else Color(0xFFE0E8F8),
                     iconTint = blue,
                     iconRes = R.drawable.ic_ellipsis,
                 ) {
@@ -692,7 +689,7 @@ fun MessageShareOverlay(
 private fun ShareCheckCircle(checked: Boolean, blue: Color) {
     Box(
         Modifier
-            .size(22.dp)
+            .size(17.dp)
             .clip(CircleShape)
             .then(
                 if (checked) Modifier.background(blue)
@@ -705,7 +702,7 @@ private fun ShareCheckCircle(checked: Boolean, blue: Color) {
                 painterResource(R.drawable.ic_check),
                 null,
                 tint = Color.White,
-                modifier = Modifier.size(13.dp),
+                modifier = Modifier.size(10.dp),
             )
         }
     }
@@ -730,7 +727,7 @@ private fun ShareActionItem(
     ) {
         Box(
             Modifier
-                .size(42.dp)
+                .size(45.dp)
                 .clip(CircleShape)
                 .background(circleBg),
             contentAlignment = Alignment.Center,
@@ -739,7 +736,7 @@ private fun ShareActionItem(
                 painterResource(iconRes),
                 label,
                 tint = iconTint,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(22.dp),
             )
         }
         Text(label, fontSize = 13.sp, color = c.labelPrimary)
