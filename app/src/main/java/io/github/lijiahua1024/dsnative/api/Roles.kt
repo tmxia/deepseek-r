@@ -1,12 +1,6 @@
 package io.github.lijiahua1024.dsnative.api
 
-
-
-
-
-
-
-
+import kotlinx.serialization.Serializable
 
 
 data class BuiltinRole(
@@ -14,6 +8,17 @@ data class BuiltinRole(
     val labelZh: String,
     val labelEn: String,
     val directive: String,
+)
+
+
+/** 用户自定义角色；name 为用户母语名称，指令为空时等同通用助手。 */
+@Serializable
+data class CustomRole(
+    val id: String,
+    val name: String,
+    val directive: String,
+    val createdAt: Long,
+    val updatedAt: Long,
 )
 
 
@@ -56,8 +61,32 @@ val BUILTIN_ROLES: List<BuiltinRole> = listOf(
 )
 
 
-fun roleById(id: String?): BuiltinRole =
-    BUILTIN_ROLES.firstOrNull { it.id == id } ?: BUILTIN_ROLES.first()
+/** 统一角色描述：内置与自定义角色共用，供文案展示与指令注入。 */
+data class RoleInfo(
+    val id: String,
+    val labelZh: String,
+    val labelEn: String,
+    val directive: String,
+    val custom: Boolean,
+)
 
 
-fun isKnownRoleId(id: String?): Boolean = id != null && BUILTIN_ROLES.any { it.id == id }
+/** 自定义角色内存快照，由 data 层 RoleStore 初始化与变更时同步；api 层不反向依赖 data。 */
+@Volatile
+var customRoleSnapshot: List<CustomRole> = emptyList()
+
+
+fun resolveRole(id: String?): RoleInfo {
+    BUILTIN_ROLES.firstOrNull { it.id == id }?.let {
+        return RoleInfo(it.id, it.labelZh, it.labelEn, it.directive, false)
+    }
+    customRoleSnapshot.firstOrNull { it.id == id }?.let {
+        return RoleInfo(it.id, it.name, it.name, it.directive, true)
+    }
+    val general = BUILTIN_ROLES.first()
+    return RoleInfo(general.id, general.labelZh, general.labelEn, general.directive, false)
+}
+
+
+fun isKnownRoleId(id: String?): Boolean = id != null &&
+    (BUILTIN_ROLES.any { it.id == id } || customRoleSnapshot.any { it.id == id })

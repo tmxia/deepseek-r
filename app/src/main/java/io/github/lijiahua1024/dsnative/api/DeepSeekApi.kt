@@ -87,7 +87,7 @@ fun systemPromptFor(provider: ProviderId, roleId: String? = null): String {
         ProviderId.DEEPSEEK -> SYSTEM_PROMPT
         ProviderId.CUSTOM -> SYSTEM_PROMPT_CUSTOM
     }
-    val directive = roleById(roleId).directive
+    val directive = resolveRole(roleId).directive
     return if (directive.isBlank()) base else "$base\n$directive"
 }
 

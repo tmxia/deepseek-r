@@ -7,6 +7,7 @@ import android.app.Application.ActivityLifecycleCallbacks
 import io.github.lijiahua1024.dsnative.api.ApiOrigin
 import io.github.lijiahua1024.dsnative.data.ChatStore
 import io.github.lijiahua1024.dsnative.data.MemoryStore
+import io.github.lijiahua1024.dsnative.data.RoleStore
 import io.github.lijiahua1024.dsnative.data.SettingsStore
 import io.github.lijiahua1024.dsnative.theme.preloadVectorIcons
 import io.github.lijiahua1024.dsnative.ui.session.prewarmMarkdownParser
@@ -31,6 +32,7 @@ class DeepSeekApp : Application() {
         ApiOrigin.init(applicationContext)
         settings = SettingsStore(applicationContext)
         MemoryStore.init(applicationContext)
+        RoleStore.init(applicationContext)
         io.github.lijiahua1024.dsnative.data.DebugLog.enabled = settings.debugMode.value
         chatStore = ChatStore(applicationContext, settings, appScope)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {

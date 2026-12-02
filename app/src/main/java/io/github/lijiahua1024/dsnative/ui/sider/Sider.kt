@@ -39,8 +39,9 @@ import io.github.lijiahua1024.dsnative.data.ChatStore
 import io.github.lijiahua1024.dsnative.data.SessionSummary
 import io.github.lijiahua1024.dsnative.data.SettingsStore
 import io.github.lijiahua1024.dsnative.data.groupSessions
+import io.github.lijiahua1024.dsnative.data.RoleStore
 import io.github.lijiahua1024.dsnative.api.BUILTIN_ROLES
-import io.github.lijiahua1024.dsnative.api.roleById
+import io.github.lijiahua1024.dsnative.api.resolveRole
 import io.github.lijiahua1024.dsnative.api.ROLE_FOLLOW_DEFAULT
 import io.github.lijiahua1024.dsnative.ui.settings.ChoicePopup
 import io.github.lijiahua1024.dsnative.theme.DsTheme
@@ -79,6 +80,7 @@ fun Sider(
     val sessions by chatStore.sessions.collectAsState()
     val activeId by chatStore.activeId.collectAsState()
     val pinned by settings.pinnedSessions.collectAsState()
+    val customRoles by RoleStore.items.collectAsState()
     val groups = remember(sessions, pinned) {
         val pinnedSet = pinned.toSet()
         val pinnedList = sessions.filter { it.id in pinnedSet }
@@ -539,12 +541,13 @@ fun Sider(
         val currentRole = snapshot?.roleId ?: ROLE_FOLLOW_DEFAULT
         fun roleLabel(id: String): String = when {
             id == ROLE_FOLLOW_DEFAULT -> Strings.get("roleFollowDefault")
-            else -> roleById(id).let { if (Strings.isZh()) it.labelZh else it.labelEn }
+            else -> resolveRole(id).let { if (Strings.isZh()) it.labelZh else it.labelEn }
         }
         ChoicePopup(
             c, c.bgLayer2, c.labelSecondary, Strings.get("sessionItemMenuRoleOption"),
             options = listOf(ROLE_FOLLOW_DEFAULT to roleLabel(ROLE_FOLLOW_DEFAULT)) +
-                BUILTIN_ROLES.map { it.id to roleLabel(it.id) },
+                BUILTIN_ROLES.map { it.id to roleLabel(it.id) } +
+                customRoles.map { it.id to roleLabel(it.id) },
             selected = currentRole,
             onConfirm = { v ->
                 chatStore.setSessionRole(s.id, v.takeIf { it != ROLE_FOLLOW_DEFAULT })

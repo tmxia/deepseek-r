@@ -55,10 +55,11 @@ import io.github.lijiahua1024.dsnative.api.fetchAccountBalance
 import io.github.lijiahua1024.dsnative.api.lastCachedBalance
 import io.github.lijiahua1024.dsnative.api.normalizeOrigin
 import io.github.lijiahua1024.dsnative.api.BUILTIN_ROLES
-import io.github.lijiahua1024.dsnative.api.roleById
+import io.github.lijiahua1024.dsnative.api.resolveRole
 import io.github.lijiahua1024.dsnative.data.ChatStore
 import io.github.lijiahua1024.dsnative.data.CrashLog
 import io.github.lijiahua1024.dsnative.data.DebugLog
+import io.github.lijiahua1024.dsnative.data.RoleStore
 import io.github.lijiahua1024.dsnative.data.SettingsStore
 import io.github.lijiahua1024.dsnative.theme.DsTheme
 import io.github.lijiahua1024.dsnative.theme.Strings
@@ -188,8 +189,9 @@ fun AndroidSettings(
     val modelPref by settings.modelName.collectAsState()
     val ttsVoice by settings.ttsVoice.collectAsState()
     val defaultRoleId by settings.defaultRoleId.collectAsState()
+    val customRoles by RoleStore.items.collectAsState()
     val safetyLevel by settings.safetyLevel.collectAsState()
-    fun roleLabel(id: String): String = roleById(id).let { if (Strings.isZh()) it.labelZh else it.labelEn }
+    fun roleLabel(id: String): String = resolveRole(id).let { if (Strings.isZh()) it.labelZh else it.labelEn }
     var popup by remember { mutableStateOf<String?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
     var showLogDialog by remember { mutableStateOf(false) }
@@ -499,7 +501,8 @@ fun AndroidSettings(
         )
         "role" -> ChoicePopup(
             c, card, muted, Strings.get("settingsDefaultRole"),
-            options = BUILTIN_ROLES.map { it.id to roleLabel(it.id) },
+            options = BUILTIN_ROLES.map { it.id to roleLabel(it.id) } +
+                customRoles.map { it.id to roleLabel(it.id) },
             selected = defaultRoleId,
             onProgress = {
                 modalTargetBlurDp = 0.40f
@@ -537,6 +540,12 @@ fun AndroidSettings(
             },
         )
         "memory" -> MemoryDialog(
+            onDismiss = {
+                modalBlurFraction = 0f
+                popup = null
+            },
+        )
+        "roleManage" -> RoleManageDialog(
             onDismiss = {
                 modalBlurFraction = 0f
                 popup = null
@@ -1476,7 +1485,7 @@ private fun PersonalizationPage(c: io.github.lijiahua1024.dsnative.theme.DsColor
     val foldThinking by settings.foldThinking.collectAsState()
     val defaultRoleId by settings.defaultRoleId.collectAsState()
     val safetyLevel by settings.safetyLevel.collectAsState()
-    fun roleLabel(id: String): String = roleById(id).let { if (Strings.isZh()) it.labelZh else it.labelEn }
+    fun roleLabel(id: String): String = resolveRole(id).let { if (Strings.isZh()) it.labelZh else it.labelEn }
     fun safetyLabel(level: String): String =
         Strings.get(if (level == "high") "safetyLevelHigh" else "safetyLevelLow")
     // ref: single card with 思考内容自动折叠 switch + caption below
@@ -1495,6 +1504,11 @@ private fun PersonalizationPage(c: io.github.lijiahua1024.dsnative.theme.DsColor
         SettingsRow(c, muted, Strings.get("settingsDefaultRole"),
             value = roleLabel(defaultRoleId), arrow = true,
             onClick = { onPopup("role") })
+    }
+
+    SettingsGroup(null, card, muted, topGap = 8.dp) {
+        SettingsRow(c, muted, Strings.get("roleManage"), arrow = true,
+            onClick = { onPopup("roleManage") })
     }
 
     SettingsGroup(null, card, muted, topGap = 8.dp) {
@@ -2362,7 +2376,7 @@ private fun MemoryDialog(onDismiss: () -> Unit) {
     var editingId by remember { mutableStateOf<String?>(null) }
 
     fun roleLabel(id: String): String =
-        io.github.lijiahua1024.dsnative.api.roleById(id)
+        io.github.lijiahua1024.dsnative.api.resolveRole(id)
             .let { if (Strings.isZh()) it.labelZh else it.labelEn }
 
     fun roleSummary(item: io.github.lijiahua1024.dsnative.data.MemoryItem): String =
@@ -2598,9 +2612,10 @@ private fun MemoryRoleEditorDialog(
     val c = DsTheme.colors
     var text by remember(item.id) { mutableStateOf(item.text) }
     var selected by remember(item.id) { mutableStateOf(item.roleIds.toSet()) }
+    val customRoles by io.github.lijiahua1024.dsnative.data.RoleStore.items.collectAsState()
 
     fun roleLabel(id: String): String =
-        io.github.lijiahua1024.dsnative.api.roleById(id)
+        io.github.lijiahua1024.dsnative.api.resolveRole(id)
             .let { if (Strings.isZh()) it.labelZh else it.labelEn }
 
     val ov = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -2669,6 +2684,16 @@ private fun MemoryRoleEditorDialog(
                     },
                 )
             }
+            customRoles.forEach { role ->
+                MemoryRoleCheckRow(
+                    label = roleLabel(role.id),
+                    checked = role.id in selected,
+                    c = c,
+                    onToggle = {
+                        selected = if (role.id in selected) selected - role.id else selected + role.id
+                    },
+                )
+            }
 
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2727,5 +2752,238 @@ private fun MemoryRoleCheckRow(
             if (checked) Box(Modifier.size(10.dp).clip(RoundedCornerShape(50)).background(c.brandPrimary))
         }
         Text(label, fontSize = 16.sp, color = c.labelPrimary)
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun RoleManageDialog(onDismiss: () -> Unit) {
+    val c = DsTheme.colors
+    val customRoles by RoleStore.items.collectAsState()
+    var editing by remember { mutableStateOf<io.github.lijiahua1024.dsnative.api.CustomRole?>(null) }
+    var showEditor by remember { mutableStateOf(false) }
+
+    val ov = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { ov.animateTo(1f, androidx.compose.animation.core.tween(160)) }
+    val cardBg = if (c.dark) Color(0xFF292929) else Color.White
+    val rowBg = if (c.dark) Color(0xFF333336) else Color(0xFFF6F6F7)
+
+    fun builtinLabel(id: String): String =
+        io.github.lijiahua1024.dsnative.api.resolveRole(id)
+            .let { if (Strings.isZh()) it.labelZh else it.labelEn }
+
+    Box(
+        Modifier.fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.48f * ov.value))
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.padding(horizontal = 32.dp)
+                .widthIn(max = 320.dp).fillMaxWidth()
+                .heightIn(max = 560.dp)
+                .graphicsLayer { alpha = ov.value }
+                .clip(RoundedCornerShape(24.dp))
+                .background(cardBg)
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+        ) {
+            Text(Strings.get("roleManage"), fontSize = 18.sp, fontWeight = FontWeight.Medium,
+                color = c.labelPrimary)
+            Spacer(Modifier.height(12.dp))
+
+            Box(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(Strings.get("roleBuiltinSection"), fontSize = 13.sp, color = c.labelSecondary)
+                    BUILTIN_ROLES.forEach { role ->
+                        Row(
+                            Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp)
+                                .clip(RoundedCornerShape(12.dp)).background(rowBg)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(builtinLabel(role.id), fontSize = 16.sp, color = c.labelPrimary)
+                        }
+                    }
+
+                    Spacer(Modifier.height(4.dp))
+                    Text(Strings.get("roleCustomSection"), fontSize = 13.sp, color = c.labelSecondary)
+                    customRoles.forEach { role ->
+                        val rowSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                        val rowPressed by rowSrc.collectIsPressedAsState()
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (rowPressed) DsTheme.pressTint(rowPressed, c.interactiveBgHover) else rowBg)
+                                .combinedClickable(rowSrc, null) {
+                                    editing = role
+                                    showEditor = true
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            Text(role.name, fontSize = 16.sp, color = c.labelPrimary)
+                            if (role.directive.isNotBlank()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(role.directive, fontSize = 12.sp, lineHeight = 16.sp,
+                                    color = c.labelSecondary, maxLines = 2,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            val newSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val newPressed by newSrc.collectIsPressedAsState()
+            Box(
+                Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp))
+                    .background(if (newPressed) DsTheme.pressTint(newPressed, c.interactiveBgHover) else c.brandText)
+                    .clickable(interactionSource = newSrc, indication = null) {
+                        editing = null
+                        showEditor = true
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(Strings.get("roleNew"), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White)
+            }
+        }
+    }
+
+    if (showEditor) {
+        RoleEditDialog(
+            existing = editing,
+            onSave = { name, directive ->
+                val current = editing
+                if (current != null) RoleStore.update(current.id, name, directive)
+                else RoleStore.add(name, directive)
+                showEditor = false
+                editing = null
+            },
+            onDelete = {
+                editing?.let { RoleStore.remove(it.id) }
+                showEditor = false
+                editing = null
+            },
+            onDismiss = {
+                showEditor = false
+                editing = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun RoleEditDialog(
+    existing: io.github.lijiahua1024.dsnative.api.CustomRole?,
+    onSave: (String, String) -> Unit,
+    onDelete: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    val c = DsTheme.colors
+    var name by remember(existing?.id) { mutableStateOf(existing?.name ?: "") }
+    var directive by remember(existing?.id) { mutableStateOf(existing?.directive ?: "") }
+
+    val ov = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { ov.animateTo(1f, androidx.compose.animation.core.tween(160)) }
+    val cardBg = if (c.dark) Color(0xFF292929) else Color.White
+    val rowBg = if (c.dark) Color(0xFF333336) else Color(0xFFF6F6F7)
+    val cancelBg = if (c.dark) Color(0xFF3A3A3D) else Color(0xFFF3F3F4)
+
+    Box(
+        Modifier.fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.48f * ov.value))
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.padding(horizontal = 32.dp)
+                .widthIn(max = 320.dp).fillMaxWidth()
+                .heightIn(max = 560.dp)
+                .graphicsLayer { alpha = ov.value }
+                .clip(RoundedCornerShape(24.dp))
+                .background(cardBg)
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+        ) {
+            Text(
+                if (existing == null) Strings.get("roleNew") else Strings.get("roleEditTitle"),
+                fontSize = 18.sp, fontWeight = FontWeight.Medium, color = c.labelPrimary,
+            )
+            Spacer(Modifier.height(16.dp))
+
+            Text(Strings.get("roleNameLabel"), fontSize = 13.sp, color = c.labelSecondary)
+            Spacer(Modifier.height(6.dp))
+            androidx.compose.foundation.text.BasicTextField(
+                value = name,
+                onValueChange = { if (it.length <= RoleStore.MAX_NAME_LENGTH) name = it },
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, color = c.labelPrimary),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(c.brandPrimary),
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp)).background(rowBg).padding(12.dp),
+                decorationBox = { inner ->
+                    if (name.isEmpty()) {
+                        Text(Strings.get("roleNamePlaceholder"), fontSize = 14.sp, color = c.labelSecondary)
+                    }
+                    inner()
+                },
+            )
+
+            Spacer(Modifier.height(16.dp))
+            Text(Strings.get("roleDirectiveLabel"), fontSize = 13.sp, color = c.labelSecondary)
+            Spacer(Modifier.height(6.dp))
+            androidx.compose.foundation.text.BasicTextField(
+                value = directive,
+                onValueChange = { if (it.length <= RoleStore.MAX_DIRECTIVE_LENGTH) directive = it },
+                minLines = 3,
+                maxLines = 6,
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, color = c.labelPrimary),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(c.brandPrimary),
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp)).background(rowBg).padding(12.dp),
+                decorationBox = { inner ->
+                    if (directive.isEmpty()) {
+                        Text(Strings.get("roleDirectivePlaceholder"), fontSize = 14.sp, color = c.labelSecondary)
+                    }
+                    inner()
+                },
+            )
+
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (existing != null && onDelete != null) {
+                    val delSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                    val delPressed by delSrc.collectIsPressedAsState()
+                    Box(
+                        Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
+                            .background(DsTheme.pressTint(delPressed, c.interactiveBgHoverDanger))
+                            .clickable(interactionSource = delSrc, indication = null, onClick = onDelete),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(Strings.get("delete"), fontSize = 16.sp, color = c.stateErrorPrimary)
+                    }
+                }
+                val saveSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val savePressed by saveSrc.collectIsPressedAsState()
+                Box(
+                    Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
+                        .background(if (name.isBlank()) cancelBg else c.brandText)
+                        .clickable(interactionSource = saveSrc, indication = null, enabled = name.isNotBlank()) {
+                            onSave(name, directive)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(Strings.get("confirm"), fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                        color = if (name.isBlank()) c.labelSecondary else Color.White)
+                }
+            }
+        }
     }
 }
