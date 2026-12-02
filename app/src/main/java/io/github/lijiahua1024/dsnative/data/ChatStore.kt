@@ -1355,6 +1355,7 @@ class ChatStore(
                         maxOutputTokensCap = maxOutputCap,
                         includeExtensions = true,
                         contextSummary = activeCtx.summary,
+                        safetyLevel = settings.safetyLevel.value,
                     )
                     lastBuilt = built
                     val stream = try {
@@ -1376,6 +1377,7 @@ class ChatStore(
                                 maxOutputTokensCap = maxOutputCap,
                                 includeExtensions = false,
                                 contextSummary = activeCtx.summary,
+                                safetyLevel = settings.safetyLevel.value,
                             )
                             lastBuilt = basic
                             openMessageStreamRaw(key, basic.bodyJson, basic.hasFiles)

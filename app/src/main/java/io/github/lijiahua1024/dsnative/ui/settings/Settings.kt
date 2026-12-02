@@ -187,6 +187,7 @@ fun AndroidSettings(
     val modelPref by settings.modelName.collectAsState()
     val ttsVoice by settings.ttsVoice.collectAsState()
     val defaultRoleId by settings.defaultRoleId.collectAsState()
+    val safetyLevel by settings.safetyLevel.collectAsState()
     fun roleLabel(id: String): String = roleById(id).let { if (Strings.isZh()) it.labelZh else it.labelEn }
     var popup by remember { mutableStateOf<String?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
@@ -505,6 +506,27 @@ fun AndroidSettings(
             },
             onConfirm = { v ->
                 settings.setDefaultRoleId(v)
+                modalBlurFraction = 0f
+                popup = null
+            },
+            onDismiss = {
+                modalBlurFraction = 0f
+                popup = null
+            },
+        )
+        "safety" -> ChoicePopup(
+            c, card, muted, Strings.get("safetyCheckTitle"),
+            options = listOf(
+                "low" to Strings.get("safetyLevelLow"),
+                "high" to Strings.get("safetyLevelHigh"),
+            ),
+            selected = safetyLevel,
+            onProgress = {
+                modalTargetBlurDp = 0.40f
+                modalBlurFraction = it
+            },
+            onConfirm = { v ->
+                settings.setSafetyLevel(v)
                 modalBlurFraction = 0f
                 popup = null
             },
@@ -1452,7 +1474,10 @@ private fun AgreementsPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, ca
 private fun PersonalizationPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: Color, muted: Color, settings: SettingsStore, onPopup: (String) -> Unit) {
     val foldThinking by settings.foldThinking.collectAsState()
     val defaultRoleId by settings.defaultRoleId.collectAsState()
+    val safetyLevel by settings.safetyLevel.collectAsState()
     fun roleLabel(id: String): String = roleById(id).let { if (Strings.isZh()) it.labelZh else it.labelEn }
+    fun safetyLabel(level: String): String =
+        Strings.get(if (level == "high") "safetyLevelHigh" else "safetyLevelLow")
     // ref: single card with 思考内容自动折叠 switch + caption below
     SettingsGroup(null, card, muted) {
         Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
@@ -1463,15 +1488,21 @@ private fun PersonalizationPage(c: io.github.lijiahua1024.dsnative.theme.DsColor
         }
     }
     Text(Strings.get("settingsAutoFoldCaption"), fontSize = 13.sp, lineHeight = 19.sp, color = muted,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp))
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp))
 
-    SettingsGroup(null, card, muted, topGap = 12.dp) {
+    SettingsGroup(null, card, muted, topGap = 8.dp) {
         SettingsRow(c, muted, Strings.get("settingsDefaultRole"),
             value = roleLabel(defaultRoleId), arrow = true,
             onClick = { onPopup("role") })
     }
 
-    SettingsGroup(null, card, muted, topGap = 12.dp) {
+    SettingsGroup(null, card, muted, topGap = 8.dp) {
+        SettingsRow(c, muted, Strings.get("safetyCheckTitle"),
+            value = safetyLabel(safetyLevel), arrow = true,
+            onClick = { onPopup("safety") })
+    }
+
+    SettingsGroup(null, card, muted, topGap = 8.dp) {
         SettingsRow(c, muted, Strings.get("memoryTitle"), arrow = true,
             onClick = { onPopup("memory") })
     }

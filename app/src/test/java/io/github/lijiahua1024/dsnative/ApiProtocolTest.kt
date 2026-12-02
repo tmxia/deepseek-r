@@ -136,6 +136,27 @@ class ApiProtocolTest {
     }
 
     @Test
+    fun safetyCheckDefaultsToLowAndHonorsHigh() {
+        val cur = Message.User(id = "u1", content = "hi", createdAt = 1L)
+        fun level(safety: String?): String {
+            val built = buildCreateMessageRequest(
+                history = emptyList(),
+                question = cur,
+                latestReminder = "rem",
+                thinking = false,
+                search = false,
+                requestTitle = false,
+                safetyLevel = safety ?: "low",
+            )
+            val root = Json.parseToJsonElement(built.bodyJson).jsonObject
+            return root["safety_check"]!!.jsonObject["level"]!!.jsonPrimitive.content
+        }
+        assertEquals("low", level(null))
+        assertEquals("low", level("low"))
+        assertEquals("high", level("high"))
+    }
+
+    @Test
     fun dynamicMaxTokensShrinksUnderHeavyContextBudget() {
         assertEquals(MAX_OUTPUT_TOKENS, computeDynamicMaxTokens(estimatedInputTokens = 2_000, thinking = true))
         val tight = computeDynamicMaxTokens(estimatedInputTokens = 900_000, thinking = true)

@@ -115,6 +115,11 @@ class SettingsStore(context: Context) {
     private val _defaultRoleId = MutableStateFlow(readDefaultRoleId())
     val defaultRoleId: StateFlow<String> = _defaultRoleId
 
+    private val _safetyLevel = MutableStateFlow(
+        if (prefs.getString("safety-level", "low") == "high") "high" else "low"
+    )
+    val safetyLevel: StateFlow<String> = _safetyLevel
+
     
     val currentModel: String get() = _modelName.value.ifBlank { MODEL }
 
@@ -269,6 +274,12 @@ class SettingsStore(context: Context) {
         val safe = if (isKnownRoleId(id)) id else GENERAL_ROLE_ID
         prefs.edit { putString("default-role-id", safe) }
         _defaultRoleId.value = safe
+    }
+
+    fun setSafetyLevel(level: String) {
+        val safe = if (level == "high") "high" else "low"
+        prefs.edit { putString("safety-level", safe) }
+        _safetyLevel.value = safe
     }
 
     fun setCustomOrigin(value: String) {

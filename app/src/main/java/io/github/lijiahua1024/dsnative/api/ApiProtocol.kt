@@ -337,6 +337,7 @@ fun buildCreateMessageRequest(
     maxOutputTokensCap: Int = MAX_OUTPUT_TOKENS,
     includeExtensions: Boolean = true,
     contextSummary: String? = null,
+    safetyLevel: String = "low",
 ): BuiltMessageRequest {
     val messages = buildRequestMessages(
         history = history,
@@ -368,7 +369,7 @@ fun buildCreateMessageRequest(
             put("type", if (thinking) "enabled" else "disabled")
         })
         if (includeExtensions) {
-            put("safety_check", buildJsonObject { put("level", "high") })
+            put("safety_check", buildJsonObject { put("level", if (safetyLevel == "high") "high" else "low") })
             val tools = buildList {
                 add(buildJsonObject {
                     put("type", "deepseek_read_url")
