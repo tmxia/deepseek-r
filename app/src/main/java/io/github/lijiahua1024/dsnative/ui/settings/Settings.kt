@@ -2638,31 +2638,35 @@ private fun MemoryRoleEditorDialog(
             Text(Strings.get("memoryRoleTitle"), fontSize = 13.sp, color = c.labelSecondary)
             Spacer(Modifier.height(6.dp))
 
-            MemoryRoleCheckRow(
-                label = Strings.get("memoryRoleGeneral"),
-                checked = selected.isEmpty(),
-                c = c,
-                onToggle = { selected = emptySet() },
-            )
-            BUILTIN_ROLES.forEach { role ->
-                MemoryRoleCheckRow(
-                    label = roleLabel(role.id),
-                    checked = role.id in selected,
-                    c = c,
-                    onToggle = {
-                        selected = if (role.id in selected) selected - role.id else selected + role.id
-                    },
-                )
-            }
-            customRoles.forEach { role ->
-                MemoryRoleCheckRow(
-                    label = roleLabel(role.id),
-                    checked = role.id in selected,
-                    c = c,
-                    onToggle = {
-                        selected = if (role.id in selected) selected - role.id else selected + role.id
-                    },
-                )
+            Box(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                Column {
+                    MemoryRoleCheckRow(
+                        label = Strings.get("memoryRoleGeneral"),
+                        checked = selected.isEmpty(),
+                        c = c,
+                        onToggle = { selected = emptySet() },
+                    )
+                    BUILTIN_ROLES.forEach { role ->
+                        MemoryRoleCheckRow(
+                            label = roleLabel(role.id),
+                            checked = role.id in selected,
+                            c = c,
+                            onToggle = {
+                                selected = if (role.id in selected) selected - role.id else selected + role.id
+                            },
+                        )
+                    }
+                    customRoles.forEach { role ->
+                        MemoryRoleCheckRow(
+                            label = roleLabel(role.id),
+                            checked = role.id in selected,
+                            c = c,
+                            onToggle = {
+                                selected = if (role.id in selected) selected - role.id else selected + role.id
+                            },
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(16.dp))
