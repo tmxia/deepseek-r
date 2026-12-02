@@ -23,6 +23,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -164,7 +165,7 @@ private fun settingsPageTitle(page: String): String = when (page) {
     "font" -> Strings.get("settingsFontPage")
     "personalization" -> Strings.get("settingsPersonalizationPage")
     "agreements" -> Strings.get("settingsAgreementsPage")
-    "export" -> Strings.get("exportAllLabel")
+    "export" -> Strings.get("exportSelectTitle")
     else -> ""
 }
 
@@ -1513,12 +1514,18 @@ private fun ExportPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: 
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val sessions by chatStore.sessions.collectAsState()
-    var archive by remember { mutableStateOf<String?>(null) }
+    val allIds = remember(sessions) { sessions.map { it.id }.toSet() }
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // 初次进入默认全选；列表新增会话自动补齐勾选，不打断用户手动取消。
+    LaunchedEffect(allIds) {
+        selectedIds = if (selectedIds.isEmpty()) allIds else selectedIds + (allIds - selectedIds)
+    }
     var exportFile by remember { mutableStateOf<java.io.File?>(null) }
     var busy by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
         onDispose { exportFile?.delete() }
     }
+
     val saveLauncher = rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip"),
     ) { uri ->
@@ -1536,49 +1543,141 @@ private fun ExportPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: 
                         false
                     }
                 } else {
-                    chatStore.exportArchive(ctx, uri)
+                    false
                 }
             }
             if (!ok) DsToast.show(Strings.get("exportFailed"))
             busy = false
         }
     }
-    // ref: 导出 row first; 保存到设备 group appears once an archive exists; caption below
+
+    fun toggle(id: String) {
+        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+    }
+    val allSelected = allIds.isNotEmpty() && selectedIds.size == allIds.size
+    fun toggleAll() {
+        selectedIds = if (allSelected) emptySet() else allIds
+    }
+
     SettingsGroup(null, card, muted) {
-        SettingsRow(c, muted,
-            if (archive == null) Strings.get("exportLabel") else Strings.get("exportAgain"),
-            arrow = false, enabled = !busy) {
-            scope.launch {
-                busy = true
-                val f = java.io.File(ctx.cacheDir, "deepseek-chats-${System.currentTimeMillis()}.zip")
-                val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    chatStore.exportArchive(ctx, android.net.Uri.fromFile(f))
-                }
-                if (ok) {
-                    exportFile?.takeIf { it != f }?.delete()
-                    exportFile = f
-                    archive = f.name
-                } else {
-                    f.delete()
-                    DsToast.show(Strings.get("exportFailed"))
-                }
-                busy = false
+        ExportSelectRow(c, muted, checked = allSelected, title = Strings.get("exportSelectAll"),
+            trailing = "${selectedIds.size}/${allIds.size}", onClick = { if (!busy) toggleAll() })
+        if (sessions.isEmpty()) {
+            Row(Modifier.defaultMinSize(minHeight = 48.dp).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Text(Strings.get("androidNoChats"), fontSize = 16.sp, color = muted)
             }
-        }
-        if (archive != null) {
-            SettingsRow(c, muted, Strings.get("exportSaveDevice"), arrow = false, enabled = !busy) {
-                saveLauncher.launch(archive!!)
+        } else {
+            sessions.forEach { s ->
+                val checked = s.id in selectedIds
+                ExportSelectRow(c, muted, checked = checked,
+                    title = s.title.ifBlank { Strings.get("untitledChat") },
+                    subtitle = remember(s.updatedAt) { exportDateLabel(s.updatedAt) },
+                    onClick = { if (!busy) toggle(s.id) })
             }
         }
     }
+
+    val count = selectedIds.size
+    val canExport = count > 0 && !busy
     Text(
-        when {
-            busy -> Strings.get("exportBusy")
-            archive != null -> archive!!
-            else -> Strings.get(if (sessions.isEmpty()) "androidNoChats" else "historyExportDescription")
-        },
+        Strings.get("exportSelected", "count" to count),
+        fontSize = 16.sp, fontWeight = FontWeight.Medium,
+        color = if (canExport) Color.White else muted,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier.fillMaxWidth()
+            .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 16.dp)
+            .height(48.dp).clip(RoundedCornerShape(28.dp))
+            .background(if (canExport) c.brandText else c.interactiveBgHover)
+            .clickable(enabled = canExport) {
+                scope.launch {
+                    busy = true
+                    val f = java.io.File(ctx.cacheDir, "deepseek-chats-${System.currentTimeMillis()}.zip")
+                    val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        chatStore.exportArchive(ctx, android.net.Uri.fromFile(f), selectedIds)
+                    }
+                    if (ok) {
+                        exportFile?.takeIf { it != f }?.delete()
+                        exportFile = f
+                        saveLauncher.launch(f.name)
+                    } else {
+                        f.delete()
+                        DsToast.show(Strings.get("exportFailed"))
+                    }
+                    busy = false
+                }
+            }
+            .wrapContentHeight(Alignment.CenterVertically),
+    )
+    Text(
+        Strings.get(if (sessions.isEmpty()) "androidNoChats" else "historyExportDescription"),
         fontSize = 13.sp, lineHeight = 21.sp, color = muted,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp))
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun ExportSelectRow(
+    c: io.github.lijiahua1024.dsnative.theme.DsColors,
+    muted: Color,
+    checked: Boolean,
+    title: String,
+    trailing: String? = null,
+    subtitle: String? = null,
+    onClick: () -> Unit,
+) {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+        .clip(RoundedCornerShape(12.dp))
+        .background(if (pressed) DsTheme.pressTint(pressed, c.interactiveBgHover) else Color.Transparent)
+        .combinedClickable(src, null, onClick = onClick)
+        .padding(start = 16.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        ExportCheckCircle(checked = checked, tint = c.brandText)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 16.sp, color = c.labelPrimary, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, fontSize = 12.sp, color = muted)
+        }
+        if (trailing != null) Text(trailing, fontSize = 14.sp, color = muted)
+    }
+}
+
+@Composable
+private fun ExportCheckCircle(checked: Boolean, tint: Color) {
+    Box(
+        Modifier.size(17.dp).clip(CircleShape)
+            .then(if (checked) Modifier.background(tint) else Modifier.border(1.5.dp, tint, CircleShape)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (checked) {
+            Icon(painterResource(R.drawable.ic_check), null, tint = Color.White,
+                modifier = Modifier.size(10.dp))
+        }
+    }
+}
+
+private fun exportDateLabel(tsMs: Long, nowMs: Long = System.currentTimeMillis()): String {
+    val cal = java.util.Calendar.getInstance()
+    cal.timeInMillis = nowMs
+    cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+    cal.set(java.util.Calendar.MINUTE, 0)
+    cal.set(java.util.Calendar.SECOND, 0)
+    cal.set(java.util.Calendar.MILLISECOND, 0)
+    val startOfToday = cal.timeInMillis
+    val dayMs = 86_400_000L
+    return when {
+        tsMs >= startOfToday -> Strings.get("sessionHistoryTimelineLabelToday")
+        tsMs >= startOfToday - dayMs -> Strings.get("sessionHistoryTimelineLabelYesterday")
+        else -> {
+            val fmt = if (Strings.isZh())
+                java.text.SimpleDateFormat("M月d日", java.util.Locale.CHINA)
+            else
+                java.text.SimpleDateFormat("MMM d", java.util.Locale.US)
+            fmt.format(java.util.Date(tsMs))
+        }
+    }
 }
 
 @Composable

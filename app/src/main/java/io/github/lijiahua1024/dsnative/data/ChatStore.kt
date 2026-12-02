@@ -1717,11 +1717,16 @@ class ChatStore(
 
     // ---------- 历史导出/导入（官方 App zip 格式 v3） ----------
 
-    /** 导出全部会话（含全分支树、工具结果与本地图片原件）为官方 v3 zip。失败返回 false。 */
-    fun exportArchive(context: Context, uri: android.net.Uri): Boolean {
+    /**
+     * 导出会话（含全分支树、工具结果与本地图片原件）为官方 v3 zip；
+     * [sessionIds] 非空时仅导出所选子集。失败返回 false。
+     */
+    fun exportArchive(context: Context, uri: android.net.Uri, sessionIds: Set<String>? = null): Boolean {
         return try {
-            val sessions = _sessionCache.value.values.toList()
-            val pinned = settings.pinnedSessions.value.toSet()
+            val all = _sessionCache.value.values.toList()
+            val sessions = if (sessionIds == null) all else all.filter { it.id in sessionIds }
+            val selectedIds = sessions.map { it.id }.toSet()
+            val pinned = settings.pinnedSessions.value.toSet().filter { it in selectedIds }.toSet()
             val out = context.contentResolver.openOutputStream(uri) ?: return false
             out.use { stream -> writeSessionsArchive(sessions, pinned, stream) }
             true
