@@ -2254,7 +2254,7 @@ private fun DsConfirmDialog(
                 Spacer(Modifier.height(20.dp))
                 val confirmSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 val confirmPressed by confirmSrc.collectIsPressedAsState()
-                val confirmOverlay = if (danger) c.interactiveBgHoverDanger else c.interactiveBgHoverAccent
+                val confirmOverlay = if (danger) c.interactiveBgHoverDanger else c.buttonPrimaryHover
                 Box(
                     Modifier.fillMaxWidth()
                         .height(48.dp)
@@ -2685,7 +2685,7 @@ private fun MemoryRoleEditorDialog(
                 val savePressed by saveSrc.collectIsPressedAsState()
                 Box(
                     Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
-                        .background(if (savePressed) DsTheme.pressTint(savePressed, c.interactiveBgHoverAccent) else c.brandText)
+                        .background(if (savePressed) c.buttonPrimaryHover else c.buttonPrimaryFill)
                         .clickable(interactionSource = saveSrc, indication = null) {
                             onSave(text, selected.toList())
                         },
@@ -2908,7 +2908,7 @@ private fun RoleManageDialog(settings: SettingsStore, onDismiss: () -> Unit) {
                 val newPressed by newSrc.collectIsPressedAsState()
                 Box(
                     Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
-                        .background(if (newPressed) DsTheme.pressTint(newPressed, c.interactiveBgHoverAccent) else c.brandText)
+                        .background(if (newPressed) c.buttonPrimaryHover else c.buttonPrimaryFill)
                         .clickable(interactionSource = newSrc, indication = null) {
                             editing = null
                             showEditor = true
@@ -3069,8 +3069,8 @@ private fun RoleEditDialog(
                     Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
                         .background(when {
                             name.isBlank() -> cancelBg
-                            savePressed -> DsTheme.pressTint(savePressed, c.interactiveBgHoverAccent)
-                            else -> c.brandText
+                            savePressed -> c.buttonPrimaryHover
+                            else -> c.buttonPrimaryFill
                         })
                         .clickable(interactionSource = saveSrc, indication = null, enabled = name.isNotBlank()) {
                             onSave(name, directive)
