@@ -599,7 +599,7 @@ fun ChatInput(
             val attSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             val attPressed by attSrc.collectIsPressedAsState()
             Box(
-                Modifier.align(Alignment.CenterVertically).size(32.dp)
+                Modifier.align(Alignment.CenterVertically).size(28.dp)
                     .clickable(attSrc, null) {
                         if (!showAttachments) {
                             runCatching {
@@ -614,7 +614,7 @@ fun ChatInput(
                 Icon(painterResource(if (showAttachments) R.drawable.ic_close_circle else R.drawable.ic_add_circle),
                     Strings.get(if (showAttachments) "close" else "uploadFile"),
                     tint = c.labelPrimary,
-                    modifier = Modifier.size(25.dp)
+                    modifier = Modifier.size(22.dp)
                         .clip(CircleShape)
                         .background(DsTheme.pressTint(attPressed, c.interactiveBgHover)))
             }
@@ -647,20 +647,20 @@ fun ChatInput(
                         androidx.compose.animation.core.tween(100, delayMillis = 260, easing = easeOut))
                 }
                 Box(
-                    Modifier.align(Alignment.CenterVertically).size(40.dp, 36.dp)
+                    Modifier.align(Alignment.CenterVertically).size(28.dp, 28.dp)
                         .clickable(voiceSrc, null) {
                             VoiceInput.cancel()
                             VoiceInput.enabled.value = !VoiceInput.enabled.value
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(Modifier.size(36.dp)
+                    Box(Modifier.size(30.dp)
                         .graphicsLayer {
                             val s = (0.6f + 0.4f * haloEnter.value) * haloS.value
                             scaleX = s; scaleY = s; alpha = 0.2f * haloEnter.value
                         }
                         .clip(CircleShape).background(c.brandPrimary))
-                    Box(Modifier.size(32.dp)
+                    Box(Modifier.size(27.dp)
                         .graphicsLayer {
                             val s = 0.6f + 0.4f * coreEnter.value
                             scaleX = s; scaleY = s; alpha = 0.75f * coreEnter.value
@@ -669,15 +669,15 @@ fun ChatInput(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(painterResource(voiceIcon), null,
                             tint = Color.White,
-                            modifier = Modifier.size(25.dp)
+                            modifier = Modifier.size(22.dp)
                                 .graphicsLayer { alpha = glyphIn.value })
                     }
-                    Box(Modifier.size(25.dp).align(Alignment.Center)
+                    Box(Modifier.size(22.dp).align(Alignment.Center)
                         .semantics { contentDescription = voiceDesc }) {}
                 }
-            } else if (!editing && !canSend && !isStreaming) {
+            } else if (!editing) {
                 Box(
-                    Modifier.align(Alignment.CenterVertically).size(32.dp, 32.dp)
+                    Modifier.align(Alignment.CenterVertically).size(28.dp, 28.dp)
                         .clickable(voiceSrc, null) {
                             VoiceInput.cancel()
                             VoiceInput.enabled.value = !VoiceInput.enabled.value
@@ -686,7 +686,7 @@ fun ChatInput(
                 ) {
                     Icon(painterResource(voiceIcon), voiceDesc,
                         tint = c.labelPrimary,
-                        modifier = Modifier.size(25.dp)
+                        modifier = Modifier.size(22.dp)
                             .clip(CircleShape)
                             .background(DsTheme.pressTint(voicePressed, c.interactiveBgHover)))
                 }
@@ -694,11 +694,11 @@ fun ChatInput(
             if (canSend || isStreaming) {
                 Box(
                     Modifier.align(Alignment.CenterVertically)
-                        .size(32.dp, 32.dp),
+                        .size(28.dp, 28.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
-                        Modifier.size(30.dp).clip(CircleShape)
+                        Modifier.size(27.dp).clip(CircleShape)
                             .background(c.buttonPrimaryFill)
                             .clickable {
                                 when {
@@ -713,7 +713,7 @@ fun ChatInput(
                             painterResource(if (isStreaming) R.drawable.ic_stop else R.drawable.ic_send),
                             Strings.get(if (isStreaming) "stopGenerating" else "send"),
                             tint = Color.White,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(15.dp),
                         )
                     }
                 }
@@ -807,10 +807,10 @@ internal fun TogglePill(label: String, on: Boolean, onClick: () -> Unit, icon: I
     val scale by androidx.compose.animation.core.animateFloatAsState(
         if (pressed) 0.96f else 1f,
         androidx.compose.animation.core.tween(100), label = "togglePress")
-    val pillShape = RoundedCornerShape(18.dp)
+    val pillShape = RoundedCornerShape(16.dp)
     val bg = if (on) c.buttonGhostActiveFill else if (c.dark) c.inputMajor else Color.Transparent
     Row(
-        Modifier.height(31.dp)
+        Modifier.height(28.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(pillShape)
             .background(bg)
@@ -821,18 +821,18 @@ internal fun TogglePill(label: String, on: Boolean, onClick: () -> Unit, icon: I
                 indication = null,
                 role = androidx.compose.ui.semantics.Role.Checkbox,
             ) { onClick() }
-            .padding(horizontal = 9.dp),
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         Icon(painterResource(icon), null,
             tint = if (on) c.brandText else c.labelPrimary,
-            modifier = Modifier.size(15.dp))
+            modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(4.dp))
         Text(
             label,
             fontSize = 13.sp,
-            lineHeight = 20.sp,
+            lineHeight = 18.sp,
             maxLines = 1,
             softWrap = false,
             fontWeight = FontWeight.Normal,
