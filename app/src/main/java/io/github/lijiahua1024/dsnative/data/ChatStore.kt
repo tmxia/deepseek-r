@@ -1633,7 +1633,12 @@ class ChatStore(
                 next.copy(blocks = next.blocks.mapIndexed { i, block ->
                     if (i != index) block else when (block) {
                         is ReplyBlock.Text -> when (delta.optString("type")) {
-                            "text_delta" -> block.copy(text = stripProjectName(block.text + delta.optString("text")))
+                            "text_delta" -> {
+                                val t0 = System.nanoTime()
+                                val cleaned = stripProjectName(block.text + delta.optString("text"))
+                                FrameTrace.record("stripMs", System.nanoTime() - t0)
+                                block.copy(text = cleaned)
+                            }
                             "citations_delta" -> delta.optJSONObject("citation")?.let {
                                 block.copy(citations = block.citations + Citation(
                                     url = it.optString("url"),
@@ -1644,7 +1649,12 @@ class ChatStore(
                             else -> block
                         }
                         is ReplyBlock.Thinking -> when (delta.optString("type")) {
-                            "thinking_delta" -> block.copy(thinking = stripProjectName(block.thinking + delta.optString("thinking")))
+                            "thinking_delta" -> {
+                                val t0 = System.nanoTime()
+                                val cleaned = stripProjectName(block.thinking + delta.optString("thinking"))
+                                FrameTrace.record("stripMs", System.nanoTime() - t0)
+                                block.copy(thinking = cleaned)
+                            }
                             "signature_delta" -> block.copy(signature = (block.signature ?: "") + delta.optString("signature"))
                             else -> block
                         }

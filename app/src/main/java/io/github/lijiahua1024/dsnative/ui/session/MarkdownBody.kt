@@ -269,8 +269,10 @@ private fun getParsedMarkdownChunk(rawChunk: String, streaming: Boolean): Parsed
         }
     }
     FrameTrace.record("mdCacheMiss", 1L)
-    val parseT0 = System.nanoTime()
+    val mathT0 = System.nanoTime()
     val prep = preprocessMarkdownMath(rawChunk)
+    FrameTrace.record("mdMathMs", System.nanoTime() - mathT0)
+    val parseT0 = System.nanoTime()
     val doc = parser.parse(prep.markdown)
     FrameTrace.record("mdParseMs", System.nanoTime() - parseT0)
     val blocks = ArrayList<Node>()
