@@ -387,6 +387,7 @@ fun MarkdownBody(
     fresh: Boolean = false,
     listState: LazyListState,
     anchorPrefix: String,
+    static: Boolean = false,
 ) {
     val c = DsTheme.colors
     
@@ -418,28 +419,40 @@ fun MarkdownBody(
     
     
     
-    var asyncChunks by remember { mutableStateOf<List<ParsedMarkdownChunk>?>(null) }
-    LaunchedEffect(text, streaming) {
-        val chunks = withContext(Dispatchers.Default) {
-            val bgT0 = System.nanoTime()
-            val splitT0 = System.nanoTime()
-            val parts = splitMarkdownChunks(text)
-            FrameTrace.record("mdSplitMs", System.nanoTime() - splitT0)
-            val mapT0 = System.nanoTime()
-            val res = parts.map { getParsedMarkdownChunk(it, streaming) }.also {
-                FrameTrace.record("mdParseMapMs", System.nanoTime() - mapT0)
+    // 流式消息正文持续增长，需要后台解析完成后再刷新；历史/只读消息文本不再变化，
+    // 直接在 remember 内解析一次即可，省去后台二次解析以及解析完成后触发的整树二次重组。
+    val parsedChunks = if (streaming) {
+        var asyncChunks by remember { mutableStateOf<List<ParsedMarkdownChunk>?>(null) }
+        LaunchedEffect(text, streaming) {
+            val chunks = withContext(Dispatchers.Default) {
+                val bgT0 = System.nanoTime()
+                val splitT0 = System.nanoTime()
+                val parts = splitMarkdownChunks(text)
+                FrameTrace.record("mdSplitMs", System.nanoTime() - splitT0)
+                val mapT0 = System.nanoTime()
+                val res = parts.map { getParsedMarkdownChunk(it, streaming) }.also {
+                    FrameTrace.record("mdParseMapMs", System.nanoTime() - mapT0)
+                }
+                FrameTrace.record("mdBgParse", System.nanoTime() - bgT0, "len=${text.length}")
+                res
             }
-            FrameTrace.record("mdBgParse", System.nanoTime() - bgT0, "len=${text.length}")
-            res
+            asyncChunks = chunks
         }
-        asyncChunks = chunks
-    }
-    val parsedChunks = asyncChunks ?: run {
-        val t0 = System.nanoTime()
-        val chunks = splitMarkdownChunks(text).map { getParsedMarkdownChunk(it, streaming) }
-        FrameTrace.record("mdSyncParse", System.nanoTime() - t0,
-            "len=${text.length} chunks=${chunks.size}")
-        chunks
+        asyncChunks ?: run {
+            val t0 = System.nanoTime()
+            val chunks = splitMarkdownChunks(text).map { getParsedMarkdownChunk(it, streaming) }
+            FrameTrace.record("mdSyncParse", System.nanoTime() - t0,
+                "len=${text.length} chunks=${chunks.size}")
+            chunks
+        }
+    } else {
+        remember(text) {
+            val t0 = System.nanoTime()
+            val chunks = splitMarkdownChunks(text).map { getParsedMarkdownChunk(it, false) }
+            FrameTrace.record("mdSyncParse", System.nanoTime() - t0,
+                "len=${text.length} chunks=${chunks.size}")
+            chunks
+        }
     }
     
     
@@ -481,7 +494,7 @@ fun MarkdownBody(
                 }
                 val tailStreaming = streaming && chunkIdx == parsedChunks.lastIndex
                 key(chunkIdx, chunk.source) {
-                    RenderMarkdownChunk(chunk, c, uriHandler, tailStreaming, fresh)
+                    RenderMarkdownChunk(chunk, c, uriHandler, tailStreaming, fresh, static)
                 }
             }
             val cleanedTail = stripCitationMarkup(rawTail)
@@ -490,7 +503,8 @@ fun MarkdownBody(
             }
         }
     }
-    val foldScope = remember(anchorPrefix) { FoldScope(anchorPrefix) }
+    // 只读静态预览没有代码块展开/收起的视口还原需求，不建折叠作用域。
+    val foldScope = if (static) null else remember(anchorPrefix) { FoldScope(anchorPrefix) }
     CompositionLocalProvider(
         LocalListState provides listState,
         LocalFoldScope provides foldScope,
@@ -511,6 +525,7 @@ private fun RenderMarkdownChunk(
     uriHandler: androidx.compose.ui.platform.UriHandler,
     streaming: Boolean,
     fresh: Boolean,
+    static: Boolean,
 ) {
     val blocks = chunk.blocks
     for (idx in blocks.indices) {
@@ -518,7 +533,7 @@ private fun RenderMarkdownChunk(
         if (idx > 0) {
             Spacer(Modifier.height(maxOf(bottomMargin(blocks[idx - 1], false), topMargin(node)).dp))
         }
-        RenderBlock(node, c, uriHandler, streaming, chunk.tokens, fresh, blockPath = "b$idx")
+        RenderBlock(node, c, uriHandler, streaming, chunk.tokens, fresh, blockPath = "b$idx", static = static)
     }
 }
 
@@ -531,6 +546,7 @@ private fun RenderBlock(
     mathTokens: Map<Int, ExtractedMathToken> = emptyMap(),
     fresh: Boolean = false,
     blockPath: String = "",
+    static: Boolean = false,
 ) {
     when (node) {
         is Paragraph -> {
@@ -588,46 +604,48 @@ private fun RenderBlock(
                         color = c.labelTertiary,
                         modifier = Modifier.padding(start = 8.dp))
                     Spacer(Modifier.weight(1f))
-                    
-                    val copySrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                    val copyPressed by copySrc.collectIsPressedAsState()
-                    val ctx = androidx.compose.ui.platform.LocalContext.current
-                    var copied by remember { mutableStateOf(false) }
-                    androidx.compose.runtime.LaunchedEffect(copied) {
-                        if (copied) {
-                            kotlinx.coroutines.delay(1500)
-                            copied = false
-                        }
-                    }
-                    Row(
-                        Modifier.height(28.dp)
-                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
-                            .background(DsTheme.pressTint(copyPressed, c.interactiveBgHover))
-                            .clickable(copySrc, null) {
-                                if (copied) return@clickable
-                                (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                                    as android.content.ClipboardManager)
-                                    .setPrimaryClip(android.content.ClipData.newPlainText("code", literal))
-                                copied = true
+
+                    if (!static) {
+                        val copySrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                        val copyPressed by copySrc.collectIsPressedAsState()
+                        val ctx = androidx.compose.ui.platform.LocalContext.current
+                        var copied by remember { mutableStateOf(false) }
+                        androidx.compose.runtime.LaunchedEffect(copied) {
+                            if (copied) {
+                                kotlinx.coroutines.delay(1500)
+                                copied = false
                             }
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        androidx.compose.material3.Icon(
-                            androidx.compose.ui.res.painterResource(
-                                if (copied) io.github.lijiahua1024.dsnative.R.drawable.ic_check
-                                else io.github.lijiahua1024.dsnative.R.drawable.ic_copy),
-                            null, tint = c.labelSecondary, modifier = Modifier.size(14.dp))
-                        Text(Strings.get(if (copied) "copied" else "copy"),
-                            fontSize = 13.sp, lineHeight = 20.sp, color = c.labelSecondary,
-                            modifier = Modifier.padding(start = 3.dp))
+                        }
+                        Row(
+                            Modifier.height(28.dp)
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                                .background(DsTheme.pressTint(copyPressed, c.interactiveBgHover))
+                                .clickable(copySrc, null) {
+                                    if (copied) return@clickable
+                                    (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                        as android.content.ClipboardManager)
+                                        .setPrimaryClip(android.content.ClipData.newPlainText("code", literal))
+                                    copied = true
+                                }
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            androidx.compose.material3.Icon(
+                                androidx.compose.ui.res.painterResource(
+                                    if (copied) io.github.lijiahua1024.dsnative.R.drawable.ic_check
+                                    else io.github.lijiahua1024.dsnative.R.drawable.ic_copy),
+                                null, tint = c.labelSecondary, modifier = Modifier.size(14.dp))
+                            Text(Strings.get(if (copied) "copied" else "copy"),
+                                fontSize = 13.sp, lineHeight = 20.sp, color = c.labelSecondary,
+                                modifier = Modifier.padding(start = 3.dp))
+                        }
                     }
                 }
                 Box(Modifier.fillMaxWidth().height(0.5.dp).background(if (c.dark) c.borderL2 else Color(0xFFEBEBEB)))
                 val trimmedCode = remember(literal) { literal.trimEnd('\n') }
                 
                 val codeLineCount = remember(trimmedCode) { trimmedCode.trim().split('\n').size }
-                val needsFold = codeLineCount > 5
+                val needsFold = !static && codeLineCount > 5
                 
                 
                 
@@ -719,7 +737,7 @@ private fun RenderBlock(
                         Column {
                             var ch = node.firstChild
                             var sub = 0
-                            while (ch != null) { RenderBlock(ch, c, uriHandler, streaming, mathTokens, fresh, blockPath = "$blockPath.q${sub++}"); ch = ch.next }
+                            while (ch != null) { RenderBlock(ch, c, uriHandler, streaming, mathTokens, fresh, blockPath = "$blockPath.q${sub++}", static = static); ch = ch.next }
                         }
                     }
                 }
@@ -739,7 +757,7 @@ private fun RenderBlock(
                             Column(Modifier.weight(1f)) {
                                 var ch = item.firstChild
                                 var sub = 0
-                                while (ch != null) { RenderBlock(ch, c, uriHandler, streaming, mathTokens, fresh, blockPath = "$blockPath.l${li}.c${sub++}"); ch = ch.next }
+                                while (ch != null) { RenderBlock(ch, c, uriHandler, streaming, mathTokens, fresh, blockPath = "$blockPath.l${li}.c${sub++}", static = static); ch = ch.next }
                             }
                         }
                         li++
@@ -761,7 +779,7 @@ private fun RenderBlock(
                             Column(Modifier.weight(1f)) {
                                 var ch = item.firstChild
                                 var sub = 0
-                                while (ch != null) { RenderBlock(ch, c, uriHandler, streaming, mathTokens, fresh, blockPath = "$blockPath.l${li}.c${sub++}"); ch = ch.next }
+                                while (ch != null) { RenderBlock(ch, c, uriHandler, streaming, mathTokens, fresh, blockPath = "$blockPath.l${li}.c${sub++}", static = static); ch = ch.next }
                             }
                         }
                         i++
@@ -771,7 +789,7 @@ private fun RenderBlock(
                 }
             }
         }
-        is TableBlock -> RenderTable(node, c, uriHandler, mathTokens)
+        is TableBlock -> RenderTable(node, c, uriHandler, mathTokens, static = static)
         is ThematicBreak -> {
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.borderL2))
         }
@@ -782,7 +800,7 @@ private fun RenderBlock(
         else -> {
             var ch = node.firstChild
             var sub = 0
-            while (ch != null) { RenderBlock(ch, c, uriHandler, streaming, mathTokens, fresh, blockPath = "$blockPath.q${sub++}"); ch = ch.next }
+            while (ch != null) { RenderBlock(ch, c, uriHandler, streaming, mathTokens, fresh, blockPath = "$blockPath.q${sub++}", static = static); ch = ch.next }
         }
     }
 }
@@ -954,6 +972,7 @@ private fun RenderTable(
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
     uriHandler: androidx.compose.ui.platform.UriHandler,
     mathTokens: Map<Int, ExtractedMathToken> = emptyMap(),
+    static: Boolean = false,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val data = remember(table) {
@@ -976,69 +995,71 @@ private fun RenderTable(
             .border(0.75.dp, gridColor, shape)
             .background(cardBg),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(42.dp)
-                .background(cardBg)
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                Strings.get("tableLabel"),
-                fontSize = 13.sp,
-                color = c.labelSecondary,
-                modifier = Modifier.weight(1f),
-            )
-            val actionTint = if (c.dark) c.labelSecondary else Color(0xFF7B7F85)
-            androidx.compose.material3.IconButton(
-                onClick = {
-                    (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                        .setPrimaryClip(android.content.ClipData.newPlainText("table", data.markdownCopy))
-                    io.github.lijiahua1024.dsnative.ui.session.DsToast.show(Strings.get("copied"))
-                },
-                modifier = Modifier.size(34.dp),
+        if (!static) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .background(cardBg)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                androidx.compose.material3.Icon(
-                    androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_copy),
-                    Strings.get("copy"),
-                    tint = actionTint,
-                    modifier = Modifier.size(16.dp),
+                Text(
+                    Strings.get("tableLabel"),
+                    fontSize = 13.sp,
+                    color = c.labelSecondary,
+                    modifier = Modifier.weight(1f),
                 )
-            }
-            androidx.compose.material3.IconButton(
-                onClick = {
-                    val ok = exportTableCsv(ctx, data.csvText)
-                    io.github.lijiahua1024.dsnative.ui.session.DsToast.show(
-                        Strings.get(if (ok) "tableExported" else "tableExportFailed"),
+                val actionTint = if (c.dark) c.labelSecondary else Color(0xFF7B7F85)
+                androidx.compose.material3.IconButton(
+                    onClick = {
+                        (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                            .setPrimaryClip(android.content.ClipData.newPlainText("table", data.markdownCopy))
+                        io.github.lijiahua1024.dsnative.ui.session.DsToast.show(Strings.get("copied"))
+                    },
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    androidx.compose.material3.Icon(
+                        androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_copy),
+                        Strings.get("copy"),
+                        tint = actionTint,
+                        modifier = Modifier.size(16.dp),
                     )
-                },
-                modifier = Modifier.size(34.dp),
-            ) {
-                androidx.compose.material3.Icon(
-                    androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_download),
-                    Strings.get("tableExportCsv"),
-                    tint = actionTint,
-                    modifier = Modifier.size(16.dp),
-                )
+                }
+                androidx.compose.material3.IconButton(
+                    onClick = {
+                        val ok = exportTableCsv(ctx, data.csvText)
+                        io.github.lijiahua1024.dsnative.ui.session.DsToast.show(
+                            Strings.get(if (ok) "tableExported" else "tableExportFailed"),
+                        )
+                    },
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    androidx.compose.material3.Icon(
+                        androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_download),
+                        Strings.get("tableExportCsv"),
+                        tint = actionTint,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                androidx.compose.material3.IconButton(
+                    onClick = { showFullscreen = true },
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    androidx.compose.material3.Icon(
+                        androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_fullscreen),
+                        Strings.get("mermaidFullscreen"),
+                        tint = actionTint,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
-            androidx.compose.material3.IconButton(
-                onClick = { showFullscreen = true },
-                modifier = Modifier.size(34.dp),
-            ) {
-                androidx.compose.material3.Icon(
-                    androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_fullscreen),
-                    Strings.get("mermaidFullscreen"),
-                    tint = actionTint,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
+            Box(Modifier.fillMaxWidth().height(0.75.dp).background(gridColor))
         }
-        Box(Modifier.fillMaxWidth().height(0.75.dp).background(gridColor))
         RenderTableGrid(data, c, uriHandler, mathTokens, gridColor)
     }
 
-    if (showFullscreen) {
+    if (!static && showFullscreen) {
         TableFullscreenDialog(
             data = data,
             c = c,

@@ -562,6 +562,7 @@ fun MessageShareOverlay(
                                                 chunk,
                                                 listState = listState,
                                                 anchorPrefix = msg.id,
+                                                static = true,
                                             )
                                         }
                                     }
