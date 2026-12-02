@@ -2851,7 +2851,7 @@ private fun RoleManageDialog(settings: SettingsStore, onDismiss: () -> Unit) {
                         val rowSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                         val rowPressed by rowSrc.collectIsPressedAsState()
                         Column(
-                            Modifier.fillMaxWidth()
+                            Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(if (rowPressed) DsTheme.pressTint(rowPressed, c.interactiveBgHover) else rowBg)
                                 .combinedClickable(rowSrc, null) {
@@ -2908,7 +2908,7 @@ private fun RoleManageDialog(settings: SettingsStore, onDismiss: () -> Unit) {
                 val newPressed by newSrc.collectIsPressedAsState()
                 Box(
                     Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
-                        .background(if (newPressed) DsTheme.pressTint(newPressed, c.interactiveBgHover) else c.brandText)
+                        .background(if (newPressed) DsTheme.pressTint(newPressed, c.interactiveBgHoverAccent) else c.brandText)
                         .clickable(interactionSource = newSrc, indication = null) {
                             editing = null
                             showEditor = true
@@ -3067,7 +3067,11 @@ private fun RoleEditDialog(
                 val savePressed by saveSrc.collectIsPressedAsState()
                 Box(
                     Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
-                        .background(if (name.isBlank()) cancelBg else c.brandText)
+                        .background(when {
+                            name.isBlank() -> cancelBg
+                            savePressed -> DsTheme.pressTint(savePressed, c.interactiveBgHoverAccent)
+                            else -> c.brandText
+                        })
                         .clickable(interactionSource = saveSrc, indication = null, enabled = name.isNotBlank()) {
                             onSave(name, directive)
                         },
