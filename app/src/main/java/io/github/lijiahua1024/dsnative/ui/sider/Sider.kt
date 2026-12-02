@@ -387,7 +387,7 @@ fun Sider(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(22.dp)
                     .background(
                         androidx.compose.ui.graphics.Brush.verticalGradient(
-                            listOf(Color.Transparent, c.bgBase)
+                            listOf(Color.Transparent, c.sidebarFill)
                         )
                     )
             )
@@ -397,7 +397,7 @@ fun Sider(
         if (selectionMode) {
             
             Row(Modifier.fillMaxWidth().padding(top = 8.dp)
-                .background(c.bgBase)
+                .background(c.sidebarFill)
                 .drawBehind { drawLine(c.borderL2, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx()) }
                 .navigationBarsPadding()
                 .height(42.dp)) {

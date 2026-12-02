@@ -159,7 +159,7 @@ fun App(settings: SettingsStore, chatStore: ChatStore) {
                             Box(
                                 Modifier.width(260.dp)
                                     .fillMaxHeight()
-                                    .background(DsTheme.colors.bgBase),
+                                    .background(DsTheme.colors.sidebarFill),
                             ) {
                                 Sider(
                                     settings = settings,
@@ -441,7 +441,7 @@ fun DrawerFrame(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(DsTheme.colors.bgBase)
+                    .background(DsTheme.colors.sidebarFill)
             ) {
                 Box(
                     Modifier.width(with(density) { activeDrawerWidthPx.toDp() }).fillMaxSize()
