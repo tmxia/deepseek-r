@@ -590,7 +590,7 @@ fun ChatInput(
                     )
                     .horizontalScroll(togglesScroll),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 TogglePill(Strings.get("thinkingSwitch"), thinking, { settings.setThinking(!thinking) }, R.drawable.ic_think)
                 TogglePill(Strings.get("search"), search, { settings.setSearch(!search) }, R.drawable.ic_globe)
@@ -599,7 +599,7 @@ fun ChatInput(
             val attSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             val attPressed by attSrc.collectIsPressedAsState()
             Box(
-                Modifier.align(Alignment.CenterVertically).size(36.dp)
+                Modifier.align(Alignment.CenterVertically).size(32.dp)
                     .clickable(attSrc, null) {
                         if (!showAttachments) {
                             runCatching {
@@ -614,11 +614,11 @@ fun ChatInput(
                 Icon(painterResource(if (showAttachments) R.drawable.ic_close_circle else R.drawable.ic_add_circle),
                     Strings.get(if (showAttachments) "close" else "uploadFile"),
                     tint = c.labelPrimary,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(25.dp)
                         .clip(CircleShape)
                         .background(DsTheme.pressTint(attPressed, c.interactiveBgHover)))
             }
-            Spacer(Modifier.width(5.dp))
+            Spacer(Modifier.width(6.dp))
             val voiceSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             val voicePressed by voiceSrc.collectIsPressedAsState()
             val voiceIcon = if (voiceMode) R.drawable.ic_keyboard_circle else R.drawable.ic_voice_circle
@@ -677,7 +677,7 @@ fun ChatInput(
                 }
             } else if (!editing && !canSend && !isStreaming) {
                 Box(
-                    Modifier.align(Alignment.CenterVertically).size(40.dp, 36.dp)
+                    Modifier.align(Alignment.CenterVertically).size(32.dp, 32.dp)
                         .clickable(voiceSrc, null) {
                             VoiceInput.cancel()
                             VoiceInput.enabled.value = !VoiceInput.enabled.value
@@ -694,7 +694,7 @@ fun ChatInput(
             if (canSend || isStreaming) {
                 Box(
                     Modifier.align(Alignment.CenterVertically)
-                        .size(40.dp, 36.dp),
+                        .size(32.dp, 32.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
@@ -835,7 +835,7 @@ internal fun TogglePill(label: String, on: Boolean, onClick: () -> Unit, icon: I
             lineHeight = 20.sp,
             maxLines = 1,
             softWrap = false,
-            fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+            fontWeight = FontWeight.Normal,
             color = if (on) c.brandText else c.labelPrimary,
         )
     }
