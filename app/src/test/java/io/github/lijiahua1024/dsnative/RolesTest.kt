@@ -5,6 +5,7 @@ import io.github.lijiahua1024.dsnative.api.GENERAL_ROLE_ID
 import io.github.lijiahua1024.dsnative.api.customRoleSnapshot
 import io.github.lijiahua1024.dsnative.api.isKnownRoleId
 import io.github.lijiahua1024.dsnative.api.resolveRole
+import io.github.lijiahua1024.dsnative.data.mergeCustomRoles
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -51,5 +52,31 @@ class RolesTest {
         customRoleSnapshot = listOf(CustomRole("x1", "投资助手", "", 1, 1))
         assertTrue(isKnownRoleId("x1"))
         assertFalse(isKnownRoleId("ghost"))
+    }
+
+    @Test
+    fun mergeRolesAddsAndUpdates() {
+        val existing = listOf(CustomRole("a", "旧名", "旧指令", 1, 1))
+        val incoming = listOf(
+            CustomRole("a", "新名", "新指令", 2, 2),
+            CustomRole("b", "新增", "指令", 3, 3),
+        )
+        val (mergedList, result) = mergeCustomRoles(existing, incoming, 100)
+        assertEquals(1, result.merged)
+        assertEquals(1, result.added)
+        assertEquals(2, mergedList.size)
+        val a = mergedList.first { it.id == "a" }
+        assertEquals("新名", a.name)
+        assertEquals(100, a.updatedAt)
+    }
+
+    @Test
+    fun mergeKeepsLocalOnlyRoles() {
+        val existing = listOf(CustomRole("local", "本地", "", 1, 1))
+        val incoming = listOf(CustomRole("x", "外部", "", 2, 2))
+        val (list, result) = mergeCustomRoles(existing, incoming, 100)
+        assertTrue(list.any { it.id == "local" })
+        assertEquals(1, result.added)
+        assertEquals(0, result.merged)
     }
 }

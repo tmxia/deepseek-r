@@ -11,8 +11,39 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
 import java.util.UUID
+
+/** 角色恢复结果：added 为新增条数，merged 为覆盖更新条数。 */
+data class RoleRestoreResult(val added: Int, val merged: Int)
+
+const val ROLE_BACKUP_VERSION = 1
+
+/** 合并备份角色：同 id 覆盖更新，其余追加；本地独有角色保留。纯函数，便于单测。 */
+fun mergeCustomRoles(
+    existing: List<CustomRole>,
+    incoming: List<CustomRole>,
+    now: Long,
+): Pair<List<CustomRole>, RoleRestoreResult> {
+    val existingIds = existing.map { it.id }.toSet()
+    val next = existing.toMutableList()
+    var added = 0
+    var merged = 0
+    for (inc in incoming) {
+        if (inc.id in existingIds) {
+            val idx = next.indexOfFirst { it.id == inc.id }
+            if (idx >= 0) next[idx] = inc.copy(updatedAt = now)
+            merged++
+        } else {
+            next.add(inc)
+            added++
+        }
+    }
+    return next to RoleRestoreResult(added, merged)
+}
 
 /**
  * 自定义角色卡持久化：仿 MemoryStore 的 object 单例，Application 启动时 init。
@@ -81,6 +112,22 @@ object RoleStore {
     fun remove(id: String) {
         _items.value = _items.value.filterNot { it.id == id }
         persist()
+    }
+
+    /** 导出全部自定义角色为带版本号的备份 JSON；内置角色不导出。 */
+    fun backupJson(): String = buildJsonObject {
+        put("format_version", JsonPrimitive(ROLE_BACKUP_VERSION))
+        put("roles", json.encodeToJsonElement(_items.value))
+    }.toString()
+
+    /** 从备份 JSON 合并恢复：同 id 覆盖更新，其余追加；本地独有角色保留。 */
+    fun restoreJson(raw: String?): RoleRestoreResult {
+        val incoming = parse(raw)
+        if (incoming.isEmpty()) return RoleRestoreResult(0, 0)
+        val (next, result) = mergeCustomRoles(_items.value, incoming, System.currentTimeMillis())
+        _items.value = next
+        persist()
+        return result
     }
 
     private fun parse(raw: String?): List<CustomRole> {

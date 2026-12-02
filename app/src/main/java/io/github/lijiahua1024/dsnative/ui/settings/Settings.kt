@@ -55,7 +55,6 @@ import io.github.lijiahua1024.dsnative.api.fetchAccountBalance
 import io.github.lijiahua1024.dsnative.api.lastCachedBalance
 import io.github.lijiahua1024.dsnative.api.normalizeOrigin
 import io.github.lijiahua1024.dsnative.api.BUILTIN_ROLES
-import io.github.lijiahua1024.dsnative.api.resolveRole
 import io.github.lijiahua1024.dsnative.data.ChatStore
 import io.github.lijiahua1024.dsnative.data.CrashLog
 import io.github.lijiahua1024.dsnative.data.DebugLog
@@ -188,10 +187,7 @@ fun AndroidSettings(
     val providerPref by settings.providerId.collectAsState()
     val modelPref by settings.modelName.collectAsState()
     val ttsVoice by settings.ttsVoice.collectAsState()
-    val defaultRoleId by settings.defaultRoleId.collectAsState()
-    val customRoles by RoleStore.items.collectAsState()
     val safetyLevel by settings.safetyLevel.collectAsState()
-    fun roleLabel(id: String): String = resolveRole(id).let { if (Strings.isZh()) it.labelZh else it.labelEn }
     var popup by remember { mutableStateOf<String?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
     var showLogDialog by remember { mutableStateOf(false) }
@@ -499,25 +495,6 @@ fun AndroidSettings(
                 popup = null
             },
         )
-        "role" -> ChoicePopup(
-            c, card, muted, Strings.get("settingsDefaultRole"),
-            options = BUILTIN_ROLES.map { it.id to roleLabel(it.id) } +
-                customRoles.map { it.id to roleLabel(it.id) },
-            selected = defaultRoleId,
-            onProgress = {
-                modalTargetBlurDp = 0.40f
-                modalBlurFraction = it
-            },
-            onConfirm = { v ->
-                settings.setDefaultRoleId(v)
-                modalBlurFraction = 0f
-                popup = null
-            },
-            onDismiss = {
-                modalBlurFraction = 0f
-                popup = null
-            },
-        )
         "safety" -> ChoicePopup(
             c, card, muted, Strings.get("safetyCheckTitle"),
             options = listOf(
@@ -546,6 +523,7 @@ fun AndroidSettings(
             },
         )
         "roleManage" -> RoleManageDialog(
+            settings = settings,
             onDismiss = {
                 modalBlurFraction = 0f
                 popup = null
@@ -1483,9 +1461,7 @@ private fun AgreementsPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, ca
 @Composable
 private fun PersonalizationPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: Color, muted: Color, settings: SettingsStore, onPopup: (String) -> Unit) {
     val foldThinking by settings.foldThinking.collectAsState()
-    val defaultRoleId by settings.defaultRoleId.collectAsState()
     val safetyLevel by settings.safetyLevel.collectAsState()
-    fun roleLabel(id: String): String = resolveRole(id).let { if (Strings.isZh()) it.labelZh else it.labelEn }
     fun safetyLabel(level: String): String =
         Strings.get(if (level == "high") "safetyLevelHigh" else "safetyLevelLow")
     // ref: single card with 思考内容自动折叠 switch + caption below
@@ -1499,12 +1475,6 @@ private fun PersonalizationPage(c: io.github.lijiahua1024.dsnative.theme.DsColor
     }
     Text(Strings.get("settingsAutoFoldCaption"), fontSize = 13.sp, lineHeight = 19.sp, color = muted,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp))
-
-    SettingsGroup(null, card, muted, topGap = 8.dp) {
-        SettingsRow(c, muted, Strings.get("settingsDefaultRole"),
-            value = roleLabel(defaultRoleId), arrow = true,
-            onClick = { onPopup("role") })
-    }
 
     SettingsGroup(null, card, muted, topGap = 8.dp) {
         SettingsRow(c, muted, Strings.get("roleManage"), arrow = true,
@@ -2757,20 +2727,65 @@ private fun MemoryRoleCheckRow(
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun RoleManageDialog(onDismiss: () -> Unit) {
+private fun RoleManageDialog(settings: SettingsStore, onDismiss: () -> Unit) {
     val c = DsTheme.colors
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val customRoles by RoleStore.items.collectAsState()
+    val defaultRoleId by settings.defaultRoleId.collectAsState()
     var editing by remember { mutableStateOf<io.github.lijiahua1024.dsnative.api.CustomRole?>(null) }
     var showEditor by remember { mutableStateOf(false) }
+    var showDefaultPicker by remember { mutableStateOf(false) }
 
     val ov = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) { ov.animateTo(1f, androidx.compose.animation.core.tween(160)) }
     val cardBg = if (c.dark) Color(0xFF292929) else Color.White
     val rowBg = if (c.dark) Color(0xFF333336) else Color(0xFFF6F6F7)
+    val cancelBg = if (c.dark) Color(0xFF3A3A3D) else Color(0xFFF3F3F4)
 
-    fun builtinLabel(id: String): String =
+    fun roleLabel(id: String): String =
         io.github.lijiahua1024.dsnative.api.resolveRole(id)
             .let { if (Strings.isZh()) it.labelZh else it.labelEn }
+
+    val backupLauncher = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    ctx.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(RoleStore.backupJson().toByteArray(Charsets.UTF_8))
+                    } != null
+                }.getOrDefault(false)
+            }
+            DsToast.show(Strings.get(if (ok) "roleBackupSaved" else "exportFailed"))
+        }
+    }
+
+    val restoreLauncher = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val raw = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                }.getOrNull()
+            }
+            if (raw == null) {
+                DsToast.show(Strings.get("roleRestoreFailed"))
+                return@launch
+            }
+            val result = RoleStore.restoreJson(raw)
+            when {
+                result.added + result.merged == 0 -> DsToast.show(Strings.get("roleRestoreEmpty"))
+                else -> DsToast.show(
+                    Strings.get("roleRestoreOk", "added" to result.added, "merged" to result.merged)
+                )
+            }
+        }
+    }
 
     Box(
         Modifier.fillMaxSize()
@@ -2795,6 +2810,23 @@ private fun RoleManageDialog(onDismiss: () -> Unit) {
                 color = c.labelPrimary)
             Spacer(Modifier.height(12.dp))
 
+            // 全局默认角色选择，与下方自定义角色管理合并在同一弹窗。
+            val defaultSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val defaultPressed by defaultSrc.collectIsPressedAsState()
+            Row(
+                Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (defaultPressed) DsTheme.pressTint(defaultPressed, c.interactiveBgHover) else rowBg)
+                    .clickable(interactionSource = defaultSrc, indication = null) { showDefaultPicker = true }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(Strings.get("settingsDefaultRole"), fontSize = 16.sp, color = c.labelPrimary,
+                    modifier = Modifier.weight(1f))
+                Text(roleLabel(defaultRoleId), fontSize = 14.sp, color = c.labelSecondary)
+            }
+
+            Spacer(Modifier.height(12.dp))
             Box(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(Strings.get("roleBuiltinSection"), fontSize = 13.sp, color = c.labelSecondary)
@@ -2805,7 +2837,7 @@ private fun RoleManageDialog(onDismiss: () -> Unit) {
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(builtinLabel(role.id), fontSize = 16.sp, color = c.labelPrimary)
+                            Text(roleLabel(role.id), fontSize = 16.sp, color = c.labelPrimary)
                         }
                     }
 
@@ -2837,20 +2869,77 @@ private fun RoleManageDialog(onDismiss: () -> Unit) {
             }
 
             Spacer(Modifier.height(12.dp))
-            val newSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-            val newPressed by newSrc.collectIsPressedAsState()
-            Box(
-                Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp))
-                    .background(if (newPressed) DsTheme.pressTint(newPressed, c.interactiveBgHover) else c.brandText)
-                    .clickable(interactionSource = newSrc, indication = null) {
-                        editing = null
-                        showEditor = true
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(Strings.get("roleNew"), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val backupSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val backupPressed by backupSrc.collectIsPressedAsState()
+                Box(
+                    Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(20.dp))
+                        .background(cancelBg)
+                        .background(DsTheme.pressTint(backupPressed, c.interactiveBgHover))
+                        .clickable(interactionSource = backupSrc, indication = null) {
+                            backupLauncher.launch("deepseek-roles.json")
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(Strings.get("roleBackup"), fontSize = 14.sp, color = c.labelPrimary)
+                }
+                val restoreSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val restorePressed by restoreSrc.collectIsPressedAsState()
+                Box(
+                    Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(20.dp))
+                        .background(cancelBg)
+                        .background(DsTheme.pressTint(restorePressed, c.interactiveBgHover))
+                        .clickable(interactionSource = restoreSrc, indication = null) {
+                            restoreLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(Strings.get("roleRestore"), fontSize = 14.sp, color = c.labelPrimary)
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val newSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val newPressed by newSrc.collectIsPressedAsState()
+                Box(
+                    Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
+                        .background(if (newPressed) DsTheme.pressTint(newPressed, c.interactiveBgHover) else c.brandText)
+                        .clickable(interactionSource = newSrc, indication = null) {
+                            editing = null
+                            showEditor = true
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(Strings.get("roleNew"), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White)
+                }
+                val closeSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val closePressed by closeSrc.collectIsPressedAsState()
+                Box(
+                    Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
+                        .background(cancelBg)
+                        .background(DsTheme.pressTint(closePressed, c.interactiveBgHover))
+                        .clickable(interactionSource = closeSrc, indication = null, onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(Strings.get("close"), fontSize = 16.sp, color = c.labelPrimary)
+                }
             }
         }
+    }
+
+    if (showDefaultPicker) {
+        ChoicePopup(
+            c, cardBg, c.labelSecondary, Strings.get("settingsDefaultRole"),
+            options = BUILTIN_ROLES.map { it.id to roleLabel(it.id) } +
+                customRoles.map { it.id to roleLabel(it.id) },
+            selected = defaultRoleId,
+            onConfirm = { v ->
+                settings.setDefaultRoleId(v)
+                showDefaultPicker = false
+            },
+            onDismiss = { showDefaultPicker = false },
+        )
     }
 
     if (showEditor) {
