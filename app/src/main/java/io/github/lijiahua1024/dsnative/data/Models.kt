@@ -180,6 +180,8 @@ private val PROJECT_NAME_RE = Regex(
     RegexOption.IGNORE_CASE,
 )
 
+private val MULTISPACE_RE = Regex("[ \\t]{2,}")
+
 /**
  * 生成结果里不应保留当前工程名署名/前缀（如标题行 "deepseek-r 全面架构…"）。
  * 渲染富文本与纯文本出口统一调用本函数剔除；兼容大小写、下划线/空格/各类连字符变体。
@@ -187,7 +189,10 @@ private val PROJECT_NAME_RE = Regex(
  * token 后随的一个空格一并带走，避免标题/句中残留多余空白。
  */
 internal fun stripProjectName(raw: String): String {
-    var s = PROJECT_NAME_RE.replace(raw, "")
-    s = s.replace(Regex("[ \\t]{2,}"), " ")
-    return s
+    // 工程名串以 deepseek 开头：不含该子串时跳过全局正则替换，避免对流式累积全文空扫；
+    // 多空格压缩正则提为常量复用，避免每次调用重复编译。
+    val s = if (raw.contains("deepseek", ignoreCase = true)) {
+        PROJECT_NAME_RE.replace(raw, "")
+    } else raw
+    return MULTISPACE_RE.replace(s, " ")
 }
