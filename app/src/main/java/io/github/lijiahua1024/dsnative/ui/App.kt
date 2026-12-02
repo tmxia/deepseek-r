@@ -264,8 +264,6 @@ fun DrawerFrame(
         val widthPx = constraints.maxWidth.toFloat()
         val drawerWidthPx = with(density) { min(widthPx * 0.80f, 360.dp.toPx()) }
         val edgePx = with(density) { min(drawerWidthPx + 9.dp.toPx(), widthPx - 63.dp.toPx()) }
-        // 关闭态仅左边缘侧滑可拉出抽屉，中部横向滑动留给聊天内容区。
-        val edgeGesturePx = with(density) { 20.dp.toPx() }
         var progress by remember { mutableFloatStateOf(0f) }
         val drawerVisible by remember { derivedStateOf { progress > 0f } }
         val drawerPastHalf by remember { derivedStateOf { progress > 0.5f } }
@@ -364,11 +362,6 @@ fun DrawerFrame(
                         return
                     }
                     if (horizontal <= slopPx || (canScrollVertically && horizontal < dy)) return
-                    // 抽屉关闭时，只有从左边缘按下并右滑才接管；中部起点不打开抽屉。
-                    if (!g.startedOpen && g.downX > edgeGesturePx) {
-                        g.cancelled = true
-                        return
-                    }
                     settleJob?.cancel()
                     g.start = progress
                     if ((g.start <= 0.001f && dx < 0) || (g.start >= 0.999f && dx > 0)) {
