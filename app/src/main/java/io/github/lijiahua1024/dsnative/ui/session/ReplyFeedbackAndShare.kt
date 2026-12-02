@@ -25,6 +25,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -51,7 +52,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import io.github.lijiahua1024.dsnative.R
 import io.github.lijiahua1024.dsnative.data.Message
+import io.github.lijiahua1024.dsnative.data.ReplyBlock
 import io.github.lijiahua1024.dsnative.data.Session
+import io.github.lijiahua1024.dsnative.data.stripProjectName
 import io.github.lijiahua1024.dsnative.data.replyText
 import io.github.lijiahua1024.dsnative.data.visibleMessages
 import io.github.lijiahua1024.dsnative.theme.DsColors
@@ -424,6 +427,7 @@ fun MessageShareOverlay(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val messages = remember(session) { visibleMessages(session) }
+    val listState = rememberLazyListState()
     var selectedIds by remember(session.id) {
         mutableStateOf(messages.map { it.id }.toSet())
     }
@@ -504,15 +508,12 @@ fun MessageShareOverlay(
             Modifier
                 .weight(1f)
                 .fillMaxWidth(),
+            state = listState,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             items(messages, key = { it.id }) { msg ->
                 val checked = msg.id in selectedIds
-                val text = when (msg) {
-                    is Message.User -> msg.content
-                    is Message.Assistant -> replyText(msg)
-                }
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -534,7 +535,7 @@ fun MessageShareOverlay(
                                     .padding(horizontal = 18.dp, vertical = 14.dp),
                             ) {
                                 Text(
-                                    text,
+                                    msg.content,
                                     // 与聊天正文/「选择文本」覆盖层同号，避免分享预览里字号被放大
                                     fontSize = 14.sp,
                                     lineHeight = 22.sp,
@@ -542,15 +543,31 @@ fun MessageShareOverlay(
                                 )
                             }
                         }
-                    } else {
-                        Text(
-                            text,
-                            // 与「选择文本」覆盖层同号 14sp/22sp，分享预览不再放大字号
-                            fontSize = 14.sp,
-                            lineHeight = 22.sp,
-                            color = c.labelPrimary,
-                            modifier = Modifier.weight(1f).padding(vertical = 6.dp),
-                        )
+                    } else if (msg is Message.Assistant) {
+                        // 复用主界面 blocks → 合并 → 引用标记 → MarkdownBody 渲染链路，
+                        // 避免分享预览把 **、###、--- 等 markdown 标记裸露成纯文本。
+                        val sources = remember(msg.blocks) { searchSources(msg.blocks) }
+                        val renderBlocks = remember(msg.blocks, sources) {
+                            withCitationMarkers(mergeAdjacentText(msg.blocks), sources)
+                        }
+                        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                            renderBlocks.forEach { block ->
+                                when (block) {
+                                    is ReplyBlock.Tool, is ReplyBlock.Thinking -> {}
+                                    is ReplyBlock.Text -> {
+                                        val cleanText = remember(block.text) { stripProjectName(block.text) }
+                                        val chunks = remember(cleanText) { chunkMarkdownText(cleanText) }
+                                        chunks.forEach { chunk ->
+                                            MarkdownBody(
+                                                chunk,
+                                                listState = listState,
+                                                anchorPrefix = msg.id,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
