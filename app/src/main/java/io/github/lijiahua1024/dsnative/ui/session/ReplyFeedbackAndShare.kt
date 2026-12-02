@@ -20,8 +20,10 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -418,6 +420,7 @@ private suspend fun generateShareCardPng(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun MessageShareOverlay(
     session: Session,
@@ -514,10 +517,17 @@ fun MessageShareOverlay(
         ) {
             items(messages, key = { it.id }) { msg ->
                 val checked = msg.id in selectedIds
+                val pressSrc = remember { MutableInteractionSource() }
+                val pressed by pressSrc.collectIsPressedAsState()
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clickable {
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (pressed) DsTheme.pressTint(pressed, c.interactiveBgHover)
+                            else Color.Transparent,
+                        )
+                        .combinedClickable(pressSrc, null) {
                             selectedIds = if (checked) selectedIds - msg.id else selectedIds + msg.id
                         },
                     verticalAlignment = Alignment.Top,
