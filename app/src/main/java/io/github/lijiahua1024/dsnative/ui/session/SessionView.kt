@@ -1776,15 +1776,16 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
         TextStyle(color = titleColor, fontSize = 14.sp)
     }
     Column {
-        // 点击 = 单一状态机：预览窗口 → 全文 → 收起 → 预览。
+        // 点击 = 状态机。思考进行中(previewActive)只在 预览 ↔ 全文 间切换，不写 override；
+        // 完全收起/展开仅在非思考阶段（已出正文 / 结束后）生效。
         // 关键修正：不再用 previewOverflow 当点击门控。它由 heightIn(128dp) 内部的 onSizeChanged
         // 回写，而该 Column 自身高度已被父约束钳在 128dp，取值随测量圆整/动画中间帧抖动，
         // 导致同一按钮「有时切全文、有时收起」，表现为时好时坏点不上。
         val onToggle: () -> Unit = {
             when {
-                // 展开且仍在预览窗口：第一次点击升级为全文
-                expanded && previewActive && !previewFull -> previewFull = true
-                // 展开（已全文 / 非预览）：真正的收起，并复位预览升级，下次展开重新从预览开始
+                // 思考进行中：预览 ↔ 全文，保持可见，不进入完全收起空白态
+                previewActive -> previewFull = !previewFull
+                // 非思考阶段：真正的收起，并复位预览升级，下次展开重新从预览开始
                 expanded -> {
                     ovSet = true
                     ovVal = false
