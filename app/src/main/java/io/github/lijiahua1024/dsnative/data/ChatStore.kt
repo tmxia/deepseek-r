@@ -438,6 +438,11 @@ class ChatStore(
     private val _focusComposerRequests = MutableStateFlow(0)
     val focusComposerRequests: StateFlow<Int> = _focusComposerRequests
 
+    // 最近一次由用户主动发起（发送提问 / 重新生成 / 编辑重发）产生的回复消息 id；
+    // 会话视图据此区分“主动发起新一轮”与“进入/切换历史会话”，决定定位到提问处还是回到底部。
+    private val _outgoingReplyId = MutableStateFlow<String?>(null)
+    val outgoingReplyId: StateFlow<String?> = _outgoingReplyId
+
     
     private val _streaming = MutableStateFlow<Set<String>>(emptySet())
     val streaming: StateFlow<Set<String>> = _streaming
@@ -781,6 +786,7 @@ class ChatStore(
             atts.map { a -> a.toFileAttachment(File(a.localPath).length()) },
             now)
         val reply = createReply()
+        _outgoingReplyId.value = reply.id
         val finalId = sessionId
         _drafts.value = _drafts.value - targetSessionId
         _draftAttachments.value = _draftAttachments.value - targetSessionId
@@ -832,6 +838,7 @@ class ChatStore(
         if (path.getOrNull(index)?.role() != "assistant") return
         val history = path.subList(0, index - 1)
         val reply = createReply()
+        _outgoingReplyId.value = reply.id
         // 同 sendMessage：append 必须先于 streamReply，否则首帧状态会被 append 覆盖回 PENDING。
         streamJobs[sessionId] = scope.launch {
             updateSession(sessionId) { appendBranch(it, question.id, listOf(reply)) }
@@ -880,6 +887,8 @@ class ChatStore(
         val question = path.getOrNull(path.size - 2) as? Message.User ?: return
         val previous = path.lastOrNull() as? Message.Assistant ?: return
         if (previous.id != messageId || !canContinueReply(previous)) return
+        // 续写复用原回复 id，不属于新一轮主动发起：清除发起标记，避免被误判为发送而跳到提问处。
+        _outgoingReplyId.value = null
         val reply = previous.copy(status = ReplyStatus.PENDING, stopReason = null, error = null)
         updateReply(sessionId, reply)
         scope.launch {
@@ -1190,6 +1199,7 @@ class ChatStore(
             createdAt = System.currentTimeMillis(),
         )
         val reply = createReply()
+        _outgoingReplyId.value = reply.id
         scope.launch {
             updateSession(sessionId) { appendBranch(it, original.parentId, listOf(question, reply)) }
             persist(sessionId)

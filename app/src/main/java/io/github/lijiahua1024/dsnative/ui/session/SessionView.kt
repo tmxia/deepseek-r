@@ -121,6 +121,9 @@ fun SessionView(
     val streaming by remember(chatStore) {
         chatStore.streaming
     }.collectAsState()
+    val outgoingReplyId by remember(chatStore) {
+        chatStore.outgoingReplyId
+    }.collectAsState()
     val listState = rememberLazyListState()
     // 进入会话的第一帧列表还没定位到底部，直接绘制会先看到内容停在顶部、下一帧再整体跳到底
     // （日志里这类一次性位移最大到 14171px）。定位完成前先把列表设为不可见，避免这记跳变；
@@ -534,6 +537,10 @@ fun SessionView(
             // 改变视口高度时不再强制重滚列表，避免开合动画过程中列表被反复拽跳。
             val stickyPx = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx() }
             var sticky by remember(session?.id) { mutableStateOf(true) }
+            // 本轮由用户主动发起（发送 / 重生成 / 编辑重发）后置 true：挂起自动跟随，
+            // 期间即便滑到底部附近（nearBottom=true）也不恢复追底，由用户手动下滑查看；
+            // 进入 / 切换历史会话时复位为 false。
+            var pinned by remember(session?.id) { mutableStateOf(false) }
             val nearBottom by remember {
                 derivedStateOf {
                     val info = listState.layoutInfo
@@ -558,7 +565,7 @@ fun SessionView(
                 var lastPos = 0
                 snapshotFlow { listState.firstVisibleItemIndex * 100000 + listState.firstVisibleItemScrollOffset }
                     .collect { pos ->
-                        val next = if (nearBottom) true else if (pos < lastPos) false else sticky
+                        val next = if (nearBottom && !pinned) true else if (pos < lastPos) false else sticky
                         sticky = next
                         lastPos = pos
                     }
@@ -591,7 +598,7 @@ fun SessionView(
                     val grew = size > lastSize || growth > lastGrowth
                     lastSize = size
                     lastGrowth = growth
-                    if (sticky && size > 0) {
+                    if (sticky && !pinned && size > 0) {
                         val info = listState.layoutInfo
                         // 末条下标一律以列表实际布局的条目数为准：窗口化后顶部可能多一条
                         // 「加载更早」行，用它去和 shown.size 比较会永远差 1，导致每帧都走
@@ -620,18 +627,46 @@ fun SessionView(
                     }
                 }
             }
-            // 对齐上游 MessageList：末条消息 id 变化（发送 / 重生成 / 进入会话产生新末条）时，
-            // 强制恢复底部跟随并回到底部；此前上滑置 false 的 sticky 不再卡住新一轮。同一条回复
-            // 流式增长时 id 不变，不重复触发，由上面的粘性增长跟随接管。
+            // 末条消息 id 变化（发送 / 重生成 / 进入会话产生新末条）时重新定位。
+            // 同一条回复流式增长时 id 不变，不重复触发，由上面的粘性增长跟随接管。
             LaunchedEffect(visible.lastOrNull()?.id) {
-                sticky = true
                 val msgs = curShown
-                if (msgs.isNotEmpty()) {
-                    // 顶部有「加载更早」行时，消息整体下移一位，末条下标要加回这一位。
-                    val topExtra = if (windowStart > 0) 1 else 0
-                    listState.scrollToItem(msgs.size - 1 + topExtra, Int.MAX_VALUE)
+                // 顶部有「加载更早」行时，消息整体下移一位，下标要加回这一位。
+                val topExtra = if (windowStart > 0) 1 else 0
+                // 末条即最近一次主动发起产生的回复，才判定为发送 / 重生成 / 编辑重发；
+                // 进入 / 切换历史会话时末条是历史回复，id 不匹配，走回底分支。
+                val isOutgoing = visible.lastOrNull()?.id != null &&
+                    visible.lastOrNull()?.id == outgoingReplyId
+                if (isOutgoing && msgs.isNotEmpty()) {
+                    // 主动发送 / 重生成：锚定本轮回复（思考块）顶部，直观看到思考过程；
+                    // 提问气泡在其上方，本轮不自动追底，由用户手动下滑查看后续内容。
+                    // 折叠状态与锚点还原逻辑不在此改动范围内。
+                    pinned = true
+                    sticky = false
+                    val lastUserIdx = curVisible.indexOfLast { it is Message.User }
+                    // 路径上提问气泡的下一条即本轮回复；优先锚定回复项，异常时回退提问项。
+                    val replyAbsIdx = lastUserIdx + 1
+                    val replyShownIdx = replyAbsIdx - windowStart
+                    val questionShownIdx = lastUserIdx - windowStart
+                    val targetIdx = when {
+                        lastUserIdx >= 0 && replyAbsIdx < curVisible.size && replyShownIdx in msgs.indices -> replyShownIdx
+                        lastUserIdx >= 0 && questionShownIdx in msgs.indices -> questionShownIdx
+                        else -> -1
+                    }
+                    if (targetIdx >= 0) {
+                        listState.scrollToItem(targetIdx + topExtra, 0)
+                    }
+                    // 定位完成后解除首帧透明遮罩，否则列表保持 alpha=0 整屏空白。
+                    bottomPositioned = true
+                } else {
+                    // 进入 / 切换历史会话：回到底部并恢复底部跟随；此前上滑置 false 的 sticky 不再卡住。
+                    pinned = false
+                    sticky = true
+                    if (msgs.isNotEmpty()) {
+                        listState.scrollToItem(msgs.size - 1 + topExtra, Int.MAX_VALUE)
+                    }
+                    bottomPositioned = true
                 }
-                bottomPositioned = true
             }
             // 往上游到列表顶部（顶部加载行进入前两条）且还有更早的消息时，自动补一页。
             // 头部插入后 LazyColumn 按 key 把当前可见条钉住，画面不会跳。
