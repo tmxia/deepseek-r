@@ -597,10 +597,10 @@ class ChatStore(
 
     fun draft(sessionId: String?): String = _drafts.value[sessionId] ?: ""
 
-    /** 基础人设/角色指令之上，按当前提问召回长期记忆，并从近期历史抽取本轮约束，拼接为系统提示片段。 */
+    /** 基础人设/角色指令之上，按当前提问与生效角色召回长期记忆，并从近期历史抽取本轮约束，拼接为系统提示片段。 */
     private fun composeSystemPrompt(roleId: String?, query: String, history: List<Message>): String {
         val base = systemPromptFor(settings.providerId.value, roleId)
-        val memoryPrompt = buildMemoryPrompt(MemoryStore.recall(query))
+        val memoryPrompt = buildMemoryPrompt(MemoryStore.recall(query, roleId))
         val directivePrompt = buildDirectivePrompt(extractDirectives(history))
         return listOf(base, memoryPrompt, directivePrompt).filter { it.isNotBlank() }.joinToString("\n")
     }

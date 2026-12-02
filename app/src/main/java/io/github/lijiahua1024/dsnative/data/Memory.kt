@@ -4,9 +4,17 @@ import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
 
 /**
  * 跨会话长期记忆条目：本机持久化，按问题关键词召回后注入系统提示。
+ * [roleIds] 为空表示通用记忆，对所有角色生效；非空时仅在匹配角色下召回。
  */
 @Immutable
 @Serializable
@@ -14,12 +22,14 @@ data class MemoryItem(
     val id: String,
     val text: String,
     val tags: List<String> = emptyList(),
+    val roleIds: List<String> = emptyList(),
     val createdAt: Long,
     val updatedAt: Long,
 )
 
 const val MEMORY_RECALL_LIMIT = 5
 const val MEMORY_MAX_TOTAL_CHARS = 600
+const val MEMORY_BACKUP_VERSION = 1
 
 private val memoryJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -40,14 +50,21 @@ fun scoreMemory(item: MemoryItem, query: String): Int {
     return score
 }
 
-/** 按相关度召回；同分按最近更新优先；无查询时按更新时间倒序取最近。 */
+/** 记忆条目是否对指定角色生效：通用条目（roleIds 为空）始终生效。 */
+fun memoryMatchesRole(item: MemoryItem, roleId: String?): Boolean =
+    item.roleIds.isEmpty() || roleId == null || roleId in item.roleIds
+
+/** 按相关度召回；同分按最近更新优先；无查询时按更新时间倒序取最近。可按当前生效角色过滤。 */
 fun recallMemory(
     items: List<MemoryItem>,
     query: String,
+    roleId: String? = null,
     limit: Int = MEMORY_RECALL_LIMIT,
 ): List<MemoryItem> {
     if (items.isEmpty()) return emptyList()
-    val scored = items.map { it to scoreMemory(it, query) }
+    val eligible = items.filter { memoryMatchesRole(it, roleId) }
+    if (eligible.isEmpty()) return emptyList()
+    val scored = eligible.map { it to scoreMemory(it, query) }
     val sorted = scored.sortedWith(
         compareByDescending<Pair<MemoryItem, Int>> { it.second }
             .thenByDescending { it.first.updatedAt },
@@ -59,10 +76,23 @@ fun recallMemory(
 fun serializeMemoryItems(items: List<MemoryItem>): String =
     memoryJson.encodeToString(items)
 
+/** 导出备份：带格式版本号的包装对象。 */
+fun wrapMemoryBackup(items: List<MemoryItem>): String =
+    buildJsonObject {
+        put("format_version", JsonPrimitive(MEMORY_BACKUP_VERSION))
+        put("items", memoryJson.encodeToJsonElement(items))
+    }.toString()
+
 fun parseMemoryItems(raw: String?): List<MemoryItem> {
     if (raw.isNullOrBlank()) return emptyList()
     return try {
-        memoryJson.decodeFromString<List<MemoryItem>>(raw)
+        val elem = memoryJson.decodeFromString<JsonElement>(raw.trim())
+        val arr = when (elem) {
+            is JsonArray -> elem
+            is JsonObject -> elem["items"] as? JsonArray ?: JsonArray(emptyList())
+            else -> JsonArray(emptyList())
+        }
+        memoryJson.decodeFromJsonElement<List<MemoryItem>>(arr)
             .filter { it.text.isNotBlank() }
     } catch (_: Exception) {
         emptyList()

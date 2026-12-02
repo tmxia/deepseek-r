@@ -2349,13 +2349,65 @@ private fun VoiceArt(tone: String) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun MemoryDialog(onDismiss: () -> Unit) {
     val c = DsTheme.colors
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val memoryStore = io.github.lijiahua1024.dsnative.data.MemoryStore
     val items by memoryStore.items.collectAsState()
     val enabled by memoryStore.enabled.collectAsState()
     var draft by remember { mutableStateOf("") }
+    var editingId by remember { mutableStateOf<String?>(null) }
+
+    fun roleLabel(id: String): String =
+        io.github.lijiahua1024.dsnative.api.roleById(id)
+            .let { if (Strings.isZh()) it.labelZh else it.labelEn }
+
+    fun roleSummary(item: io.github.lijiahua1024.dsnative.data.MemoryItem): String =
+        if (item.roleIds.isEmpty()) Strings.get("memoryRoleGeneral")
+        else item.roleIds.joinToString("、") { roleLabel(it) }
+
+    val backupLauncher = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    ctx.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(memoryStore.backupJson().toByteArray(Charsets.UTF_8))
+                    } != null
+                }.getOrDefault(false)
+            }
+            DsToast.show(Strings.get(if (ok) "memoryBackupSaved" else "exportFailed"))
+        }
+    }
+
+    val restoreLauncher = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val raw = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                }.getOrNull()
+            }
+            if (raw == null) {
+                DsToast.show(Strings.get("memoryRestoreFailed"))
+                return@launch
+            }
+            val result = memoryStore.restoreJson(raw)
+            when {
+                result.added + result.merged == 0 -> DsToast.show(Strings.get("memoryRestoreEmpty"))
+                else -> DsToast.show(
+                    Strings.get("memoryRestoreOk", "added" to result.added, "merged" to result.merged)
+                )
+            }
+        }
+    }
 
     val ov = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) { ov.animateTo(1f, androidx.compose.animation.core.tween(160)) }
@@ -2442,39 +2494,54 @@ private fun MemoryDialog(onDismiss: () -> Unit) {
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items.forEach { item ->
-                            Row(
+                            val rowSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                            val rowPressed by rowSrc.collectIsPressedAsState()
+                            Column(
                                 Modifier.fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(rowBg)
+                                    .background(if (rowPressed) DsTheme.pressTint(rowPressed, c.interactiveBgHover) else rowBg)
+                                    .combinedClickable(rowSrc, null) { editingId = item.id }
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(item.text, fontSize = 14.sp, lineHeight = 20.sp,
-                                    color = c.labelPrimary, modifier = Modifier.weight(1f))
-                                val delSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                                val delPressed by delSrc.collectIsPressedAsState()
-                                Box(
-                                    Modifier.size(28.dp).clip(RoundedCornerShape(50))
-                                        .background(DsTheme.pressTint(delPressed, c.interactiveBgHoverDanger))
-                                        .clickable(interactionSource = delSrc, indication = null) {
-                                            memoryStore.remove(item.id)
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        painterResource(R.drawable.ic_trash),
-                                        Strings.get("memoryDelete"),
-                                        tint = c.stateErrorPrimary,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
+                                Text(item.text, fontSize = 14.sp, lineHeight = 20.sp, color = c.labelPrimary)
+                                Spacer(Modifier.height(2.dp))
+                                Text(roleSummary(item), fontSize = 12.sp, lineHeight = 16.sp, color = c.labelSecondary)
                             }
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val backupSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val backupPressed by backupSrc.collectIsPressedAsState()
+                Box(
+                    Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(20.dp))
+                        .background(cancelBg)
+                        .background(DsTheme.pressTint(backupPressed, c.interactiveBgHover))
+                        .clickable(interactionSource = backupSrc, indication = null) {
+                            backupLauncher.launch("deepseek-memory.json")
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(Strings.get("memoryBackup"), fontSize = 14.sp, color = c.labelPrimary)
+                }
+                val restoreSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val restorePressed by restoreSrc.collectIsPressedAsState()
+                Box(
+                    Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(20.dp))
+                        .background(cancelBg)
+                        .background(DsTheme.pressTint(restorePressed, c.interactiveBgHover))
+                        .clickable(interactionSource = restoreSrc, indication = null) {
+                            restoreLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(Strings.get("memoryRestore"), fontSize = 14.sp, color = c.labelPrimary)
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (items.isNotEmpty()) {
                     val clearSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -2501,5 +2568,164 @@ private fun MemoryDialog(onDismiss: () -> Unit) {
                 }
             }
         }
+    }
+
+    editingId?.let { id ->
+        items.firstOrNull { it.id == id }?.let { item ->
+            MemoryRoleEditorDialog(
+                item = item,
+                onSave = { text, roleIds ->
+                    memoryStore.updateEntry(id, text, roleIds)
+                    editingId = null
+                },
+                onDelete = {
+                    memoryStore.remove(id)
+                    editingId = null
+                },
+                onDismiss = { editingId = null },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MemoryRoleEditorDialog(
+    item: io.github.lijiahua1024.dsnative.data.MemoryItem,
+    onSave: (String, List<String>) -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val c = DsTheme.colors
+    var text by remember(item.id) { mutableStateOf(item.text) }
+    var selected by remember(item.id) { mutableStateOf(item.roleIds.toSet()) }
+
+    fun roleLabel(id: String): String =
+        io.github.lijiahua1024.dsnative.api.roleById(id)
+            .let { if (Strings.isZh()) it.labelZh else it.labelEn }
+
+    val ov = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { ov.animateTo(1f, androidx.compose.animation.core.tween(160)) }
+    val cardBg = if (c.dark) Color(0xFF292929) else Color.White
+    val rowBg = if (c.dark) Color(0xFF333336) else Color(0xFFF6F6F7)
+    val cancelBg = if (c.dark) Color(0xFF3A3A3D) else Color(0xFFF3F3F4)
+
+    Box(
+        Modifier.fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.48f * ov.value))
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.padding(horizontal = 32.dp)
+                .widthIn(max = 320.dp).fillMaxWidth()
+                .heightIn(max = 560.dp)
+                .graphicsLayer { alpha = ov.value }
+                .clip(RoundedCornerShape(24.dp))
+                .background(cardBg)
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+        ) {
+            Text(Strings.get("memoryEditTitle"), fontSize = 18.sp, fontWeight = FontWeight.Medium,
+                color = c.labelPrimary)
+            Spacer(Modifier.height(12.dp))
+            androidx.compose.foundation.text.BasicTextField(
+                value = text,
+                onValueChange = { if (it.length <= 500) text = it },
+                minLines = 2,
+                maxLines = 4,
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, color = c.labelPrimary),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(c.brandPrimary),
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(rowBg)
+                    .padding(12.dp),
+                decorationBox = { inner ->
+                    if (text.isEmpty()) {
+                        Text(Strings.get("memoryPlaceholder"), fontSize = 14.sp, color = c.labelSecondary)
+                    }
+                    inner()
+                },
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(Strings.get("memoryRoleTitle"), fontSize = 13.sp, color = c.labelSecondary)
+            Spacer(Modifier.height(6.dp))
+
+            MemoryRoleCheckRow(
+                label = Strings.get("memoryRoleGeneral"),
+                checked = selected.isEmpty(),
+                c = c,
+                onToggle = { selected = emptySet() },
+            )
+            BUILTIN_ROLES.forEach { role ->
+                MemoryRoleCheckRow(
+                    label = roleLabel(role.id),
+                    checked = role.id in selected,
+                    c = c,
+                    onToggle = {
+                        selected = if (role.id in selected) selected - role.id else selected + role.id
+                    },
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val delSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val delPressed by delSrc.collectIsPressedAsState()
+                Box(
+                    Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
+                        .background(DsTheme.pressTint(delPressed, c.interactiveBgHoverDanger))
+                        .clickable(interactionSource = delSrc, indication = null, onClick = onDelete),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(Strings.get("memoryDelete"), fontSize = 16.sp, color = c.stateErrorPrimary)
+                }
+                val saveSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val savePressed by saveSrc.collectIsPressedAsState()
+                Box(
+                    Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
+                        .background(if (savePressed) DsTheme.pressTint(savePressed, c.interactiveBgHoverAccent) else c.brandText)
+                        .clickable(interactionSource = saveSrc, indication = null) {
+                            onSave(text, selected.toList())
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(Strings.get("confirm"), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemoryRoleCheckRow(
+    label: String,
+    checked: Boolean,
+    c: io.github.lijiahua1024.dsnative.theme.DsColors,
+    onToggle: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().height(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (checked) c.interactiveBgHover else Color.Transparent)
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+                onClick = onToggle,
+            )
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(20.dp).clip(RoundedCornerShape(50))
+                .border(2.dp, if (checked) c.brandPrimary else c.labelSecondary, RoundedCornerShape(50)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) Box(Modifier.size(10.dp).clip(RoundedCornerShape(50)).background(c.brandPrimary))
+        }
+        Text(label, fontSize = 16.sp, color = c.labelPrimary)
     }
 }
