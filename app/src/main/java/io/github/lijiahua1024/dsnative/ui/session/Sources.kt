@@ -686,21 +686,33 @@ fun SearchSourcesPanel(sources: List<Source>, numbered: Boolean, onClose: () -> 
                 .offset { androidx.compose.ui.unit.IntOffset(0, ((1f - prog.value) * sheetH + dragOffsetY + dragBack * sheetH).toInt()) }
                 .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
                 .background(if (c.dark) androidx.compose.ui.graphics.Color(0xFF292929) else c.bgBase)
-                .pointerInput(sheetH) {
-                    detectVerticalDragGestures(
-                        onDragEnd = {
-                            if (dragOffsetY > sheetH * 0.25f || dragOffsetY > 120.dp.toPx()) requestClose()
-                            else dragOffsetY = 0f
-                        },
-                        onDragCancel = { dragOffsetY = 0f },
-                        onVerticalDrag = { _, dy ->
-                            dragOffsetY = (dragOffsetY + dy).coerceAtLeast(0f)
-                        },
-                    )
-                }
         ) {
             // ref .header: 56px, 16.75px/600 居中标题 + 右侧 30px 圆形关闭
-            Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) {
+            // 下滑关闭拖拽只绑标题栏把手：列表区交给 LazyColumn 滚动，避免滚动时面板被误拽跳动。
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .pointerInput(sheetH) {
+                        detectVerticalDragGestures(
+                            onDragEnd = {
+                                if (dragOffsetY > sheetH * 0.25f || dragOffsetY > 120.dp.toPx()) requestClose()
+                                else {
+                                    val start = dragOffsetY
+                                    panelScope.launch {
+                                        androidx.compose.animation.core.animate(start, 0f,
+                                            animationSpec = androidx.compose.animation.core.tween(160)) { v, _ -> dragOffsetY = v }
+                                    }
+                                }
+                            },
+                            onDragCancel = { dragOffsetY = 0f },
+                            onVerticalDrag = { _, dy ->
+                                dragOffsetY = (dragOffsetY + dy).coerceAtLeast(0f)
+                            },
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(Strings.get("searchResult"), fontSize = 16.75.sp, lineHeight = 24.sp,
                     fontWeight = FontWeight.SemiBold, color = c.labelPrimary)
                 Box(
