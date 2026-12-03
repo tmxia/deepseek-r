@@ -564,7 +564,7 @@ private fun RenderBlock(
         }
         is Heading -> {
             val (size, lh) = when (node.level) {
-                1 -> 22.sp to 32.sp
+                1 -> 22.sp to 34.sp
                 2 -> 20.sp to 30.sp
                 3 -> 18.sp to 28.sp
                 else -> 16.sp to 28.sp
@@ -611,7 +611,7 @@ private fun RenderBlock(
             ) {
                 
                 Row(
-                    Modifier.fillMaxWidth().height(42.dp).padding(horizontal = 6.dp),
+                    Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(lang.ifEmpty { "text" }, fontFamily = FontFamily.Monospace,
@@ -693,7 +693,7 @@ private fun RenderBlock(
                     }
                     Text(
                         highlightedCode,
-                        fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 19.sp,
+                        fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 17.sp,
                         style = cssLeading,
                         maxLines = if (needsFold && collapsed) 5 else Int.MAX_VALUE,
                         overflow = TextOverflow.Clip,
@@ -1141,7 +1141,7 @@ private fun RenderTableGrid(
                         Box(
                             Modifier
                                 .width(colW)
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .padding(horizontal = 14.dp, vertical = 8.5.dp),
                             contentAlignment = Alignment.TopStart,
                         ) {
                             IntrinsicHeightGuard {
