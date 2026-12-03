@@ -1878,6 +1878,8 @@ internal fun ChoicePopup(
                 if (icon != null) { icon(); Spacer(Modifier.height(6.dp)) }
                 Text(title, fontSize = 18.sp, fontWeight = FontWeight.Medium, color = c.labelPrimary)
             }
+            Box(Modifier.weight(1f, fill = false).heightIn(max = 320.dp)
+                .verticalScroll(rememberScrollState())) {
             Column(Modifier.fillMaxWidth()
                 .drawBehind {
                     val w = 0.7.dp.toPx()
@@ -1890,7 +1892,7 @@ internal fun ChoicePopup(
                     val checked = next == id
                     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                     val pressed by src.collectIsPressedAsState()
-                    Row(Modifier.fillMaxWidth().height(60.dp)
+                    Row(Modifier.fillMaxWidth().height(48.dp)
                         .padding(horizontal = 8.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(when {
@@ -1899,9 +1901,9 @@ internal fun ChoicePopup(
                             else -> Color.Transparent
                         })
                         .clickable(interactionSource = src, indication = null) { next = id }
-                        .padding(horizontal = 22.dp),
+                        .padding(horizontal = 18.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Box(Modifier.size(20.dp).clip(RoundedCornerShape(50))
                             .border(2.dp, if (checked) c.brandPrimary else muted,
                                 RoundedCornerShape(50)),
@@ -1912,6 +1914,7 @@ internal fun ChoicePopup(
                         Text(label, fontSize = 16.sp, color = c.labelPrimary)
                     }
                 }
+            }
             }
             val confirmSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             val confirmPressed by confirmSrc.collectIsPressedAsState()
