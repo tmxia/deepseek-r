@@ -262,7 +262,7 @@ object Strings {
             "settingsModelSaved" -> pick("模型已保存", "Model saved")
             "settingsOriginSaved" -> pick("接口地址已保存", "Endpoint saved")
             "modelFlash" -> pick("DeepSeek Flash", "DeepSeek Flash")
-            "modelPro" -> pick("DeepSeek V4 Pro", "DeepSeek V4 Pro")
+            "modelPro" -> pick("DeepSeek Pro", "DeepSeek Pro")
             "settingsProviderCustom" -> pick("自定义", "Custom")
             "settingsAccountPage" -> pick("账号管理", "Account management")
             "settingsDataPage" -> pick("数据管理", "Data management")
