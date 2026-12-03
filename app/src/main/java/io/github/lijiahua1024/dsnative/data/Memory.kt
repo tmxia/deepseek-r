@@ -54,6 +54,10 @@ fun scoreMemory(item: MemoryItem, query: String): Int {
 fun memoryMatchesRole(item: MemoryItem, roleId: String?): Boolean =
     item.roleIds.isEmpty() || roleId == null || roleId in item.roleIds
 
+/** 统计绑定到指定角色的记忆条目数；通用条目（roleIds 为空）不计入。 */
+fun countBoundToRole(items: List<MemoryItem>, roleId: String): Int =
+    items.count { roleId in it.roleIds }
+
 /** 按相关度召回；同分按最近更新优先；无查询时按更新时间倒序取最近。可按当前生效角色过滤。 */
 fun recallMemory(
     items: List<MemoryItem>,

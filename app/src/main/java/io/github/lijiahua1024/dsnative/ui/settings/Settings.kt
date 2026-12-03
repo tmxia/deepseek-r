@@ -58,6 +58,7 @@ import io.github.lijiahua1024.dsnative.api.BUILTIN_ROLES
 import io.github.lijiahua1024.dsnative.data.ChatStore
 import io.github.lijiahua1024.dsnative.data.CrashLog
 import io.github.lijiahua1024.dsnative.data.DebugLog
+import io.github.lijiahua1024.dsnative.data.MemoryStore
 import io.github.lijiahua1024.dsnative.data.RoleStore
 import io.github.lijiahua1024.dsnative.data.SettingsStore
 import io.github.lijiahua1024.dsnative.theme.DsTheme
@@ -2960,9 +2961,19 @@ private fun RoleManageDialog(settings: SettingsStore, onDismiss: () -> Unit) {
                 editing = null
             },
             onDelete = {
-                editing?.let { RoleStore.remove(it.id) }
-                showEditor = false
-                editing = null
+                val current = editing
+                if (current != null) {
+                    val bound = MemoryStore.countBoundToRole(current.id)
+                    if (bound > 0) {
+                        DsToast.show(
+                            Strings.get("roleBoundMemoryDeleteBlocked", "count" to bound)
+                        )
+                    } else {
+                        RoleStore.remove(current.id)
+                        showEditor = false
+                        editing = null
+                    }
+                }
             },
             onDismiss = {
                 showEditor = false

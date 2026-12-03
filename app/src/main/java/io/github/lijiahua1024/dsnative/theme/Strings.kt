@@ -299,6 +299,7 @@ object Strings {
             "roleRestoreOk" -> pick("已新增 {added} 条，更新 {merged} 条", "Added {added}, updated {merged}")
             "roleRestoreEmpty" -> pick("备份文件中没有可恢复的角色", "No roles found in backup")
             "roleRestoreFailed" -> pick("角色文件格式无法识别", "Unrecognized role file")
+            "roleBoundMemoryDeleteBlocked" -> pick("该角色已绑定 {count} 条长期记忆，请先在记忆中解绑后再删除", "Bound to {count} memory item(s). Unbind in Memory before deleting.")
             "safetyCheckTitle" -> pick("内容审核", "Content moderation")
             "safetyLevelLow" -> pick("标准检查", "Standard check")
             "safetyLevelHigh" -> pick("基础风控", "Basic risk control")

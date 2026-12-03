@@ -2,6 +2,7 @@ package io.github.lijiahua1024.dsnative
 
 import io.github.lijiahua1024.dsnative.data.MemoryItem
 import io.github.lijiahua1024.dsnative.data.buildMemoryPrompt
+import io.github.lijiahua1024.dsnative.data.countBoundToRole
 import io.github.lijiahua1024.dsnative.data.parseMemoryItems
 import io.github.lijiahua1024.dsnative.data.recallMemory
 import io.github.lijiahua1024.dsnative.data.serializeMemoryItems
@@ -84,6 +85,20 @@ class MemoryTest {
         val forAny = recallMemory(items, "注释 文案", roleId = null)
         assertTrue(forAny.any { it.id == "coder" })
         assertTrue(forAny.any { it.id == "writer" })
+    }
+
+    @Test
+    fun countBoundToRoleCountsOnlyRoleSpecificItems() {
+        val items = listOf(
+            item("general", "通用偏好", 1000),
+            item("coder", "代码规范", 2000, roleIds = listOf("coder")),
+            item("writer", "文案润色", 3000, roleIds = listOf("writer")),
+            item("coder2", "另一代码规范", 4000, roleIds = listOf("coder")),
+        )
+        assertEquals(2, countBoundToRole(items, "coder"))
+        assertEquals(1, countBoundToRole(items, "writer"))
+        assertEquals(0, countBoundToRole(items, "general"))
+        assertEquals(0, countBoundToRole(items, "unknown"))
     }
 
     @Test

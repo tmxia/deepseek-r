@@ -118,4 +118,8 @@ object MemoryStore {
         if (!_enabled.value) return emptyList()
         return recallMemory(_items.value, query, roleId, limit)
     }
+
+    /** 统计绑定到指定角色的记忆条目数；供角色删除前守卫，已绑定的角色不允许删除。 */
+    fun countBoundToRole(roleId: String): Int =
+        countBoundToRole(_items.value, roleId)
 }
