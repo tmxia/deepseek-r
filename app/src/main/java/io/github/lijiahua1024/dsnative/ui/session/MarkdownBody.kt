@@ -564,9 +564,9 @@ private fun RenderBlock(
         }
         is Heading -> {
             val (size, lh) = when (node.level) {
-                1 -> 24.sp to 34.sp
-                2 -> 22.sp to 32.sp
-                3 -> 20.sp to 30.sp
+                1 -> 22.sp to 32.sp
+                2 -> 20.sp to 30.sp
+                3 -> 18.sp to 28.sp
                 else -> 16.sp to 28.sp
             }
             val hAnnotated = remember(node, c.dark, uriHandler) { inlineText(node, c, uriHandler) }
@@ -615,7 +615,7 @@ private fun RenderBlock(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(lang.ifEmpty { "text" }, fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp, lineHeight = 18.sp, letterSpacing = 0.4.sp,
+                        fontSize = 11.sp, lineHeight = 17.sp, letterSpacing = 0.4.sp,
                         color = c.labelTertiary,
                         modifier = Modifier.padding(start = 8.dp))
                     Spacer(Modifier.weight(1f))
@@ -651,7 +651,7 @@ private fun RenderBlock(
                                     else io.github.lijiahua1024.dsnative.R.drawable.ic_copy),
                                 null, tint = c.labelSecondary, modifier = Modifier.size(14.dp))
                             Text(Strings.get(if (copied) "copied" else "copy"),
-                                fontSize = 13.sp, lineHeight = 20.sp, color = c.labelSecondary,
+                                fontSize = 11.sp, lineHeight = 18.sp, color = c.labelSecondary,
                                 modifier = Modifier.padding(start = 3.dp))
                         }
                     }
@@ -693,7 +693,7 @@ private fun RenderBlock(
                     }
                     Text(
                         highlightedCode,
-                        fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 22.sp,
+                        fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 19.sp,
                         style = cssLeading,
                         maxLines = if (needsFold && collapsed) 5 else Int.MAX_VALUE,
                         overflow = TextOverflow.Clip,
@@ -1026,7 +1026,7 @@ private fun RenderTable(
             ) {
                 Text(
                     Strings.get("tableLabel"),
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     color = c.labelSecondary,
                     modifier = Modifier.weight(1f),
                 )
@@ -1152,12 +1152,12 @@ private fun RenderTableGrid(
                                         cellAnnotated,
                                         c,
                                         mathTokens,
-                                        fontSizeSp = 15f,
+                                        fontSizeSp = 13f,
                                     )
                                     Text(
                                         cellStr,
-                                        fontSize = 15.sp,
-                                        lineHeight = 25.sp,
+                                        fontSize = 13.sp,
+                                        lineHeight = 21.sp,
                                         fontWeight = if (isHeader) FontWeight.Medium else FontWeight.Normal,
                                         style = cssLeading,
                                         color = c.labelPrimary,
