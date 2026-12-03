@@ -760,15 +760,15 @@ private fun RenderBlock(
             }
         }
         is BulletList -> {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 var item = node.firstChild
                 var li = 0
                 while (item != null) {
                     if (item is ListItem) {
-                        Row(Modifier.fillMaxWidth().padding(start = 2.dp)) {
+                        Row(Modifier.fillMaxWidth()) {
 
-                            Box(Modifier.width(16.dp).height(24.dp), contentAlignment = Alignment.Center) {
-                                Box(Modifier.size(5.8.dp).background(c.labelSecondary, CircleShape))
+                            Box(Modifier.width(13.dp).height(24.dp), contentAlignment = Alignment.CenterStart) {
+                                Box(Modifier.size(4.4.dp).background(c.labelSecondary, CircleShape))
                             }
                             Column(Modifier.weight(1f)) {
                                 var ch = item.firstChild
@@ -783,15 +783,15 @@ private fun RenderBlock(
             }
         }
         is OrderedList -> {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 var i = node.startNumber
                 var item = node.firstChild
                 var li = 0
                 while (item != null) {
                     if (item is ListItem) {
-                        Row(Modifier.fillMaxWidth().padding(start = 2.dp)) {
+                        Row(Modifier.fillMaxWidth()) {
                             Text("$i.", fontSize = 15.sp, lineHeight = 24.sp, color = c.labelSecondary,
-                                style = cssLeading, modifier = Modifier.widthIn(min = 16.dp).padding(end = 4.dp))
+                                style = cssLeading, modifier = Modifier.widthIn(min = 12.dp).padding(end = 1.dp))
                             Column(Modifier.weight(1f)) {
                                 var ch = item.firstChild
                                 var sub = 0
@@ -807,7 +807,8 @@ private fun RenderBlock(
         }
         is TableBlock -> RenderTable(node, c, uriHandler, mathTokens, static = static)
         is ThematicBreak -> {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(c.borderL2))
+            val hrHairline = with(androidx.compose.ui.platform.LocalDensity.current) { (1f / density).dp }
+            Box(Modifier.fillMaxWidth().height(hrHairline).background(if (c.dark) Color(0x2CFFFFFF) else Color(0x2C000000)))
         }
         is HtmlBlock -> {
             val raw = (node.literal ?: "").trim()
