@@ -327,6 +327,8 @@ fun DrawerFrame(
             }
         }
 
+        val curFreePan by rememberUpdatedState(freePan)
+
         class Gesture {
             var downX = 0f; var downY = 0f
             var startedOpen = false
@@ -352,13 +354,15 @@ fun DrawerFrame(
                 record(g, x, t)
                 val dx = x - g.downX
                 val horizontal = abs(dx)
-                val dy = abs(y - g.downY)
                 if (g.start < 0f) {
-                    // 水平方向必须明显主导才接管抽屉；垂直/斜向让位给内容滚动，空会话也不例外。
-                    if (horizontal <= slopPx || horizontal <= dy) {
+                    val dy = abs(y - g.downY)
+                    val canScrollVertically = !curFreePan || g.startedOpen
+                    if (canScrollVertically && dy >= slopPx && dy > horizontal) {
                         g.cancelled = true
+                        DebugLog.log("drawer", "reject h=${horizontal.toInt()} dy=${dy.toInt()}")
                         return
                     }
+                    if (horizontal <= slopPx || (canScrollVertically && horizontal < dy)) return
                     settleJob?.cancel()
                     g.start = progress
                     if ((g.start <= 0.001f && dx < 0) || (g.start >= 0.999f && dx > 0)) {
@@ -377,6 +381,9 @@ fun DrawerFrame(
                 DrawerGestureBus.trace.add(Triple(t, x, g.current))
             }
             DrawerGestureBus.handler = handler@{ ev ->
+                if (ev.actionMasked != android.view.MotionEvent.ACTION_MOVE) {
+                    DebugLog.log("drawer", "action=${ev.actionMasked} x=${ev.x.toInt()} y=${ev.y.toInt()} nav=$nav blocked=${DrawerGestureBus.isBlocked()}")
+                }
                 if (nav != NavState.Chat || DrawerGestureBus.isBlocked()) {
                     val active = g
                     if (active != null && active.start >= 0f) settleTo(if (active.startedOpen) 1f else 0f)
@@ -419,6 +426,7 @@ fun DrawerFrame(
                                     flick -> velocity > 0
                                     else -> cur.current >= 0.5f
                                 }
+                                DebugLog.log("drawer", "up current=${"%.2f".format(cur.current)} start=${"%.2f".format(cur.start)} cancelled=${cur.cancelled} span=${"%.2f".format(dragSpan)} flick=$flick vel=${"%.2f".format(velocity)} open=$open")
                                 settleTo(if (open) 1f else 0f)
                             }
                             DrawerGestureBus.setConsuming(false)
@@ -426,6 +434,7 @@ fun DrawerFrame(
                         }
                     }
                     android.view.MotionEvent.ACTION_CANCEL -> {
+                        DebugLog.log("drawer", "cancel start=${"%.2f".format(cur.start)} current=${"%.2f".format(cur.current)}")
                         if (cur.start >= 0f) settleTo(if (cur.startedOpen) 1f else 0f)
                         DrawerGestureBus.setConsuming(false)
                         g = null
