@@ -638,11 +638,11 @@ fun SessionView(
                 val isOutgoing = visible.lastOrNull()?.id != null &&
                     visible.lastOrNull()?.id == outgoingReplyId
                 if (isOutgoing && msgs.isNotEmpty()) {
-                    // 主动发送 / 重生成：锚定本轮回复（思考区）底部，使思考块完整进入可视区，
-                    // 便于浏览完整思考过程；提问气泡在其上方，本轮不自动追底，由用户手动下滑。
-                    // 折叠状态与锚点还原逻辑不在此改动范围内。
-                    pinned = true
-                    sticky = false
+                    // 主动发送 / 重生成：解除对自动跟随的挂起并启用粘性跟随，使本轮思考窗
+                    // 随内容增长上滚、最新思考停在可视区底部附近；不再把思考窗固定在输入框
+                    // 边缘裁掉。折叠状态与锚点还原逻辑不在此改动范围内。
+                    pinned = false
+                    sticky = true
                     val lastUserIdx = curVisible.indexOfLast { it is Message.User }
                     // 路径上提问气泡的下一条即本轮回复；优先锚定回复项，异常时回退提问项。
                     val replyAbsIdx = lastUserIdx + 1
@@ -654,8 +654,11 @@ fun SessionView(
                         else -> -1
                     }
                     if (targetIdx >= 0) {
-                        // offset=Int.MAX_VALUE 将条目底部对齐到视口底部（与回到底部分支同一语义）。
-                        listState.scrollToItem(targetIdx + topExtra, Int.MAX_VALUE)
+                        // 初始把思考条目放到视口中下部：顶部留出约三分之一高度给上方提问气泡；
+                        // 后续思考增长由粘性跟随把思考窗底部带到可视区底部。
+                        val viewportH = listState.layoutInfo.viewportSize.height
+                        val initialOffset = if (viewportH > 0) (viewportH * 0.32f).toInt() else 0
+                        listState.scrollToItem(targetIdx + topExtra, initialOffset)
                     }
                     // 定位完成后解除首帧透明遮罩，否则列表保持 alpha=0 整屏空白。
                     bottomPositioned = true
