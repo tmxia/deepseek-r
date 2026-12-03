@@ -638,8 +638,8 @@ fun SessionView(
                 val isOutgoing = visible.lastOrNull()?.id != null &&
                     visible.lastOrNull()?.id == outgoingReplyId
                 if (isOutgoing && msgs.isNotEmpty()) {
-                    // 主动发送 / 重生成：锚定本轮回复（思考块）顶部，直观看到思考过程；
-                    // 提问气泡在其上方，本轮不自动追底，由用户手动下滑查看后续内容。
+                    // 主动发送 / 重生成：锚定本轮回复（思考区）底部，使思考块完整进入可视区，
+                    // 便于浏览完整思考过程；提问气泡在其上方，本轮不自动追底，由用户手动下滑。
                     // 折叠状态与锚点还原逻辑不在此改动范围内。
                     pinned = true
                     sticky = false
@@ -654,7 +654,8 @@ fun SessionView(
                         else -> -1
                     }
                     if (targetIdx >= 0) {
-                        listState.scrollToItem(targetIdx + topExtra, 0)
+                        // offset=Int.MAX_VALUE 将条目底部对齐到视口底部（与回到底部分支同一语义）。
+                        listState.scrollToItem(targetIdx + topExtra, Int.MAX_VALUE)
                     }
                     // 定位完成后解除首帧透明遮罩，否则列表保持 alpha=0 整屏空白。
                     bottomPositioned = true
