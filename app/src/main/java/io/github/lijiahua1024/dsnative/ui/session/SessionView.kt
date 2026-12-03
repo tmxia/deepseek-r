@@ -598,7 +598,13 @@ fun SessionView(
                     val grew = size > lastSize || growth > lastGrowth
                     lastSize = size
                     lastGrowth = growth
-                    if (sticky && !pinned && size > 0) {
+                    val msgs = curShown
+                    val lastMsg = msgs.lastOrNull() as? Message.Assistant
+                    // 主动轮次一旦开始输出正文答案（非空 Text 块），锁定视口：不再跟随答案
+                    // 增长置底，停在思考区附近，交由用户手动下滑查看后续结果。
+                    val answerLocked = lastMsg != null && lastMsg.id == outgoingReplyId &&
+                        lastMsg.blocks.any { it is ReplyBlock.Text && it.text.isNotEmpty() }
+                    if (sticky && !pinned && !answerLocked && size > 0) {
                         val info = listState.layoutInfo
                         // 末条下标一律以列表实际布局的条目数为准：窗口化后顶部可能多一条
                         // 「加载更早」行，用它去和 shown.size 比较会永远差 1，导致每帧都走
@@ -638,9 +644,9 @@ fun SessionView(
                 val isOutgoing = visible.lastOrNull()?.id != null &&
                     visible.lastOrNull()?.id == outgoingReplyId
                 if (isOutgoing && msgs.isNotEmpty()) {
-                    // 主动发送 / 重生成：解除对自动跟随的挂起并启用粘性跟随，使本轮思考窗
-                    // 随内容增长上滚、最新思考停在可视区底部附近；不再把思考窗固定在输入框
-                    // 边缘裁掉。折叠状态与锚点还原逻辑不在此改动范围内。
+                    // 主动发送 / 重生成：启用粘性跟随，思考窗随内容增长上滚、最新思考停在
+                    // 可视区底部附近；一旦本轮开始输出正文答案，跟随协程即锁定视口，不再把
+                    // 结果跟随置底。折叠状态与锚点还原逻辑不在此改动范围内。
                     pinned = false
                     sticky = true
                     val lastUserIdx = curVisible.indexOfLast { it is Message.User }
