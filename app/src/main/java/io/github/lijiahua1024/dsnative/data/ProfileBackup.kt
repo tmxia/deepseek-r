@@ -56,8 +56,9 @@ object ProfileBackup {
             rolesAdded = r.added
             rolesMerged = r.merged
         }
-        obj["memories"] ?: obj["items"]?.let { memEl ->
-            val m = MemoryStore.restoreJson(memEl.toString())
+        val memEl = obj["memories"] ?: obj["items"]
+        memEl?.let { el ->
+            val m = MemoryStore.restoreJson(el.toString())
             memoryAdded = m.added
             memoryMerged = m.merged
         }
