@@ -615,8 +615,6 @@ fun SessionView(
                         if (lastVis != null && total > 0 && lastVis.index == total - 1) {
                             val overflow = (lastVis.offset + lastVis.size - info.viewportEndOffset) + info.afterContentPadding
                             if (overflow > 2) {
-                                // 耗时通道复用于记录单次跟随位移：快照 max 即最大单次溢出(px)，count 为触发次数。
-                                FrameTrace.record("stickyRawDelta", overflow.toLong(), "overflow=$overflow")
                                 listState.dispatchRawDelta(overflow.toFloat())
                             }
                             // 内容变矮（收起代码块/折叠区）不在这里处理：MarkdownBody 自己记了
@@ -627,7 +625,6 @@ fun SessionView(
                             // 用户在历史轮手动展开/收起折叠区属于非增长且不在底部，
                             // 不强制拽回底部；视口交由折叠锚点还原与列表自然锚定处理，
                             // 否则收起后整块会被跳到底部，锚点还原协程也随条目滚出屏被中断。
-                            FrameTrace.record("stickyJump", 0L, "last=${lastVis?.index} total=$total grew=$grew")
                             listState.scrollToItem(total - 1, Int.MAX_VALUE)
                         }
                     }

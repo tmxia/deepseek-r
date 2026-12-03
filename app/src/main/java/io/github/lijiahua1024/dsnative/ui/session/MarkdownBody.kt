@@ -483,6 +483,7 @@ fun MarkdownBody(
     
     
     val content: @Composable () -> Unit = {
+        IntrinsicHeightGuard {
         Column(
             Modifier
                 .onSizeChanged {
@@ -508,6 +509,7 @@ fun MarkdownBody(
             if (cleanedTail.isNotEmpty()) {
                 ParagraphText(androidx.compose.ui.text.AnnotatedString(cleanedTail), c)
             }
+        }
         }
     }
     // 只读静态预览没有代码块展开/收起的视口还原需求，不建折叠作用域。
@@ -596,6 +598,7 @@ private fun RenderBlock(
                     )
                 }
             } else
+            IntrinsicHeightGuard {
             Column(
                 Modifier
                     .onSizeChanged {
@@ -736,6 +739,7 @@ private fun RenderBlock(
                         }
                     }
                 }
+            }
             }
         }
         is BlockQuote -> {
