@@ -567,7 +567,7 @@ private fun RenderBlock(
                 1 -> 22.sp to 34.sp
                 2 -> 20.sp to 30.sp
                 3 -> 18.sp to 28.sp
-                else -> 16.sp to 28.sp
+                else -> 16.sp to 25.sp
             }
             val hAnnotated = remember(node, c.dark, uriHandler) { inlineText(node, c, uriHandler) }
             val (hStr, hInline) = rememberInlineMathPrepared(
@@ -606,8 +606,8 @@ private fun RenderBlock(
                             "len=${literal.length} lang=$lang")
                     }
                     .fillMaxWidth()
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                    .background(c.markdownCodeBlock, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
+                    .background(c.markdownCodeBlock, androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
             ) {
                 
                 Row(
@@ -699,7 +699,7 @@ private fun RenderBlock(
                         overflow = TextOverflow.Clip,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
+                            .padding(14.dp),
                     )
                 }
                 
@@ -768,7 +768,7 @@ private fun RenderBlock(
                         Row(Modifier.fillMaxWidth()) {
 
                             Box(Modifier.width(13.dp).height(24.dp), contentAlignment = Alignment.CenterStart) {
-                                Box(Modifier.size(4.4.dp).background(if (c.dark) c.labelSecondary else Color(0xFF8F9094), CircleShape))
+                                Box(Modifier.size(4.4.dp).background(c.labelSecondary, CircleShape))
                             }
                             Column(Modifier.weight(1f)) {
                                 var ch = item.firstChild
@@ -790,7 +790,7 @@ private fun RenderBlock(
                 while (item != null) {
                     if (item is ListItem) {
                         Row(Modifier.fillMaxWidth()) {
-                            Text("$i.", fontSize = 15.sp, lineHeight = 24.sp, color = if (c.dark) c.labelSecondary else Color(0xFF7C7C7C),
+                            Text("$i.", fontSize = 15.sp, lineHeight = 24.sp, color = c.labelSecondary,
                                 style = cssLeading, modifier = Modifier.widthIn(min = 12.dp).padding(end = 1.dp))
                             Column(Modifier.weight(1f)) {
                                 var ch = item.firstChild
@@ -1003,7 +1003,7 @@ private fun RenderTable(
 
     val cardBg = if (c.dark) c.markdownCodeBlock else Color(0xFFFAFAFA)
     val gridColor = if (c.dark) c.borderL2 else Color(0xFFDCDCDC)
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(9.dp)
 
     Column(
         Modifier
@@ -1020,16 +1020,16 @@ private fun RenderTable(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .height(42.dp)
+                    .height(39.dp)
                     .background(cardBg)
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     Strings.get("tableLabel"),
                     fontSize = 12.sp,
                     color = c.labelSecondary,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).padding(start = 8.dp),
                 )
                 val actionTint = if (c.dark) c.labelSecondary else Color(0xFF7B7F85)
                 androidx.compose.material3.IconButton(
@@ -1044,7 +1044,7 @@ private fun RenderTable(
                         androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_copy),
                         Strings.get("copy"),
                         tint = actionTint,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(14.dp),
                     )
                 }
                 androidx.compose.material3.IconButton(
@@ -1060,7 +1060,7 @@ private fun RenderTable(
                         androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_download),
                         Strings.get("tableExportCsv"),
                         tint = actionTint,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(14.dp),
                     )
                 }
                 androidx.compose.material3.IconButton(
@@ -1071,7 +1071,7 @@ private fun RenderTable(
                         androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_fullscreen),
                         Strings.get("mermaidFullscreen"),
                         tint = actionTint,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(14.dp),
                     )
                 }
             }
