@@ -768,7 +768,7 @@ private fun RenderBlock(
                         Row(Modifier.fillMaxWidth()) {
 
                             Box(Modifier.width(13.dp).height(24.dp), contentAlignment = Alignment.CenterStart) {
-                                Box(Modifier.size(4.4.dp).background(c.labelSecondary, CircleShape))
+                                Box(Modifier.size(4.4.dp).background(if (c.dark) c.labelSecondary else Color(0xFF8F9094), CircleShape))
                             }
                             Column(Modifier.weight(1f)) {
                                 var ch = item.firstChild
@@ -790,7 +790,7 @@ private fun RenderBlock(
                 while (item != null) {
                     if (item is ListItem) {
                         Row(Modifier.fillMaxWidth()) {
-                            Text("$i.", fontSize = 15.sp, lineHeight = 24.sp, color = c.labelSecondary,
+                            Text("$i.", fontSize = 15.sp, lineHeight = 24.sp, color = if (c.dark) c.labelSecondary else Color(0xFF7C7C7C),
                                 style = cssLeading, modifier = Modifier.widthIn(min = 12.dp).padding(end = 1.dp))
                             Column(Modifier.weight(1f)) {
                                 var ch = item.firstChild
