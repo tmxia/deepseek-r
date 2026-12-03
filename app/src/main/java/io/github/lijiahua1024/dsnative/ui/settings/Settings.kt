@@ -1320,6 +1320,46 @@ private fun DataPage(
             pendingImportUri = uri
         }
     }
+    val profileBackupLauncher = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null || busy) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    ctx.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(io.github.lijiahua1024.dsnative.data.ProfileBackup.backupJson()
+                            .toByteArray(Charsets.UTF_8))
+                    } != null
+                }.getOrDefault(false)
+            }
+            DsToast.show(Strings.get(if (ok) "profileBackupSaved" else "exportFailed"))
+        }
+    }
+    val profileRestoreLauncher = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null || busy) return@rememberLauncherForActivityResult
+        scope.launch {
+            val raw = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                }.getOrNull()
+            }
+            if (raw == null) {
+                DsToast.show(Strings.get("profileRestoreFailed"))
+                return@launch
+            }
+            val result = io.github.lijiahua1024.dsnative.data.ProfileBackup.restoreJson(raw)
+            when {
+                result.isEmpty -> DsToast.show(Strings.get("profileRestoreEmpty"))
+                else -> DsToast.show(
+                    Strings.get("profileRestoreOk",
+                        "added" to result.totalAdded, "merged" to result.totalMerged)
+                )
+            }
+        }
+    }
     // ref .caption above the groups: muted 13/21, underlined privacy-policy link
     androidx.compose.material3.Text(
         androidx.compose.ui.text.buildAnnotatedString {
@@ -1339,6 +1379,12 @@ private fun DataPage(
         SettingsRow(c, muted, Strings.get("settingsDeleteAll"), danger = true, arrow = false, enabled = !busy) { confirmDeleteAll = true }
         SettingsRow(c, muted, Strings.get("historyImport"), arrow = false, enabled = !busy) {
             importLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+        }
+        SettingsRow(c, muted, Strings.get("profileBackup"), arrow = false, enabled = !busy) {
+            profileBackupLauncher.launch("deepseek-profile.json")
+        }
+        SettingsRow(c, muted, Strings.get("profileRestore"), arrow = false, enabled = !busy) {
+            profileRestoreLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
         }
     }
     if (busy) {
@@ -2341,8 +2387,6 @@ private fun VoiceArt(tone: String) {
 @Composable
 private fun MemoryDialog(onDismiss: () -> Unit) {
     val c = DsTheme.colors
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val memoryStore = io.github.lijiahua1024.dsnative.data.MemoryStore
     val items by memoryStore.items.collectAsState()
     val enabled by memoryStore.enabled.collectAsState()
@@ -2356,46 +2400,6 @@ private fun MemoryDialog(onDismiss: () -> Unit) {
     fun roleSummary(item: io.github.lijiahua1024.dsnative.data.MemoryItem): String =
         if (item.roleIds.isEmpty()) Strings.get("memoryRoleGeneral")
         else item.roleIds.joinToString("、") { roleLabel(it) }
-
-    val backupLauncher = rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching {
-                    ctx.contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(memoryStore.backupJson().toByteArray(Charsets.UTF_8))
-                    } != null
-                }.getOrDefault(false)
-            }
-            DsToast.show(Strings.get(if (ok) "memoryBackupSaved" else "exportFailed"))
-        }
-    }
-
-    val restoreLauncher = rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val raw = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching {
-                    ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-                }.getOrNull()
-            }
-            if (raw == null) {
-                DsToast.show(Strings.get("memoryRestoreFailed"))
-                return@launch
-            }
-            val result = memoryStore.restoreJson(raw)
-            when {
-                result.added + result.merged == 0 -> DsToast.show(Strings.get("memoryRestoreEmpty"))
-                else -> DsToast.show(
-                    Strings.get("memoryRestoreOk", "added" to result.added, "merged" to result.merged)
-                )
-            }
-        }
-    }
 
     val ov = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) { ov.animateTo(1f, androidx.compose.animation.core.tween(160)) }
@@ -2497,35 +2501,6 @@ private fun MemoryDialog(onDismiss: () -> Unit) {
                             }
                         }
                     }
-                }
-            }
-
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val backupSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                val backupPressed by backupSrc.collectIsPressedAsState()
-                Box(
-                    Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(20.dp))
-                        .background(cancelBg)
-                        .background(DsTheme.pressTint(backupPressed, c.interactiveBgHover))
-                        .clickable(interactionSource = backupSrc, indication = null) {
-                            backupLauncher.launch("deepseek-memory.json")
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(Strings.get("memoryBackup"), fontSize = 14.sp, color = c.labelPrimary)
-                }
-                val restoreSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                val restorePressed by restoreSrc.collectIsPressedAsState()
-                Box(
-                    Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(20.dp))
-                        .background(cancelBg)
-                        .background(DsTheme.pressTint(restorePressed, c.interactiveBgHover))
-                        .clickable(interactionSource = restoreSrc, indication = null) {
-                            restoreLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(Strings.get("memoryRestore"), fontSize = 14.sp, color = c.labelPrimary)
                 }
             }
 
@@ -2737,8 +2712,6 @@ private fun MemoryRoleCheckRow(
 @Composable
 private fun RoleManageDialog(settings: SettingsStore, onDismiss: () -> Unit) {
     val c = DsTheme.colors
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val customRoles by RoleStore.items.collectAsState()
     val defaultRoleId by settings.defaultRoleId.collectAsState()
     var editing by remember { mutableStateOf<io.github.lijiahua1024.dsnative.api.CustomRole?>(null) }
@@ -2754,46 +2727,6 @@ private fun RoleManageDialog(settings: SettingsStore, onDismiss: () -> Unit) {
     fun roleLabel(id: String): String =
         io.github.lijiahua1024.dsnative.api.resolveRole(id)
             .let { if (Strings.isZh()) it.labelZh else it.labelEn }
-
-    val backupLauncher = rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching {
-                    ctx.contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(RoleStore.backupJson().toByteArray(Charsets.UTF_8))
-                    } != null
-                }.getOrDefault(false)
-            }
-            DsToast.show(Strings.get(if (ok) "roleBackupSaved" else "exportFailed"))
-        }
-    }
-
-    val restoreLauncher = rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val raw = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching {
-                    ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-                }.getOrNull()
-            }
-            if (raw == null) {
-                DsToast.show(Strings.get("roleRestoreFailed"))
-                return@launch
-            }
-            val result = RoleStore.restoreJson(raw)
-            when {
-                result.added + result.merged == 0 -> DsToast.show(Strings.get("roleRestoreEmpty"))
-                else -> DsToast.show(
-                    Strings.get("roleRestoreOk", "added" to result.added, "merged" to result.merged)
-                )
-            }
-        }
-    }
 
     Box(
         Modifier.fillMaxSize()
@@ -2873,36 +2806,6 @@ private fun RoleManageDialog(settings: SettingsStore, onDismiss: () -> Unit) {
                             }
                         }
                     }
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val backupSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                val backupPressed by backupSrc.collectIsPressedAsState()
-                Box(
-                    Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(20.dp))
-                        .background(cancelBg)
-                        .background(DsTheme.pressTint(backupPressed, c.interactiveBgHover))
-                        .clickable(interactionSource = backupSrc, indication = null) {
-                            backupLauncher.launch("deepseek-roles.json")
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(Strings.get("roleBackup"), fontSize = 14.sp, color = c.labelPrimary)
-                }
-                val restoreSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                val restorePressed by restoreSrc.collectIsPressedAsState()
-                Box(
-                    Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(20.dp))
-                        .background(cancelBg)
-                        .background(DsTheme.pressTint(restorePressed, c.interactiveBgHover))
-                        .clickable(interactionSource = restoreSrc, indication = null) {
-                            restoreLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(Strings.get("roleRestore"), fontSize = 14.sp, color = c.labelPrimary)
                 }
             }
 
