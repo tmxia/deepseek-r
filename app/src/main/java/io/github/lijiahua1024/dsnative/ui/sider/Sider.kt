@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,6 +21,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import io.github.lijiahua1024.dsnative.theme.dsPainterResource as painterResource
@@ -31,6 +33,7 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -39,6 +42,8 @@ import io.github.lijiahua1024.dsnative.data.ChatStore
 import io.github.lijiahua1024.dsnative.data.SessionSummary
 import io.github.lijiahua1024.dsnative.data.SettingsStore
 import io.github.lijiahua1024.dsnative.data.groupSessions
+import io.github.lijiahua1024.dsnative.data.orderSessionsWithinGroup
+import io.github.lijiahua1024.dsnative.data.rebuildSessionOrder
 import io.github.lijiahua1024.dsnative.data.RoleStore
 import io.github.lijiahua1024.dsnative.api.BUILTIN_ROLES
 import io.github.lijiahua1024.dsnative.api.resolveRole
@@ -47,6 +52,7 @@ import io.github.lijiahua1024.dsnative.ui.settings.ChoicePopup
 import io.github.lijiahua1024.dsnative.theme.DsTheme
 import io.github.lijiahua1024.dsnative.theme.Strings
 import io.github.lijiahua1024.dsnative.ui.DrawerGestureBlocker
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -80,14 +86,16 @@ fun Sider(
     val sessions by chatStore.sessions.collectAsState()
     val activeId by chatStore.activeId.collectAsState()
     val pinned by settings.pinnedSessions.collectAsState()
+    val sessionOrder by settings.sessionOrder.collectAsState()
     val customRoles by RoleStore.items.collectAsState()
-    val groups = remember(sessions, pinned) {
+    val groups = remember(sessions, pinned, sessionOrder) {
         val pinnedSet = pinned.toSet()
-        val pinnedList = sessions.filter { it.id in pinnedSet }
+        val pinnedList = orderSessionsWithinGroup(sessions.filter { it.id in pinnedSet }, sessionOrder)
         val rest = groupSessions(sessions.filter { it.id !in pinnedSet }, System.currentTimeMillis())
-            .map { (k, l) -> (if (k.startsWith("session")) Strings.get(k) else k) to l }
+            .map { (k, l) -> (if (k.startsWith("session")) Strings.get(k) else k) to orderSessionsWithinGroup(l, sessionOrder) }
         (if (pinnedList.isNotEmpty()) listOf(Strings.get("androidPinned") to pinnedList) else emptyList()) + rest
     }
+    val rowHeightPx = with(LocalDensity.current) { 40.dp.toPx() }
 
     var query by remember { mutableStateOf("") }
     val trimmedQuery = query.trim()
@@ -136,6 +144,8 @@ fun Sider(
     var pinning by remember { mutableStateOf<Pair<Set<String>, Boolean>?>(null) }
     var deletingSel by remember { mutableStateOf<Set<String>?>(null) }
     var pressGesture by remember { mutableStateOf<SessionPressGesture?>(null) }
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragAccum by remember { mutableStateOf(0f) }
     val pressScope = rememberCoroutineScope()
 
     fun selectSessionWithPress(sessionId: String) {
@@ -355,10 +365,31 @@ fun Sider(
                     }
                 }
                 items(list, key = { it.id }, contentType = { "sider_row" }) { s ->
+                    val onDragStart: () -> Unit = { draggingId = s.id; dragAccum = 0f }
+                    val onDrag: (Float) -> Unit = drag@{ dy ->
+                        if (draggingId != s.id || list.size <= 1) return@drag
+                        dragAccum += dy
+                        val fromIdx = list.indexOfFirst { it.id == s.id }
+                        if (fromIdx < 0) return@drag
+                        val steps = (dragAccum / rowHeightPx).roundToInt()
+                        if (steps == 0) return@drag
+                        val target = (fromIdx + steps).coerceIn(0, list.size - 1)
+                        if (target == fromIdx) { dragAccum = 0f; return@drag }
+                        val newList = list.toMutableList().apply { add(target, removeAt(fromIdx)) }
+                        val groupSet = list.map { it.id }.toSet()
+                        settings.setSessionOrder(rebuildSessionOrder(sessionOrder, groupSet, newList.map { it.id }))
+                        dragAccum = 0f
+                    }
+                    val onDragEnd: () -> Unit = { draggingId = null; dragAccum = 0f }
                     SiderRow(s, s.id == activeId, selectionMode, selected.contains(s.id),
                         isPinned = pinned.contains(s.id),
                         pressPhase = pressGesture?.takeIf { it.sessionId == s.id }?.phase
                             ?: SessionPressPhase.Rest,
+                        draggable = !selectionMode,
+                        dragActive = draggingId == s.id,
+                        onDragStart = onDragStart,
+                        onDrag = onDrag,
+                        onDragEnd = onDragEnd,
                         onClick = {
                             if (selectionMode) {
                                 selected = if (selected.contains(s.id)) selected - s.id else selected + s.id
@@ -807,6 +838,11 @@ private fun allPinned(selected: Set<String>, pinned: Collection<String>) =
 private fun SiderRow(s: SessionSummary, active: Boolean, selectionMode: Boolean, checked: Boolean,
                      isPinned: Boolean = false,
                      pressPhase: SessionPressPhase,
+                     draggable: Boolean = false,
+                     dragActive: Boolean = false,
+                     onDragStart: () -> Unit = {},
+                     onDrag: (Float) -> Unit = {},
+                     onDragEnd: () -> Unit = {},
                      onClick: () -> Unit, onLongClick: () -> Unit,
                      onMenuClick: () -> Unit = {},
                      menuOpen: Boolean = false, onMenuDismiss: () -> Unit = {},
@@ -857,6 +893,34 @@ private fun SiderRow(s: SessionSummary, active: Boolean, selectionMode: Boolean,
                 else -> c.labelPrimary
             },
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (draggable) {
+            Box(
+                Modifier
+                    .width(28.dp).height(40.dp)
+                    .graphicsLayer { alpha = if (dragActive) 1f else 0.55f }
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                    ) {}
+                    .pointerInput(s.id) {
+                        detectDragGestures(
+                            onDragStart = { onDragStart() },
+                            onDrag = { _, drag -> onDrag(drag.y) },
+                            onDragEnd = { onDragEnd() },
+                            onDragCancel = { onDragEnd() },
+                        )
+                    }
+                    .semantics { contentDescription = Strings.get("dragReorder") },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_drag_handle),
+                    contentDescription = null,
+                    tint = if (dragActive) c.labelPrimary else c.labelTertiary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
         val isBtnVisible = active && !selectionMode
         Box(
             Modifier

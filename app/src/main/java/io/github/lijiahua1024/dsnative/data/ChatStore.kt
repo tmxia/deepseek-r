@@ -367,6 +367,34 @@ fun groupSessions(sessions: List<SessionSummary>, now: Long): List<Pair<String, 
     return groups
 }
 
+/**
+ * 组内排序：未纳入自定义顺序的会话（新会话）按更新时间倒序排在前；
+ * 已纳入的按自定义顺序排在后。
+ */
+fun orderSessionsWithinGroup(
+    list: List<SessionSummary>,
+    order: List<String>,
+): List<SessionSummary> {
+    if (order.isEmpty()) return list.sortedByDescending { it.updatedAt }
+    val rank = order.withIndex().associate { it.value to it.index }
+    val fresh = list.filter { it.id !in rank }.sortedByDescending { it.updatedAt }
+    val recorded = list.filter { it.id in rank }.sortedBy { rank[it.id]!! }
+    return fresh + recorded
+}
+
+/**
+ * 拖拽后重建全局自定义顺序：保留其他组会话在 order 中的相对位置，
+ * 本组按拖拽后的新 id 序列写入。
+ */
+fun rebuildSessionOrder(
+    order: List<String>,
+    groupIds: Set<String>,
+    newGroupIds: List<String>,
+): List<String> {
+    val rest = order.filter { it !in groupIds }
+    return rest + newGroupIds
+}
+
 internal fun sessionMatchesQuery(session: Session, rawQuery: String): Boolean =
     findSessionMatchSnippet(session, rawQuery) != null
 
@@ -700,6 +728,10 @@ class ChatStore(
             if (id in pinned) {
                 settings.setPinnedSessions(pinned.filterNot { it == id })
             }
+            val order = settings.sessionOrder.value
+            if (id in order) {
+                settings.setSessionOrder(order.filterNot { it == id })
+            }
             streamJobs.remove(id)?.cancel()
             withContext(Dispatchers.IO) {
                 File(chatDir, "$id.json").delete()
@@ -721,6 +753,7 @@ class ChatStore(
                     _draftAttachments.value = emptyMap()
                 }
                 settings.setPinnedSessions(emptyList())
+                settings.setSessionOrder(emptyList())
                 streamJobs.values.forEach { it.cancel() }
                 streamJobs.clear()
                 withContext(Dispatchers.IO) {
@@ -1788,6 +1821,7 @@ class ChatStore(
                     writeSessionSync(s)
                 }
                 settings.setPinnedSessions(parsed.pinnedIds.filter { it in newMap })
+                settings.setSessionOrder(emptyList())
                 return@withContext ImportOutcome.Replace(newMap.size)
             }
 
@@ -1828,6 +1862,7 @@ class ChatStore(
                 _sessions.value = sortSessions(resultMap.values.map { it.toSummary() })
                 val validIds = resultMap.keys
                 settings.setPinnedSessions(newPinned.filter { it in validIds })
+                settings.setSessionOrder(settings.sessionOrder.value.filter { it in validIds })
             }
             for (sid in persistedIds) {
                 val s = resultMap[sid] ?: continue

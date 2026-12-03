@@ -79,6 +79,9 @@ class SettingsStore(context: Context) {
     private val _pinnedSessions = MutableStateFlow(readPinned())
     val pinnedSessions: StateFlow<List<String>> = _pinnedSessions
 
+    private val _sessionOrder = MutableStateFlow(readSessionOrder())
+    val sessionOrder: StateFlow<List<String>> = _sessionOrder
+
     private val _ttsVoice = MutableStateFlow(prefs.getString("tts-voice", "stella") ?: "stella")
     val ttsVoice: StateFlow<String> = _ttsVoice
 
@@ -143,6 +146,13 @@ class SettingsStore(context: Context) {
 
     private fun readPinned(): List<String> = try {
         val array = JSONArray(prefs.getString("pinned-sessions", "[]") ?: "[]")
+        (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotEmpty) }
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    private fun readSessionOrder(): List<String> = try {
+        val array = JSONArray(prefs.getString("session-order", "[]") ?: "[]")
         (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotEmpty) }
     } catch (e: Exception) {
         emptyList()
@@ -245,6 +255,11 @@ class SettingsStore(context: Context) {
     fun setPinnedSessions(value: List<String>) {
         prefs.edit { putString("pinned-sessions", JSONArray(value).toString()) }
         _pinnedSessions.value = value
+    }
+
+    fun setSessionOrder(value: List<String>) {
+        prefs.edit { putString("session-order", JSONArray(value).toString()) }
+        _sessionOrder.value = value
     }
 
     fun setSiderCollapsed(value: Boolean) {

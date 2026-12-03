@@ -75,6 +75,7 @@ object Strings {
             "androidSelectedChats" -> pick("已选择 {count} 个对话", "Selected conversations ({count})")
             "androidPinned" -> pick("置顶", "Pin")
             "showMenu" -> pick("显示菜单", "Show menu")
+            "dragReorder" -> pick("拖动排序", "Drag to reorder")
             "androidUnpin" -> pick("取消置顶", "Unpin")
             "androidPinConfirm" -> pick("将选择的 {count} 个对话置顶？", "Pin selected conversations ({count})?")
             "androidUnpinConfirm" -> pick("将选择的 {count} 个对话取消置顶？", "Unpin selected conversations ({count})?")
