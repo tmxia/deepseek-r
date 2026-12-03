@@ -44,7 +44,15 @@ private val IntrinsicHeightGuardPolicy = object : MeasurePolicy {
             )
         } else constraints
         val placeable = measurables.firstOrNull()?.measure(capped)
-        return layout(placeable?.width ?: 0, placeable?.height ?: 0) {
+        val childH = placeable?.height ?: 0
+        io.github.lijiahua1024.dsnative.data.FrameTrace.recordHeight("guardBody", childH)
+        if (didCap) {
+            io.github.lijiahua1024.dsnative.data.DebugLog.log(
+                "trace",
+                "guardCap origMaxH=${constraints.maxHeight} childH=$childH",
+            )
+        }
+        return layout(placeable?.width ?: 0, childH) {
             placeable?.placeRelative(0, 0)
         }
     }

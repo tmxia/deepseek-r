@@ -1431,6 +1431,10 @@ fun AssistantView(
     val coordsRef = remember { CoordsRef() }
     Column(
         Modifier
+            .onSizeChanged {
+                io.github.lijiahua1024.dsnative.data.FrameTrace.recordHeight(
+                    "assistant", it.height, "msg=${msg.id.take(8)} blocks=${msg.blocks.size}")
+            }
             .fillMaxWidth()
             .padding(start = 24.dp, end = 19.dp)
             .then(

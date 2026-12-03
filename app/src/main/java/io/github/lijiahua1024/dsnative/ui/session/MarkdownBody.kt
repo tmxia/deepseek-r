@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -482,7 +483,14 @@ fun MarkdownBody(
     
     
     val content: @Composable () -> Unit = {
-        Column(modifier) {
+        Column(
+            Modifier
+                .onSizeChanged {
+                    FrameTrace.recordHeight("mdBody", it.height,
+                        "chunks=${parsedChunks.size} len=${text.length}")
+                }
+                .then(modifier),
+        ) {
             parsedChunks.forEachIndexed { chunkIdx, chunk ->
                 if (chunkIdx > 0) {
                     val prevLast = parsedChunks[chunkIdx - 1].blocks.lastOrNull()
@@ -589,7 +597,12 @@ private fun RenderBlock(
                 }
             } else
             Column(
-                Modifier.fillMaxWidth()
+                Modifier
+                    .onSizeChanged {
+                        FrameTrace.recordHeight("codeBlock", it.height,
+                            "len=${literal.length} lang=$lang")
+                    }
+                    .fillMaxWidth()
                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
                     .background(c.markdownCodeBlock, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
             ) {
@@ -989,6 +1002,10 @@ private fun RenderTable(
 
     Column(
         Modifier
+            .onSizeChanged {
+                FrameTrace.recordHeight("table", it.height,
+                    "rows=${data.headerRows.size + data.bodyRows.size}")
+            }
             .fillMaxWidth()
             .clip(shape)
             .border(0.75.dp, gridColor, shape)

@@ -14,7 +14,15 @@ object FrameTrace {
 
     private val acc = ConcurrentHashMap<String, Acc>()
 
-    
+    // 高度分解打点：测量期读取子树实际高度(px)，按节点累计次数与峰值高度，用于长会话
+    // 复抓时定位是哪一类块撑高到逼近/超过 Compose Constraints 的 32767px 上限。
+    private class HeightAcc(var count: Int = 0, var maxPx: Int = 0)
+
+    private val heightAcc = ConcurrentHashMap<String, HeightAcc>()
+
+    // 达到该高度(px)即在 trace 里打预警，便于复抓时直接看到逼近越界的块；阈值取上限的一半。
+    private const val HEIGHT_WARN_PX = 16000
+
     fun record(node: String, nanos: Long, extra: String = "") {
         if (!DebugLog.enabled) return
         val a = acc.getOrPut(node) { Acc() }
@@ -24,6 +32,19 @@ object FrameTrace {
             if (nanos > a.maxNanos) a.maxNanos = nanos
         }
         if (extra.isNotEmpty()) DebugLog.log("trace", "$node $extra")
+    }
+
+    fun recordHeight(node: String, px: Int, extra: String = "") {
+        if (!DebugLog.enabled) return
+        val a = heightAcc.getOrPut(node) { HeightAcc() }
+        synchronized(a) {
+            a.count++
+            if (px > a.maxPx) a.maxPx = px
+        }
+        val warn = if (px >= HEIGHT_WARN_PX) " heightWarn=$px" else ""
+        if (extra.isNotEmpty() || warn.isNotEmpty()) {
+            DebugLog.log("trace", "$node h=$px$warn $extra".trimEnd())
+        }
     }
 
     
@@ -48,5 +69,17 @@ object FrameTrace {
             }
         }
         if (sb.isNotEmpty()) DebugLog.log("trace", sb.toString())
+
+        val hb = StringBuilder()
+        for ((node, a) in heightAcc) {
+            val snapshot = synchronized(a) {
+                if (a.count == 0) null else Pair(a.count, a.maxPx)
+            } ?: continue
+            val (count, maxPx) = snapshot
+            hb.append(node).append(" hN=").append(count)
+                .append(" hMax=").append(maxPx).append("px; ")
+            synchronized(a) { a.count = 0; a.maxPx = 0 }
+        }
+        if (hb.isNotEmpty()) DebugLog.log("trace", hb.toString())
     }
 }
