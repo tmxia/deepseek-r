@@ -76,6 +76,7 @@ object Strings {
             "androidPinned" -> pick("置顶", "Pin")
             "showMenu" -> pick("显示菜单", "Show menu")
             "dragReorder" -> pick("拖动排序", "Drag to reorder")
+            "reorderModeOn" -> pick("排序中 · 长按置顶退出", "Sorting · long-pin to exit")
             "androidUnpin" -> pick("取消置顶", "Unpin")
             "androidPinConfirm" -> pick("将选择的 {count} 个对话置顶？", "Pin selected conversations ({count})?")
             "androidUnpinConfirm" -> pick("将选择的 {count} 个对话取消置顶？", "Unpin selected conversations ({count})?")

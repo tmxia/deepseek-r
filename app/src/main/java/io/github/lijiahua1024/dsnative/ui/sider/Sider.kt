@@ -122,6 +122,8 @@ fun Sider(
     }
     val matchedIds = matchedSnippets?.keys
     var selectionMode by remember { mutableStateOf(false) }
+    // 排序模式：长按置顶分组标题进入/退出；进入后各分组条目才显示拖拽手柄。
+    var reorderMode by remember { mutableStateOf(false) }
 
     fun closeSearchOverlay() {
         query = ""
@@ -343,19 +345,35 @@ fun Sider(
             }.filter { it.second.isNotEmpty() }
             filtered.forEachIndexed { gi, (label, list) ->
                 item(key = "g-$label", contentType = "group_header") {
+                    val isPinnedGroup = label == Strings.get("androidPinned")
                     Row(
-                        Modifier.fillMaxWidth().padding(top = (if (gi == 0) 2 else 12).dp, start = 6.dp, end = 6.dp).height(26.dp),
+                        Modifier.fillMaxWidth().padding(top = (if (gi == 0) 2 else 12).dp, start = 6.dp, end = 6.dp).height(26.dp)
+                            .combinedClickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null,
+                                onClick = {},
+                                onLongClick = { if (isPinnedGroup) reorderMode = !reorderMode },
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(label, fontSize = 12.sp, lineHeight = 18.sp, color = c.labelTertiary, fontWeight = FontWeight.Normal,
+                        Text(
+                            if (isPinnedGroup && reorderMode) Strings.get("reorderModeOn") else label,
+                            fontSize = 12.sp, lineHeight = 18.sp,
+                            color = if (isPinnedGroup && reorderMode) c.brandText else c.labelTertiary,
+                            fontWeight = FontWeight.Normal,
                             style = androidx.compose.ui.text.TextStyle(
                                 platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)),
                             modifier = Modifier.weight(1f))
                         if (gi == 0 && !selectionMode) {
                             Box(
-                                Modifier.offset(x = 5.dp).size(32.dp).clickable {
-                                    selectionMode = true; selected = emptySet()
-                                },
+                                Modifier.offset(x = 5.dp).size(32.dp).combinedClickable(
+                                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = {
+                                        selectionMode = true; selected = emptySet(); reorderMode = false
+                                    },
+                                    onLongClick = {},
+                                ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(painterResource(R.drawable.ic_select_chats), Strings.get("androidMultiSelect"), tint = c.labelPrimary,
@@ -385,18 +403,20 @@ fun Sider(
                         isPinned = pinned.contains(s.id),
                         pressPhase = pressGesture?.takeIf { it.sessionId == s.id }?.phase
                             ?: SessionPressPhase.Rest,
-                        draggable = !selectionMode,
+                        draggable = reorderMode && !selectionMode,
                         dragActive = draggingId == s.id,
                         onDragStart = onDragStart,
                         onDrag = onDrag,
                         onDragEnd = onDragEnd,
                         onClick = {
-                            if (selectionMode) {
-                                selected = if (selected.contains(s.id)) selected - s.id else selected + s.id
-                            } else selectSessionWithPress(s.id)
+                            when {
+                                selectionMode -> selected = if (selected.contains(s.id)) selected - s.id else selected + s.id
+                                reorderMode -> {}
+                                else -> selectSessionWithPress(s.id)
+                            }
                         },
-                        onLongClick = { if (!selectionMode) menuFor = s },
-                        onMenuClick = { if (!selectionMode) menuFor = s },
+                        onLongClick = { if (!selectionMode && !reorderMode) menuFor = s },
+                        onMenuClick = { if (!selectionMode && !reorderMode) menuFor = s },
                         menuOpen = menuFor?.id == s.id,
                         onMenuDismiss = { menuFor = null },
                         onRename = { renameFor = s; menuFor = null },
@@ -409,6 +429,7 @@ fun Sider(
                         onMultiSelect = {
                             selectionMode = true
                             selected = setOf(s.id)
+                            reorderMode = false
                             menuFor = null
                         },
                         onDelete = { deleteFor = s; menuFor = null })
