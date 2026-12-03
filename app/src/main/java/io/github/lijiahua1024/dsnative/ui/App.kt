@@ -327,8 +327,6 @@ fun DrawerFrame(
             }
         }
 
-        val curFreePan by rememberUpdatedState(freePan)
-
         class Gesture {
             var downX = 0f; var downY = 0f
             var startedOpen = false
@@ -354,14 +352,13 @@ fun DrawerFrame(
                 record(g, x, t)
                 val dx = x - g.downX
                 val horizontal = abs(dx)
+                val dy = abs(y - g.downY)
                 if (g.start < 0f) {
-                    val dy = abs(y - g.downY)
-                    val canScrollVertically = !curFreePan || g.startedOpen
-                    if (canScrollVertically && dy >= slopPx && dy > horizontal) {
+                    // 水平方向必须明显主导才接管抽屉；垂直/斜向让位给内容滚动，空会话也不例外。
+                    if (horizontal <= slopPx || horizontal <= dy) {
                         g.cancelled = true
                         return
                     }
-                    if (horizontal <= slopPx || (canScrollVertically && horizontal < dy)) return
                     settleJob?.cancel()
                     g.start = progress
                     if ((g.start <= 0.001f && dx < 0) || (g.start >= 0.999f && dx > 0)) {
@@ -370,6 +367,7 @@ fun DrawerFrame(
                     }
                     if (!g.armed) {
                         g.armed = true
+                        DrawerGestureBus.setConsuming(true)
                         DebugLog.log("drawer", "drag start x=${x.toInt()} startedOpen=${g.startedOpen}")
                     }
                 }
@@ -382,6 +380,7 @@ fun DrawerFrame(
                 if (nav != NavState.Chat || DrawerGestureBus.isBlocked()) {
                     val active = g
                     if (active != null && active.start >= 0f) settleTo(if (active.startedOpen) 1f else 0f)
+                    DrawerGestureBus.setConsuming(false)
                     g = null
                     return@handler
                 }
@@ -422,16 +421,21 @@ fun DrawerFrame(
                                 }
                                 settleTo(if (open) 1f else 0f)
                             }
+                            DrawerGestureBus.setConsuming(false)
                             g = null
                         }
                     }
                     android.view.MotionEvent.ACTION_CANCEL -> {
                         if (cur.start >= 0f) settleTo(if (cur.startedOpen) 1f else 0f)
+                        DrawerGestureBus.setConsuming(false)
                         g = null
                     }
                 }
             }
-            onDispose { DrawerGestureBus.handler = null }
+            onDispose {
+                DrawerGestureBus.handler = null
+                DrawerGestureBus.setConsuming(false)
+            }
         }
 
         Box(Modifier.fillMaxSize()) {
@@ -543,6 +547,12 @@ object DrawerGestureBus {
     fun addBlocker(key: Any) { blockers.add(key) }
     fun removeBlocker(key: Any) { blockers.remove(key) }
     fun isBlocked(): Boolean = blockers.isNotEmpty()
+
+    // 当前指针是否已被抽屉手势接管。接管后 MOVE/UP 不再下发下层 Compose，
+    // 避免聊天列表被带动滚动、条目按压高亮残留或误触发点击。
+    @Volatile private var consuming = false
+    fun setConsuming(value: Boolean) { consuming = value }
+    fun isConsuming(): Boolean = consuming
     fun setExcludeNode(key: Any, coords: androidx.compose.ui.layout.LayoutCoordinates) { excludeNodes[key] = coords }
     fun removeExcludeZone(key: Any) { excludeNodes.remove(key) }
     fun inExcludedZone(x: Float, y: Float): Boolean =

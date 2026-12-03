@@ -112,6 +112,13 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         DrawerGestureBus.dispatch(ev)
+        // 抽屉手势已接管：后续 MOVE/UP/CANCEL 不再下发下层 Compose，
+        // 避免聊天列表被带动滚动、条目按压高亮残留或误触发点击。
+        if (DrawerGestureBus.isConsuming() &&
+            ev.actionMasked != android.view.MotionEvent.ACTION_DOWN
+        ) {
+            return true
+        }
         return super.dispatchTouchEvent(ev)
     }
 }
