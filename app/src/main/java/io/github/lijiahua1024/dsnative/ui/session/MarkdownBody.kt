@@ -751,14 +751,14 @@ private fun RenderBlock(
                                     }
                                     collapsed = !collapsed
                                 }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             androidx.compose.material3.Icon(
                                 androidx.compose.ui.res.painterResource(
                                     io.github.lijiahua1024.dsnative.R.drawable.ic_chevron_right),
                                 null, tint = c.labelSecondary,
-                                modifier = Modifier.size(12.dp).rotate(if (collapsed) 90f else 270f),
+                                modifier = Modifier.size(11.dp).rotate(if (collapsed) 90f else 270f),
                             )
                         }
                     }

@@ -541,13 +541,13 @@ fun DraftAttachmentsRow(
                     }
                     
                     Box(
-                        Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp)
-                            .size(20.dp).clip(CircleShape).background(Color(0xFF606164))
+                        Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp)
+                            .size(16.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))
                             .clickable { onRemove(item) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(painterResource(R.drawable.ic_close), Strings.get("remove") ,
-                            tint = Color.White, modifier = Modifier.size(12.dp))
+                            tint = Color.White, modifier = Modifier.size(10.dp))
                     }
                 }
             }
