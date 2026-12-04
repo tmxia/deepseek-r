@@ -1426,6 +1426,10 @@ fun AssistantView(
             ok
         }
     val coordsRef = remember { CoordsRef() }
+    // 消息级高度防线：内部各块虽分片套 Guard，但超长思考 + 正文叠加后整条消息仍可能在
+    // 无限高约束 / intrinsic 测量下量出超过 Constraints 32767px 上限的高度。这里在外层再封
+    // 一道，正常消息高度远低于阈值，不受影响；仅父级给出无限高上限时封顶到 INTRINSIC_HEIGHT_CAP_PX。
+    IntrinsicHeightGuard {
     Column(
         Modifier
             .onSizeChanged {
@@ -1675,6 +1679,7 @@ fun AssistantView(
                 }
             }
         }
+    }
     }
     }
 }
