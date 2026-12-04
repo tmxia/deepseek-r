@@ -3,7 +3,6 @@ package io.github.lijiahua1024.dsnative.ui.session
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -623,7 +622,8 @@ private fun RenderBlock(
                             .horizontalScroll(mScroll),
                     )
                 }
-            } else
+            } else {
+            var showFullscreen by remember { mutableStateOf(false) }
             IntrinsicHeightGuard {
             Column(
                 Modifier
@@ -635,7 +635,7 @@ private fun RenderBlock(
                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
                     .background(c.markdownCodeBlock, androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
             ) {
-                
+
                 Row(
                     Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -647,38 +647,28 @@ private fun RenderBlock(
                     Spacer(Modifier.weight(1f))
 
                     if (!static) {
-                        val copySrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                        val copyPressed by copySrc.collectIsPressedAsState()
                         val ctx = androidx.compose.ui.platform.LocalContext.current
-                        var copied by remember { mutableStateOf(false) }
-                        androidx.compose.runtime.LaunchedEffect(copied) {
-                            if (copied) {
-                                kotlinx.coroutines.delay(1500)
-                                copied = false
-                            }
-                        }
-                        Row(
-                            Modifier.height(28.dp)
-                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
-                                .background(DsTheme.pressTint(copyPressed, c.interactiveBgHover))
-                                .clickable(copySrc, null) {
-                                    if (copied) return@clickable
-                                    (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                                        as android.content.ClipboardManager)
-                                        .setPrimaryClip(android.content.ClipData.newPlainText("code", literal))
-                                    copied = true
-                                }
-                                .padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        val actionTint = if (c.dark) c.labelSecondary else Color(0xFF7B7F85)
+                        androidx.compose.material3.IconButton(
+                            onClick = {
+                                (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                    as android.content.ClipboardManager)
+                                    .setPrimaryClip(android.content.ClipData.newPlainText("code", literal))
+                                DsToast.show(Strings.get("copied"))
+                            },
+                            modifier = Modifier.size(34.dp),
                         ) {
                             androidx.compose.material3.Icon(
-                                androidx.compose.ui.res.painterResource(
-                                    if (copied) io.github.lijiahua1024.dsnative.R.drawable.ic_check
-                                    else io.github.lijiahua1024.dsnative.R.drawable.ic_copy),
-                                null, tint = c.labelSecondary, modifier = Modifier.size(14.dp))
-                            Text(Strings.get(if (copied) "copied" else "copy"),
-                                fontSize = 11.sp, lineHeight = 18.sp, color = c.labelSecondary,
-                                modifier = Modifier.padding(start = 3.dp))
+                                androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_copy),
+                                Strings.get("copy"), tint = actionTint, modifier = Modifier.size(14.dp))
+                        }
+                        androidx.compose.material3.IconButton(
+                            onClick = { showFullscreen = true },
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            androidx.compose.material3.Icon(
+                                androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_fullscreen),
+                                Strings.get("mermaidFullscreen"), tint = actionTint, modifier = Modifier.size(14.dp))
                         }
                     }
                 }
@@ -769,6 +759,15 @@ private fun RenderBlock(
                         }
                     }
                 }
+            }
+            }
+            if (!static && showFullscreen) {
+                CodeFullscreenDialog(
+                    code = literal.trimEnd('\n'),
+                    lang = lang,
+                    c = c,
+                    onDismiss = { showFullscreen = false },
+                )
             }
             }
         }
@@ -1322,6 +1321,93 @@ private fun TableFullscreenDialog(
                 Box(Modifier.fillMaxWidth().height(0.75.dp).background(gridColor))
                 Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(vScroll)) {
                     RenderTableGrid(data, c, uriHandler, mathTokens, gridColor)
+                }
+            }
+        }
+    }
+}
+
+/** 代码块全屏阅读页：铺满主界面同背景，顶部返回/标题/复制，纵向+横向滚动，复用卡片高亮。 */
+@Composable
+private fun CodeFullscreenDialog(
+    code: String,
+    lang: String,
+    c: io.github.lijiahua1024.dsnative.theme.DsColors,
+    onDismiss: () -> Unit,
+) {
+    var visible by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { visible = true }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val vScroll = rememberScrollState()
+    val hScroll = rememberScrollState()
+    val highlighted = remember(code, c.dark, lang) { getHighlighted(code, c, lang) }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        androidx.activity.compose.PredictiveBackHandler { flow ->
+            try {
+                flow.collect { }
+                onDismiss()
+            } catch (_: Throwable) {
+            }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = visible,
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)),
+        ) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .background(c.bgBase)
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.IconButton(onClick = onDismiss) {
+                        androidx.compose.material3.Icon(
+                            androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_close),
+                            Strings.get("close"), tint = c.labelPrimary, modifier = Modifier.size(16.dp))
+                    }
+                    Text(
+                        lang.ifEmpty { "text" },
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = c.labelPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    androidx.compose.material3.IconButton(onClick = {
+                        (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                            as android.content.ClipboardManager)
+                            .setPrimaryClip(android.content.ClipData.newPlainText("code", code))
+                        DsToast.show(Strings.get("copied"))
+                    }) {
+                        androidx.compose.material3.Icon(
+                            androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_copy),
+                            Strings.get("copy"), tint = c.labelSecondary, modifier = Modifier.size(18.dp))
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(0.75.dp).background(if (c.dark) c.borderL2 else Color(0xFFEBEBEB)))
+                Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(vScroll)) {
+                    Text(
+                        highlighted,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 13.sp,
+                        lineHeight = 22.sp,
+                        style = cssLeading,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (hScroll.maxValue > 0) Modifier.excludeFromDrawerGesture() else Modifier)
+                            .horizontalScroll(hScroll)
+                            .padding(14.dp),
+                    )
                 }
             }
         }
