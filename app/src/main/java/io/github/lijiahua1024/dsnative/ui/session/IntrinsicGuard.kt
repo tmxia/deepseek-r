@@ -32,21 +32,21 @@ private val IntrinsicHeightGuardPolicy = object : MeasurePolicy {
         // 父级在垂直方向未设上限时（LazyColumn/滚动容器），约束会把 Inf 哨兵值一路带下去，
         // 内容超长时子树会算出三万多像素的高度再被塞进 Constraints，触发
         // "Can't represent a width of ... and height of ... in Constraints" 崩溃。
-        // 这里对下传约束封顶；父级若已给出固定/更大下限则尊重原约束。
-        val didCap = constraints.maxHeight > INTRINSIC_HEIGHT_CAP_PX &&
-            constraints.minHeight <= INTRINSIC_HEIGHT_CAP_PX
-        val capped = if (didCap) {
-            Constraints(
-                minWidth = constraints.minWidth,
-                maxWidth = constraints.maxWidth,
-                minHeight = constraints.minHeight,
-                maxHeight = INTRINSIC_HEIGHT_CAP_PX,
-            )
-        } else constraints
+        // 下传约束的高限/下限与回传高度一律钳到上限，不论父级是否给出无限高或偏高下限，
+        // 避免越界高度从 Guard 层透出去。父级已给的固定/更小约束不受影响。
+        val cap = INTRINSIC_HEIGHT_CAP_PX
+        val maxH = constraints.maxHeight.coerceAtMost(cap)
+        val minH = constraints.minHeight.coerceAtMost(maxH)
+        val capped = Constraints(
+            minWidth = constraints.minWidth,
+            maxWidth = constraints.maxWidth,
+            minHeight = minH,
+            maxHeight = maxH,
+        )
         val placeable = measurables.firstOrNull()?.measure(capped)
-        val childH = placeable?.height ?: 0
+        val childH = (placeable?.height ?: 0).coerceAtMost(cap)
         io.github.lijiahua1024.dsnative.data.FrameTrace.recordHeight("guardBody", childH)
-        if (didCap) {
+        if (constraints.maxHeight > cap) {
             io.github.lijiahua1024.dsnative.data.DebugLog.log(
                 "trace",
                 "guardCap origMaxH=${constraints.maxHeight} childH=$childH",
