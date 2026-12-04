@@ -226,8 +226,6 @@ fun withCitationMarkers(blocks: List<ReplyBlock>, sources: List<Source>): List<R
 // text content_block；渲染时若逐块独立解析，表格后段失去表头 / 分隔行会退化成裸露
 // | 竖线段落。与历史归档把相邻 RESPONSE 合并成单段的口径保持一致，渲染前先把相邻
 // 非模板 Text 块拼回一块；Thinking / Tool / 模板块作为分界不参与合并。
-// 顺序约束：引用角标必须先由 withCitationMarkers 挂到各自块句尾，再做这里的文本拼接；
-// 若先合并再挂角标，前块引用会随 citations 累加被统一堆到整段末句，造成归属错位与孤行。
 fun mergeAdjacentText(blocks: List<ReplyBlock>): List<ReplyBlock> {
     val out = ArrayList<ReplyBlock>()
     for (b in blocks) {

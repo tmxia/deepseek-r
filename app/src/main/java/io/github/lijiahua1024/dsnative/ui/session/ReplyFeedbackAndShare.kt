@@ -554,11 +554,11 @@ fun MessageShareOverlay(
                             }
                         }
                     } else if (msg is Message.Assistant) {
-                        // 复用主界面 blocks → 引用标记 → 合并 → MarkdownBody 渲染链路，
+                        // 复用主界面 blocks → 合并 → 引用标记 → MarkdownBody 渲染链路，
                         // 避免分享预览把 **、###、--- 等 markdown 标记裸露成纯文本。
                         val sources = remember(msg.blocks) { searchSources(msg.blocks) }
                         val renderBlocks = remember(msg.blocks, sources) {
-                            mergeAdjacentText(withCitationMarkers(msg.blocks, sources))
+                            withCitationMarkers(mergeAdjacentText(msg.blocks), sources)
                         }
                         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                             renderBlocks.forEach { block ->

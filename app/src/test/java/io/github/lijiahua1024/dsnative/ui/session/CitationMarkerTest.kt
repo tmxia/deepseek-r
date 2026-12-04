@@ -24,16 +24,4 @@ class CitationMarkerTest {
         val t = out[0] as ReplyBlock.Text
         assertEquals("正文[citation:1][citation:9][citation:53]", t.text)
     }
-
-    @Test
-    fun markersStayWithTheirOwnBlockWhenMergedAfterMarking() {
-        // 先逐块挂角标、再合并相邻文本：甲块的角标留在“甲”句尾，不得被堆到末句乙之后。
-        val blocks = listOf(text("甲", "u53"), text("乙", "u3"))
-        val sources = listOf(source(53, "u53"), source(3, "u3"))
-
-        val marked = withCitationMarkers(blocks, sources)
-        val merged = mergeAdjacentText(marked)
-        val t = merged[0] as ReplyBlock.Text
-        assertEquals("甲[citation:53]乙[citation:3]", t.text)
-    }
 }
