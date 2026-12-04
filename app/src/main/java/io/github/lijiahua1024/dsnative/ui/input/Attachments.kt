@@ -1014,11 +1014,10 @@ private fun PreviewContent(
                     Box(
                         Modifier.padding(bottom = 8.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(colors.menu)
-                            .border(1.dp, colors.borderL2, RoundedCornerShape(8.dp))
+                            .background(Color(0xFF20242B))
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Text(Strings.get(key), color = colors.labelPrimary, fontSize = 14.sp)
+                        Text(Strings.get(key), color = Color(0xFFF7F9FC), fontSize = 14.sp)
                     }
                 }
             Row(
@@ -1027,8 +1026,7 @@ private fun PreviewContent(
                 if (decoded is PreviewDecode.Ready) {
                     Row(
                         Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
-                            .background(colors.menu)
-                            .border(1.dp, colors.borderL2, RoundedCornerShape(10.dp))
+                            .background(Color(0xFF20242B))
                             .clickable {
                                 if (onConfirmCrop != null) {
                                     cropState = NormalizedCrop()
@@ -1040,33 +1038,31 @@ private fun PreviewContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(painterResource(R.drawable.ic_crop), null,
-                            tint = colors.labelPrimary, modifier = Modifier.size(15.dp))
+                            tint = Color(0xFFF7F9FC), modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(Strings.get("androidCropImage"),
-                            color = colors.labelPrimary, fontSize = 13.sp)
+                            color = Color(0xFFF7F9FC), fontSize = 13.sp)
                     }
                 }
                 if (onReplace != null) {
                     Row(
                         Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
-                            .background(colors.menu)
-                            .border(1.dp, colors.borderL2, RoundedCornerShape(10.dp))
+                            .background(Color(0xFF20242B))
                             .clickable { onReplace?.invoke(); onClose() }
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(painterResource(R.drawable.ic_image_outline), null,
-                            tint = colors.labelPrimary, modifier = Modifier.size(15.dp))
+                            tint = Color(0xFFF7F9FC), modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(Strings.get("androidReplaceImage"),
-                            color = colors.labelPrimary, fontSize = 13.sp)
+                            color = Color(0xFFF7F9FC), fontSize = 13.sp)
                     }
                 }
                 if (onRemove != null) {
                     Row(
                         Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
-                            .background(colors.menu)
-                            .border(1.dp, colors.borderL2, RoundedCornerShape(10.dp))
+                            .background(Color(0xFF20242B))
                             .clickable { onRemove?.invoke(); onClose() }
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1081,8 +1077,7 @@ private fun PreviewContent(
                 if (onDownload != null) {
                     Row(
                         Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
-                            .background(colors.menu)
-                            .border(1.dp, colors.borderL2, RoundedCornerShape(10.dp))
+                            .background(Color(0xFF20242B))
                             .clickable(enabled = !downloading) {
                                 downloading = true
                                 downloadStatus = null
@@ -1101,10 +1096,10 @@ private fun PreviewContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(painterResource(R.drawable.ic_download), null,
-                            tint = colors.labelPrimary, modifier = Modifier.size(15.dp))
+                            tint = Color(0xFFF7F9FC), modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(Strings.get("androidSaveImage"),
-                            color = colors.labelPrimary, fontSize = 13.sp)
+                            color = Color(0xFFF7F9FC), fontSize = 13.sp)
                     }
                 }
             }
@@ -1136,6 +1131,7 @@ private fun CropEditorOverlay(
     }
     Column(
         Modifier.fillMaxSize()
+            .background(Color.Black)
             .navigationBarsPadding()
             .padding(top = 36.dp, bottom = 16.dp),
     ) {
@@ -1254,7 +1250,7 @@ private fun CropEditorOverlay(
                         val cb = imgTop + crop.bottom * imgH
                         val cw = (cr - cl).coerceAtLeast(1f)
                         val ch = (cb - ct).coerceAtLeast(1f)
-                        val scrim = Color(0x99000000)
+                        val scrim = Color(0xB3000000)
                         
                         if (ct > imgTop) drawRect(scrim, Offset(imgLeft, imgTop), androidx.compose.ui.geometry.Size(imgW, ct - imgTop))
                         if (cb < imgTop + imgH) drawRect(scrim, Offset(imgLeft, cb), androidx.compose.ui.geometry.Size(imgW, imgTop + imgH - cb))
@@ -1263,7 +1259,7 @@ private fun CropEditorOverlay(
                         
                         val thirdW = cw / 3f
                         val thirdH = ch / 3f
-                        val gridColor = Color.White.copy(alpha = 0.42f)
+                        val gridColor = Color.White.copy(alpha = 0.55f)
                         val gridStroke = 0.75.dp.toPx()
                         drawLine(gridColor, Offset(cl + thirdW, ct), Offset(cl + thirdW, cb), gridStroke)
                         drawLine(gridColor, Offset(cl + 2 * thirdW, ct), Offset(cl + 2 * thirdW, cb), gridStroke)
