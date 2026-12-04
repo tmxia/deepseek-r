@@ -135,12 +135,24 @@ fun SessionView(
     // 折叠还原事件序号与待还原 key：会话级常驻，消息条目回收 / 子树重建都不会打断还原协程。
     var restoreSeq by remember { mutableStateOf(0) }
     var restoreKey by remember { mutableStateOf<String?>(null) }
+    // 版本切换刚发生标记：切换前已存锚点，重排后由还原协程回到切换处，阻止末条 id 变化触发回底。
+    var versionSwitchPending by remember(session?.id) { mutableStateOf(false) }
     val foldController = remember {
         FoldAnchorController(
             save = { k, a -> bubbleAnchors[k] = a },
             peek = { k -> bubbleAnchors[k] },
             requestRestore = { k -> restoreKey = k; restoreSeq++ },
         )
+    }
+    // 切换回复版本前：记下当前列表锚点并挂起还原请求；重排后还原协程回到切换处，
+    // versionSwitchPending 阻止「末条 id 变化」分支把视口拽回底部。
+    val onBeforeSwitchVersion: () -> Unit = {
+        foldController.save(
+            "version",
+            listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset,
+        )
+        versionSwitchPending = true
+        foldController.requestRestore("version")
     }
     var sourcesPanel by remember { mutableStateOf<List<Source>?>(null) }
     
@@ -468,6 +480,7 @@ fun SessionView(
                                 itemIndex = absIndex,
                                 anchorMap = bubbleAnchors,
                                 onMenu = onUserMenu,
+                                onBeforeSwitchVersion = onBeforeSwitchVersion,
                                 onPreviewRequest = { previewRequest = it },
                             )
                         }
@@ -637,6 +650,13 @@ fun SessionView(
             // 末条消息 id 变化（发送 / 重生成 / 进入会话产生新末条）时重新定位。
             // 同一条回复流式增长时 id 不变，不重复触发，由上面的粘性增长跟随接管。
             LaunchedEffect(visible.lastOrNull()?.id) {
+                // 用户主动切换回复版本：锚点已在切换前存入还原协程，这里跳过回底，
+                // 视口保持在切换处，由还原协程把列表落回切换前位置。
+                if (versionSwitchPending) {
+                    versionSwitchPending = false
+                    bottomPositioned = true
+                    return@LaunchedEffect
+                }
                 val msgs = curShown
                 // 顶部有「加载更早」行时，消息整体下移一位，下标要加回这一位。
                 val topExtra = if (windowStart > 0) 1 else 0
@@ -1009,6 +1029,7 @@ fun BranchSwitcher(
     siblingIds: List<String>,
     activeMessageId: String?,
     chatStore: ChatStore,
+    onBeforeSwitch: () -> Unit = {},
 ) {
     if (siblingIds.size <= 1) return
     val index = siblingIds.indexOf(activeMessageId).coerceAtLeast(0)
@@ -1017,7 +1038,7 @@ fun BranchSwitcher(
     Row(Modifier.padding(end = 5.dp).height(42.dp),
         verticalAlignment = Alignment.CenterVertically) {
         IconButton(enabled = index > 0,
-            onClick = { chatStore.selectVersion(sessionId, siblingIds[index - 1]) },
+            onClick = { onBeforeSwitch(); chatStore.selectVersion(sessionId, siblingIds[index - 1]) },
             modifier = Modifier.size(43.4.dp)) {
             Icon(painterResource(R.drawable.ic_chevron_right), null,
                 tint = if (index > 0) activeColor else disabledColor,
@@ -1033,7 +1054,7 @@ fun BranchSwitcher(
                 fontWeight = FontWeight.Medium, color = activeColor)
         }
         IconButton(enabled = index < siblingIds.size - 1,
-            onClick = { chatStore.selectVersion(sessionId, siblingIds[index + 1]) },
+            onClick = { onBeforeSwitch(); chatStore.selectVersion(sessionId, siblingIds[index + 1]) },
             modifier = Modifier.size(43.4.dp)) {
             Icon(painterResource(R.drawable.ic_chevron_right), null,
                 tint = if (index < siblingIds.size - 1) activeColor else disabledColor,
@@ -1056,6 +1077,7 @@ fun UserBubble(
     itemIndex: Int,
     anchorMap: MutableMap<String, Pair<Int, Int>>,
     onMenu: (Message.User, androidx.compose.ui.geometry.Rect) -> Unit = { _, _ -> },
+    onBeforeSwitchVersion: () -> Unit = {},
     onPreviewRequest: (io.github.lijiahua1024.dsnative.ui.input.PreviewRequest) -> Unit = {},
 ) {
     val c = DsTheme.colors
@@ -1184,7 +1206,7 @@ fun UserBubble(
         }
         // 回复版本分页器：附着在用户提问气泡旁，不在助手回复操作行内显示。
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-            BranchSwitcher(sessionId, siblingIds, msg.selectedChildId, chatStore)
+            BranchSwitcher(sessionId, siblingIds, msg.selectedChildId, chatStore, onBeforeSwitchVersion)
         }
         Spacer(Modifier.height(10.37.dp))
     }
