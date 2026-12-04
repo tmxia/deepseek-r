@@ -2055,10 +2055,9 @@ private fun layoutXyChart(
                 if (v == null) return@forEachIndexed
                 val cx = plotLeft + slot * ci
                 val bx = cx + groupPad + si * barW
-                val top = yToPy(maxOf(v, yMin))
-                val bottom = baselineY
-                val barTop = minOf(top, bottom)
-                val barH = (bottom - top).coerceAtLeast(1f * d)
+                val vPy = yToPy(maxOf(v, yMin))
+                val barTop = minOf(vPy, baselineY)
+                val barH = (maxOf(vPy, baselineY) - barTop).coerceAtLeast(1f * d)
                 drawRect(fill, topLeft = Offset(bx, barTop), size = Size(barW * 0.92f, barH))
                 drawRect(stroke, topLeft = Offset(bx, barTop), size = Size(barW * 0.92f, barH), style = Stroke(1f * d))
             }
