@@ -1255,9 +1255,12 @@ private fun FullscreenDialogWindow(c: io.github.lijiahua1024.dsnative.theme.DsCo
             if (window == null) node = node.parent as? android.view.View
         }
         window?.let { w ->
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false)
+            w.statusBarColor = android.graphics.Color.TRANSPARENT
+            w.navigationBarColor = android.graphics.Color.TRANSPARENT
             w.setDimAmount(0f)
             w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(c.bgBase.toArgb()))
-            androidx.core.view.WindowCompat.getInsetsController(w, view).apply {
+            androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).apply {
                 isAppearanceLightStatusBars = !c.dark
                 isAppearanceLightNavigationBars = !c.dark
             }
