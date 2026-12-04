@@ -460,7 +460,8 @@ fun SessionView(
                             UserBubble(
                                 msg = msg,
                                 sessionId = curSessionId,
-                                siblingIds = siblingIdsByParent[msg.parentId].orEmpty(),
+                                // 子回复版本：以本提问消息 id 为父节点的所有助手回复。
+                                siblingIds = siblingIdsByParent[msg.id].orEmpty(),
                                 uploadReply = visible.getOrNull(absIndex + 1) as? Message.Assistant,
                                 chatStore = chatStore,
                                 listState = listState,
@@ -473,7 +474,6 @@ fun SessionView(
                         is Message.Assistant -> AssistantView(
                             msg = msg,
                             sessionId = curSessionId,
-                            siblingIds = siblingIdsByParent[msg.parentId].orEmpty(),
                             chatStore = chatStore,
                             listState = listState,
                             isLast = absIndex == visible.size - 1,
@@ -1007,7 +1007,7 @@ private fun BoxScope.ContentCaveatOverlay(c: io.github.lijiahua1024.dsnative.the
 fun BranchSwitcher(
     sessionId: String,
     siblingIds: List<String>,
-    activeMessageId: String,
+    activeMessageId: String?,
     chatStore: ChatStore,
 ) {
     if (siblingIds.size <= 1) return
@@ -1182,8 +1182,9 @@ fun UserBubble(
                 }
             }
         }
+        // 回复版本分页器：附着在用户提问气泡旁，不在助手回复操作行内显示。
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-            BranchSwitcher(sessionId, siblingIds, msg.id, chatStore)
+            BranchSwitcher(sessionId, siblingIds, msg.selectedChildId, chatStore)
         }
         Spacer(Modifier.height(10.37.dp))
     }
@@ -1400,7 +1401,6 @@ fun WaitingDots() {
 fun AssistantView(
     msg: Message.Assistant,
     sessionId: String,
-    siblingIds: List<String>,
     chatStore: ChatStore,
     listState: LazyListState,
     isLast: Boolean = false,
@@ -1570,7 +1570,6 @@ fun AssistantView(
         if (msg.status == ReplyStatus.DONE || msg.status == ReplyStatus.STOPPED) {
             Row(Modifier.fillMaxWidth().offset(x = (-6).dp).padding(top = 8.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                BranchSwitcher(sessionId, siblingIds, msg.id, chatStore)
                 Row(modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
