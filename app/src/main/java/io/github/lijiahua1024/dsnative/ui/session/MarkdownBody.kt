@@ -560,7 +560,11 @@ private fun RenderBlock(
     when (node) {
         is Paragraph -> {
             val annotated = remember(node, c.dark, uriHandler) { inlineText(node, c, uriHandler) }
-            RenderParagraph(annotated, c, streaming, mathTokens)
+            Box(Modifier.onSizeChanged {
+                FrameTrace.recordHeight("para", it.height, "len=${nodePlainText(node).length}")
+            }) {
+                RenderParagraph(annotated, c, streaming, mathTokens)
+            }
         }
         is Heading -> {
             val (size, lh) = when (node.level) {
@@ -576,7 +580,10 @@ private fun RenderBlock(
             Text(hStr, fontSize = size,
                 lineHeight = lh, fontWeight = if (node.level <= 3) FontWeight.Bold else FontWeight.SemiBold,
                 style = cssLeading, color = c.labelPrimary,
-                inlineContent = citeContent(c) + hInline)
+                inlineContent = citeContent(c) + hInline,
+                modifier = Modifier.onSizeChanged {
+                    FrameTrace.recordHeight("head", it.height, "lvl=${node.level} len=${hStr.length}")
+                })
         }
         is FencedCodeBlock, is IndentedCodeBlock -> {
             val literal = when (node) {
@@ -746,7 +753,9 @@ private fun RenderBlock(
             
             
             
-            Box(Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().onSizeChanged {
+                FrameTrace.recordHeight("bq", it.height, "len=${nodePlainText(node).length}")
+            }) {
                 Box(Modifier.align(Alignment.TopStart).fillMaxHeight().width(2.dp).background(c.labelCaption))
                 Column(Modifier.padding(start = 14.dp)) {
                     IntrinsicHeightGuard {
@@ -760,7 +769,12 @@ private fun RenderBlock(
             }
         }
         is BulletList -> {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.onSizeChanged {
+                    FrameTrace.recordHeight("ul", it.height, "items=${listItemCount(node)}")
+                },
+            ) {
                 var item = node.firstChild
                 var li = 0
                 while (item != null) {
@@ -783,7 +797,12 @@ private fun RenderBlock(
             }
         }
         is OrderedList -> {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.onSizeChanged {
+                    FrameTrace.recordHeight("ol", it.height, "items=${listItemCount(node)}")
+                },
+            ) {
                 var i = node.startNumber
                 var item = node.firstChild
                 var li = 0
@@ -908,6 +927,16 @@ private fun nodePlainText(node: Node): String {
         cur = cur.next
     }
     return sb.toString().trim()
+}
+
+private fun listItemCount(node: Node): Int {
+    var n = 0
+    var ch = node.firstChild
+    while (ch != null) {
+        if (ch is ListItem) n++
+        ch = ch.next
+    }
+    return n
 }
 
 private fun collectTableData(table: TableBlock): ExtractedTableData {
