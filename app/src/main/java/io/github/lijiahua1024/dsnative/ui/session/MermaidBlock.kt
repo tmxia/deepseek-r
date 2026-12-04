@@ -618,7 +618,41 @@ private sealed class MermaidDiagram {
         val title: String?,
         val slices: List<PieSlice>,
     ) : MermaidDiagram()
+
+    data class XyChart(
+        val title: String?,
+        val xLabels: List<String>,
+        val yLabel: String?,
+        val yMin: Float?,
+        val yMax: Float?,
+        val series: List<XySeries>,
+    ) : MermaidDiagram()
 }
+
+private enum class XySeriesType { BAR, LINE }
+
+private data class XySeries(
+    val name: String?,
+    val type: XySeriesType,
+    val values: List<Float?>,
+)
+
+internal enum class XySpecType { BAR, LINE }
+
+internal data class XySeriesSpec(
+    val name: String?,
+    val type: XySpecType,
+    val values: List<Float?>,
+)
+
+internal data class XyChartSpec(
+    val title: String?,
+    val xLabels: List<String>,
+    val yLabel: String?,
+    val yMin: Float?,
+    val yMax: Float?,
+    val series: List<XySeriesSpec>,
+)
 
 private enum class FlowDir { TD, BT, LR, RL }
 
@@ -692,6 +726,7 @@ private fun parseMermaidDiagram(raw: String): MermaidDiagram? {
     return when {
         lower.startsWith("sequencediagram") -> parseSequence(lines.subList(idx + 1, lines.size))
         lower.startsWith("pie") -> parsePie(header, lines.subList(idx + 1, lines.size))
+        lower.startsWith("xychart") -> parseXyChart(lines.subList(idx + 1, lines.size))
         lower.startsWith("statediagram") -> parseStateAsFlow(lines.subList(idx + 1, lines.size))
         lower.startsWith("classdiagram") -> parseClassAsFlow(lines.subList(idx + 1, lines.size))
         lower.startsWith("erdiagram") -> parseErAsFlow(lines.subList(idx + 1, lines.size))
@@ -1073,6 +1108,66 @@ private fun parsePie(header: String, lines: List<String>): MermaidDiagram.Pie? {
     return MermaidDiagram.Pie(title, slices)
 }
 
+private fun splitBracketList(inner: String): List<String> =
+    inner.split(',').map { it.trim().trim('"', '\'').trim() }.filter { it.isNotEmpty() }
+
+internal fun parseXyChartSpec(lines: List<String>): XyChartSpec? {
+    var title: String? = null
+    var yLabel: String? = null
+    var yMin: Float? = null
+    var yMax: Float? = null
+    val xLabels = ArrayList<String>()
+    val series = ArrayList<XySeriesSpec>()
+    val bracketRe = Regex("""\[([^\]]*)\]""")
+    val quoteRe = Regex(""""([^"]*)"""")
+    val rangeRe = Regex("""(-?[0-9]*\.?[0-9]+)\s*-+>?\s*(-?[0-9]*\.?[0-9]+)""")
+
+    for (raw in lines) {
+        val l = raw.trim()
+        if (l.isEmpty()) continue
+        if (l.startsWith("title", ignoreCase = true)) {
+            title = cleanMermaidText(l.removePrefix("title").trim())
+            continue
+        }
+        if (l.startsWith("x-axis", ignoreCase = true)) {
+            bracketRe.find(l)?.let { xLabels += splitBracketList(it.groupValues[1]) }
+            continue
+        }
+        if (l.startsWith("y-axis", ignoreCase = true)) {
+            quoteRe.find(l)?.let { yLabel = cleanMermaidText(it.groupValues[1]) }
+            rangeRe.find(l)?.let {
+                yMin = it.groupValues[1].toFloatOrNull()
+                yMax = it.groupValues[2].toFloatOrNull()
+            }
+            continue
+        }
+        val type = when {
+            l.startsWith("bar", ignoreCase = true) -> XySpecType.BAR
+            l.startsWith("line", ignoreCase = true) -> XySpecType.LINE
+            else -> continue
+        }
+        val bracket = bracketRe.find(l) ?: continue
+        val values = bracket.groupValues[1].split(',').map { it.trim().toFloatOrNull() }
+        if (values.isEmpty()) continue
+        val name = quoteRe.find(l)?.let { cleanMermaidText(it.groupValues[1]) }
+        series.add(XySeriesSpec(name, type, values))
+    }
+    if (series.isEmpty()) return null
+    return XyChartSpec(title, xLabels, yLabel, yMin, yMax, series)
+}
+
+private fun parseXyChart(lines: List<String>): MermaidDiagram.XyChart? {
+    val spec = parseXyChartSpec(lines) ?: return null
+    val series = spec.series.map {
+        XySeries(
+            it.name,
+            if (it.type == XySpecType.BAR) XySeriesType.BAR else XySeriesType.LINE,
+            it.values,
+        )
+    }
+    return MermaidDiagram.XyChart(spec.title, spec.xLabels, spec.yLabel, spec.yMin, spec.yMax, series)
+}
+
 private fun parseStateAsFlow(lines: List<String>): MermaidDiagram.Flowchart? {
     val nodeMap = LinkedHashMap<String, FlowNode>()
     val edges = ArrayList<FlowEdge>()
@@ -1177,6 +1272,7 @@ private fun layoutMermaidDiagram(
     is MermaidDiagram.Flowchart -> layoutFlowchart(diagram, palette, measurer, density)
     is MermaidDiagram.Sequence -> layoutSequence(diagram, palette, measurer, density)
     is MermaidDiagram.Pie -> layoutPie(diagram, palette, measurer, density)
+    is MermaidDiagram.XyChart -> layoutXyChart(diagram, palette, measurer, density)
 }
 
 private fun layoutFlowchart(
@@ -1812,6 +1908,169 @@ private fun layoutPie(
             drawRect(p.nodeStroke, topLeft = Offset(lx, ly + (tl.size.height - boxSz) * 0.5f), size = Size(boxSz, boxSz), style = Stroke(1f * d))
             drawText(tl, topLeft = Offset(lx + boxSz + 8f * d, ly))
             ly += tl.size.height + 8f * d
+        }
+    }
+}
+
+private fun formatTick(v: Float): String =
+    if (v % 1f == 0f) v.toInt().toString() else "%.1f".format(v)
+
+private fun layoutXyChart(
+    chart: MermaidDiagram.XyChart,
+    p: MermaidPalette,
+    measurer: TextMeasurer,
+    density: Density,
+): MeasuredMermaidDiagram {
+    val d = density.density
+    val slotW = 64f * d
+    val pad = 16f * d
+    val leftPad = 46f * d
+    val rightPad = 12f * d
+    val bottomPad = 30f * d
+    val plotH = 190f * d
+
+    val nCat = max(
+        chart.xLabels.size,
+        chart.series.maxOfOrNull { it.values.size } ?: 0,
+    ).coerceAtLeast(1)
+    val labels = (0 until nCat).map { i ->
+        chart.xLabels.getOrNull(i) ?: (i + 1).toString()
+    }
+
+    val dataPoints = chart.series.flatMap { it.values }.filterNotNull()
+    val dataMin = dataPoints.minOrNull() ?: 0f
+    val dataMax = (dataPoints.maxOrNull() ?: 1f).coerceAtLeast(0.0001f)
+    val yMin = chart.yMin ?: minOf(0f, dataMin)
+    val yMax = chart.yMax ?: (dataMax * 1.15f).coerceAtLeast(dataMax + 1f)
+    val span = (yMax - yMin).coerceAtLeast(0.0001f)
+
+    val titleStyle = TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    val axisStyle = TextStyle(color = p.edge, fontSize = 11.sp)
+    val labelStyle = TextStyle(color = p.text, fontSize = 11.sp)
+
+    val titleLayout = chart.title?.let { measurer.measure(AnnotatedString(it), titleStyle) }
+    val topPad = (titleLayout?.let { it.size.height + 10f * d } ?: 0f) +
+        if (chart.yLabel != null) 16f * d else 0f
+
+    val plotW = nCat * slotW
+    val totalW = pad * 2 + leftPad + rightPad + plotW
+    val totalH = pad * 2 + topPad + plotH + bottomPad
+
+    fun yToPy(v: Float): Float = pad + topPad + plotH * (1f - (v - yMin) / span)
+    val baselineY = yToPy(0f.coerceIn(yMin, yMax))
+
+    val tickCount = 4
+    val tickValues = (0..tickCount).map { yMin + span * it / tickCount }
+    val tickLayouts = tickValues.map { v ->
+        measurer.measure(AnnotatedString(formatTick(v)), axisStyle)
+    }
+
+    val seriesColors = listOf(
+        Color(0xFF9370DB), Color(0xFF3E8EF7), Color(0xFF4CAF50),
+        Color(0xFFE57373), Color(0xFFC9A227), Color(0xFFBA68C8),
+    )
+    fun seriesColor(i: Int) = seriesColors[i % seriesColors.size]
+
+    val labelLayouts = labels.map { lab ->
+        val tl = measurer.measure(AnnotatedString(lab), labelStyle)
+        if (tl.size.width <= slotW - 8f * d) tl
+        else {
+            var cut = lab
+            while (cut.isNotEmpty() &&
+                measurer.measure(AnnotatedString("$cut…"), labelStyle).size.width > slotW - 8f * d
+            ) cut = cut.dropLast(1)
+            measurer.measure(AnnotatedString(if (cut.isEmpty()) "…" else "$cut…"), labelStyle)
+        }
+    }
+
+    val legendItems = chart.series.mapIndexedNotNull { idx, s ->
+        if (s.name.isNullOrBlank()) null else s.name to idx
+    }
+
+    return MeasuredMermaidDiagram(totalW, totalH) {
+        titleLayout?.let { tl ->
+            drawText(tl, topLeft = Offset((totalW - tl.size.width) * 0.5f, pad))
+        }
+        chart.yLabel?.let { yl ->
+            val ylTl = measurer.measure(AnnotatedString(yl), axisStyle)
+            drawText(ylTl, topLeft = Offset(pad + leftPad,
+                pad + (titleLayout?.let { it.size.height + 10f * d } ?: 0f)))
+        }
+
+        val plotTop = pad + topPad
+        val plotLeft = pad + leftPad
+
+        tickValues.forEachIndexed { i, v ->
+            val y = yToPy(v)
+            drawLine(
+                color = p.clusterStroke.copy(alpha = 0.25f),
+                start = Offset(plotLeft, y),
+                end = Offset(plotLeft + plotW, y),
+                strokeWidth = 1f * d,
+            )
+            val tl = tickLayouts[i]
+            drawText(tl, topLeft = Offset(plotLeft - tl.size.width - 6f * d, y - tl.size.height * 0.5f))
+        }
+        drawLine(
+            color = p.edge,
+            start = Offset(plotLeft, plotTop + plotH),
+            end = Offset(plotLeft + plotW, plotTop + plotH),
+            strokeWidth = 1.2f * d,
+        )
+
+        val slot = plotW / nCat
+        val barSeries = chart.series.filter { it.type == XySeriesType.BAR }
+        val barsPerGroup = barSeries.size.coerceAtLeast(1)
+        val groupPad = slot * 0.14f
+        val barW = (slot - groupPad * 2f) / barsPerGroup
+        barSeries.forEachIndexed { si, series ->
+            val stroke = seriesColor(si)
+            val fill = stroke.copy(alpha = 0.25f)
+            series.values.forEachIndexed { ci, v ->
+                if (v == null) return@forEachIndexed
+                val cx = plotLeft + slot * ci
+                val bx = cx + groupPad + si * barW
+                val top = yToPy(maxOf(v, yMin))
+                val bottom = baselineY
+                val barTop = minOf(top, bottom)
+                val barH = (bottom - top).coerceAtLeast(1f * d)
+                drawRect(fill, topLeft = Offset(bx, barTop), size = Size(barW * 0.92f, barH))
+                drawRect(stroke, topLeft = Offset(bx, barTop), size = Size(barW * 0.92f, barH), style = Stroke(1f * d))
+            }
+        }
+
+        val lineSeries = chart.series.filter { it.type == XySeriesType.LINE }
+        lineSeries.forEachIndexed { li, series ->
+            val stroke = seriesColor(barSeries.size + li)
+            val pts = series.values.mapIndexedNotNull { ci, v ->
+                if (v == null) null else ci to
+                    Offset(plotLeft + slot * ci + slot * 0.5f, yToPy(v))
+            }
+            for (k in 1 until pts.size) {
+                drawLine(
+                    color = stroke, start = pts[k - 1].second, end = pts[k].second,
+                    strokeWidth = 2f * d, cap = StrokeCap.Round,
+                )
+            }
+            pts.forEach { (_, pt) -> drawCircle(color = stroke, radius = 3.5f * d, center = pt) }
+        }
+
+        labelLayouts.forEachIndexed { ci, tl ->
+            val cx = plotLeft + slot * ci + slot * 0.5f
+            drawText(tl, topLeft = Offset(cx - tl.size.width * 0.5f, plotTop + plotH + 8f * d))
+        }
+
+        if (legendItems.isNotEmpty()) {
+            var lx = plotLeft
+            val ly = plotTop + 4f * d
+            legendItems.forEach { (name, idx) ->
+                val color = seriesColor(idx)
+                val tl = measurer.measure(AnnotatedString(name), axisStyle)
+                val sw = 10f * d
+                drawRect(color, topLeft = Offset(lx, ly + (tl.size.height - sw) * 0.5f), size = Size(sw, sw))
+                drawText(tl, topLeft = Offset(lx + sw + 6f * d, ly))
+                lx += sw + 6f * d + tl.size.width + 16f * d
+            }
         }
     }
 }
