@@ -25,23 +25,40 @@ class ChunkMarkdownTextTest {
     }
 
     @Test
-    fun codeFenceIsClosedAndReopened() {
+    fun codeFenceIsKeptWholeEvenWhenVeryLong() {
+        // 超长代码块也整体保留在同一段内，不在围栏内部下刀切成多张代码卡片。
         val body = buildString {
-            append("```kotlin\n")
-            repeat(600) { append("val v$it = \"第 $it 行代码内容\"\n") }
+            append("```bash\n")
+            repeat(600) { append("line$it \"代码内容\"\n") }
             append("```\n")
             append("\n结尾段落。\n")
         }
         val chunks = chunkMarkdownText(body, 2000)
-        assertTrue(chunks.size > 1)
-        chunks.forEach { chunk ->
-            val fenceCount = chunk.lineSequence().count { it.trimStart().startsWith("```") }
-            assertEquals("每段围栏必须成对: $chunk", 0, fenceCount % 2)
+        val anchor = chunks.indexOfFirst { it.contains("line0 ") }
+        assertTrue("应存在含代码首行的块", anchor >= 0)
+        val anchorChunk = chunks[anchor]
+        assertTrue("代码末行应与首行同块: $anchorChunk", anchorChunk.contains("line599 "))
+        val fenceCount = anchorChunk.lineSequence().count { it.trimStart().startsWith("```") }
+        assertEquals("同一块内只应有一对围栏", 2, fenceCount)
+        val rebuilt = chunks.joinToString("\n")
+        assertTrue(rebuilt.contains("line0 "))
+        assertTrue(rebuilt.contains("line599 "))
+    }
+
+    @Test
+    fun tildeFenceIsKeptWhole() {
+        // 波浪号围栏同样整体保留，不被切段。
+        val prefix = "前置正文内容铺垫，用于先把阈值顶到正文段。".repeat(60)
+        val code = buildString {
+            append("~~~bash\n")
+            repeat(120) { append("echo \"t$it 内容\"\n") }
+            append("~~~\n")
         }
-        // 内容不丢：所有原始代码行都能在某个段落中找到
-        val joined = chunks.joinToString("\n")
-        assertTrue(joined.contains("val v0 = "))
-        assertTrue(joined.contains("val v599 = "))
+        val text = "$prefix\n\n$code\n\n结尾段落。\n"
+        val chunks = chunkMarkdownText(text, 1000)
+        val anchor = chunks.indexOfFirst { it.contains("echo \"t0 ") }
+        assertTrue("应存在含代码首行的块", anchor >= 0)
+        assertTrue("代码末行应与首行同块: ${chunks[anchor]}", chunks[anchor].contains("echo \"t119 "))
     }
 
     @Test

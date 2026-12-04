@@ -2043,31 +2043,35 @@ internal fun chunkMarkdownText(text: String, maxChars: Int = CHUNK_TARGET_CHARS)
     if (text.length <= maxChars) return listOf(text)
     val out = ArrayList<String>()
     val sb = StringBuilder()
-    var openFence: String? = null
+    // 当前开启围栏的标记字符（` 或 ~）；null 表示不在围栏内。
+    // 代码围栏是不可分割单元：整体保留在同一段内，不在围栏内部下刀切成多张代码卡片，
+    // 也不设超长兜底放开——超长代码由代码块自身折叠 / 展开处理。
+    var openFenceCh: Char? = null
     // 表格连续行整体视为不可切分单元：若在表格中部切断，后一块缺表头/分隔行，
     // 单独解析不会被识别为表格，整段退化成裸露 | 竖线的普通段落。
     var inTable = false
     for (line in text.split('\n')) {
-        val isFence = line.trimStart().startsWith("```")
-        if (isFence) openFence = if (openFence == null) line else null
-        val isTableLine = line.trimStart().startsWith("|")
+        val trimmed = line.trimStart()
+        val fenceCh = when {
+            trimmed.startsWith("```") -> '`'
+            trimmed.startsWith("~~~") -> '~'
+            else -> null
+        }
+        if (fenceCh != null) {
+            openFenceCh = if (openFenceCh == null) fenceCh else null
+        }
+        val isTableLine = trimmed.startsWith("|")
         if (isTableLine) inTable = true
         else if (line.isNotBlank()) inTable = false
         sb.append(line).append('\n')
-        // 表格 / 代码围栏都是不可切分单元：中途下刀会把一张表或一个代码块拆成多张卡片，
-        // 前半补闭合围栏、后半补开围栏，代码上下文残缺（if/else/fi/case 碎片散落），
-        // 复制与折叠也全部失效。仅当单元膨胀到阈值 3 倍这种极端情况才兜底放开。
+        // 表格仅在膨胀到阈值 3 倍这种极端情况才兜底放开；代码围栏任何情况下都不在内部下刀。
         val tableOverflow = inTable && sb.length >= maxChars * 3
-        val codeOverflow = openFence != null && sb.length >= maxChars * 3
-        if (sb.length >= maxChars && !isFence &&
-            (openFence == null || codeOverflow) &&
+        if (sb.length >= maxChars && fenceCh == null &&
+            openFenceCh == null &&
             (!inTable || tableOverflow)) {
-            val closed = openFence
-            if (closed != null) sb.append("```")
             val piece = sb.toString().trim('\n')
             if (piece.isNotEmpty()) out.add(piece)
             sb.setLength(0)
-            if (closed != null) sb.append(closed).append('\n')
             inTable = false
         }
     }
