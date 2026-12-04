@@ -53,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -147,6 +148,14 @@ fun MermaidCodeBlock(
         l
     }
 
+    val typeName = when (parsed) {
+        is MermaidDiagram.Flowchart -> "flow"
+        is MermaidDiagram.Sequence -> "seq"
+        is MermaidDiagram.Pie -> "pie"
+        is MermaidDiagram.XyChart -> "xy"
+        null -> "fallback"
+    }
+
     fun exportDiagramToGallery() {
         val diagram = parsed ?: return
         val exportDensity = Density(3f, 1f)
@@ -160,6 +169,15 @@ fun MermaidCodeBlock(
     Column(
         Modifier
             .fillMaxWidth()
+            .onSizeChanged { box ->
+                val lay = measuredLayout
+                FrameTrace.recordHeight(
+                    "mermaid",
+                    box.height,
+                    "type=$typeName ok=${parsed != null}" +
+                        if (lay != null) " layW=${lay.widthPx.toInt()} layH=${lay.heightPx.toInt()}" else ""
+                )
+            }
             .clip(RoundedCornerShape(12.dp))
             .background(cardBg),
     ) {
@@ -1987,12 +2005,19 @@ private fun layoutXyChart(
         if (s.name.isNullOrBlank()) null else s.name to idx
     }
 
+    // 文字测量在布局期一次性完成，绘制闭包内只引用已测量结果，避免每帧重测（对齐其余图型）。
+    val yLabelLayout = chart.yLabel?.let {
+        measurer.measure(AnnotatedString(it), axisStyle)
+    }
+    val legendLayouts = legendItems.map { (name, _) ->
+        name to measurer.measure(AnnotatedString(name), axisStyle)
+    }
+
     return MeasuredMermaidDiagram(totalW, totalH) {
         titleLayout?.let { tl ->
             drawText(tl, topLeft = Offset((totalW - tl.size.width) * 0.5f, pad))
         }
-        chart.yLabel?.let { yl ->
-            val ylTl = measurer.measure(AnnotatedString(yl), axisStyle)
+        yLabelLayout?.let { ylTl ->
             drawText(ylTl, topLeft = Offset(pad + leftPad,
                 pad + (titleLayout?.let { it.size.height + 10f * d } ?: 0f)))
         }
@@ -2060,12 +2085,13 @@ private fun layoutXyChart(
             drawText(tl, topLeft = Offset(cx - tl.size.width * 0.5f, plotTop + plotH + 8f * d))
         }
 
-        if (legendItems.isNotEmpty()) {
+        if (legendLayouts.isNotEmpty()) {
             var lx = plotLeft
             val ly = plotTop + 4f * d
-            legendItems.forEach { (name, idx) ->
+            legendLayouts.forEachIndexed { li, _ ->
+                val (name, idx) = legendItems[li]
+                val tl = legendLayouts[li].second
                 val color = seriesColor(idx)
-                val tl = measurer.measure(AnnotatedString(name), axisStyle)
                 val sw = 10f * d
                 drawRect(color, topLeft = Offset(lx, ly + (tl.size.height - sw) * 0.5f), size = Size(sw, sw))
                 drawText(tl, topLeft = Offset(lx + sw + 6f * d, ly))
