@@ -153,6 +153,7 @@ fun SessionView(
     var shareSession by remember { mutableStateOf<Session?>(null) }
     
     var previewRequest by remember { mutableStateOf<io.github.lijiahua1024.dsnative.ui.input.PreviewRequest?>(null) }
+    var fullscreen by remember { mutableStateOf<FullscreenContent?>(null) }
     var editTarget by remember { mutableStateOf<Message.User?>(null) }
     var selectTextTarget by remember { mutableStateOf<String?>(null) }
     val rootCtx = LocalContext.current
@@ -167,7 +168,10 @@ fun SessionView(
     
     
     Box(Modifier.weight(1f).fillMaxWidth()) {
-    CompositionLocalProvider(LocalOpenSources provides { sourcesPanel = it }) {
+    CompositionLocalProvider(
+        LocalOpenSources provides { sourcesPanel = it },
+        LocalFullscreenHost provides { fullscreen = it },
+    ) {
     Column(Modifier.fillMaxSize()) {
         
         Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 2.dp),
@@ -908,6 +912,9 @@ fun SessionView(
             req,
             onDismiss = { previewRequest = null },
         )
+    }
+    fullscreen?.let { fs ->
+        FullscreenOverlay(fs, onDismiss = { fullscreen = null })
     }
     }
     }

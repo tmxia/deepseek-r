@@ -30,7 +30,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
@@ -624,7 +623,7 @@ private fun RenderBlock(
                     )
                 }
             } else {
-            var showFullscreen by remember { mutableStateOf(false) }
+            val fullscreenHost = LocalFullscreenHost.current
             IntrinsicHeightGuard {
             Column(
                 Modifier
@@ -664,7 +663,11 @@ private fun RenderBlock(
                                 Strings.get("copy"), tint = actionTint, modifier = Modifier.size(14.dp))
                         }
                         androidx.compose.material3.IconButton(
-                            onClick = { showFullscreen = true },
+                            onClick = {
+                                fullscreenHost?.invoke(
+                                    FullscreenContent.Code(literal.trimEnd('\n'), lang),
+                                )
+                            },
                             modifier = Modifier.size(34.dp),
                         ) {
                             androidx.compose.material3.Icon(
@@ -761,14 +764,6 @@ private fun RenderBlock(
                     }
                 }
             }
-            }
-            if (!static && showFullscreen) {
-                CodeFullscreenDialog(
-                    code = literal.trimEnd('\n'),
-                    lang = lang,
-                    c = c,
-                    onDismiss = { showFullscreen = false },
-                )
             }
             }
         }
@@ -943,13 +938,26 @@ private fun ParagraphText(
     )
 }
 
-private data class ExtractedTableData(
+internal data class ExtractedTableData(
     val headerRows: List<List<TableCell>>,
     val bodyRows: List<List<TableCell>>,
     val columnCount: Int,
     val markdownCopy: String,
     val csvText: String,
 )
+
+/** 根层全屏覆盖层承载的内容：代码块或表格。由深层卡片经 [LocalFullscreenHost] 上报，挂在主窗口树内渲染，复用主窗口 EdgeToEdge。 */
+internal sealed class FullscreenContent {
+    data class Code(val code: String, val lang: String) : FullscreenContent()
+    data class Table(
+        val data: ExtractedTableData,
+        val uriHandler: androidx.compose.ui.platform.UriHandler,
+        val mathTokens: Map<Int, ExtractedMathToken>,
+    ) : FullscreenContent()
+}
+
+/** 深层 Composable 上报全屏内容到根层覆盖层的回调；未提供时为 null（静态/预览场景）。 */
+internal val LocalFullscreenHost = compositionLocalOf<((FullscreenContent) -> Unit)?> { null }
 
 private fun nodePlainText(node: Node): String {
     val sb = StringBuilder()
@@ -1065,7 +1073,7 @@ private fun RenderTable(
             "rows=${d.headerRows.size + d.bodyRows.size}")
         d
     }
-    var showFullscreen by remember { mutableStateOf(false) }
+    val fullscreenHost = LocalFullscreenHost.current
 
     val cardBg = if (c.dark) c.markdownCodeBlock else Color(0xFFFAFAFA)
     val gridColor = if (c.dark) c.borderL2 else Color(0xFFDCDCDC)
@@ -1130,7 +1138,11 @@ private fun RenderTable(
                     )
                 }
                 androidx.compose.material3.IconButton(
-                    onClick = { showFullscreen = true },
+                    onClick = {
+                        fullscreenHost?.invoke(
+                            FullscreenContent.Table(data, uriHandler, mathTokens),
+                        )
+                    },
                     modifier = Modifier.size(34.dp),
                 ) {
                     androidx.compose.material3.Icon(
@@ -1144,27 +1156,6 @@ private fun RenderTable(
             Box(Modifier.fillMaxWidth().height(0.75.dp).background(gridColor))
         }
         RenderTableGrid(data, c, uriHandler, mathTokens, gridColor)
-    }
-
-    if (!static && showFullscreen) {
-        TableFullscreenDialog(
-            data = data,
-            c = c,
-            uriHandler = uriHandler,
-            mathTokens = mathTokens,
-            onCopy = {
-                (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                    .setPrimaryClip(android.content.ClipData.newPlainText("table", data.markdownCopy))
-                io.github.lijiahua1024.dsnative.ui.session.DsToast.show(Strings.get("copied"))
-            },
-            onExportCsv = {
-                val ok = exportTableCsv(ctx, data.csvText)
-                io.github.lijiahua1024.dsnative.ui.session.DsToast.show(
-                    Strings.get(if (ok) "tableExported" else "tableExportFailed"),
-                )
-            },
-            onDismiss = { showFullscreen = false },
-        )
     }
 }
 
@@ -1243,204 +1234,178 @@ private fun RenderTableGrid(
     }
 }
 
-/** 让全屏弹窗窗口 EdgeToEdge：去掉 dim 浮起蒙层，背景铺满到状态栏/导航栏之后，状态栏图标外观随主题，与主界面一体。 */
+/** 全屏页内自有的轻提示：深色半透明胶囊居中，仅在覆盖层内可见，不依赖主树 DsToastHost。 */
 @Composable
-private fun FullscreenDialogWindow(c: io.github.lijiahua1024.dsnative.theme.DsColors) {
-    val view = androidx.compose.ui.platform.LocalView.current
-    androidx.compose.runtime.LaunchedEffect(view, c.dark) {
-        var node: android.view.View? = view
-        var window: android.view.Window? = null
-        while (node != null && window == null) {
-            (node as? androidx.compose.ui.window.DialogWindowProvider)?.let { window = it.window }
-            if (window == null) node = node.parent as? android.view.View
-        }
-        window?.let { w ->
-            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false)
-            w.statusBarColor = android.graphics.Color.TRANSPARENT
-            w.navigationBarColor = android.graphics.Color.TRANSPARENT
-            w.setDimAmount(0f)
-            w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(c.bgBase.toArgb()))
-            androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).apply {
-                isAppearanceLightStatusBars = !c.dark
-                isAppearanceLightNavigationBars = !c.dark
-            }
-        }
+private fun FullscreenToast(text: String?) {
+    if (text == null) return
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(
+            text,
+            fontSize = 14.sp, lineHeight = 22.sp, color = Color(0xFFF7F9FC),
+            modifier = Modifier
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                .background(Color(0xDB202020))
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+        )
     }
 }
 
+/** 顶部工具栏：左侧圆形浅灰底返回箭头，右侧操作按钮；无标题文字、无分隔线，对齐官方全屏阅读页。 */
 @Composable
-private fun TableFullscreenDialog(
-    data: ExtractedTableData,
+private fun FullscreenTopBar(
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
-    uriHandler: androidx.compose.ui.platform.UriHandler,
-    mathTokens: Map<Int, ExtractedMathToken>,
-    onCopy: () -> Unit,
-    onExportCsv: () -> Unit,
-    onDismiss: () -> Unit,
+    onBack: () -> Unit,
+    actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
-    val gridColor = if (c.dark) c.borderL2 else Color(0xFFDCDCDC)
-    var visible by remember { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { visible = true }
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
+    Row(
+        Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        FullscreenDialogWindow(c)
-        androidx.activity.compose.PredictiveBackHandler { flow ->
-            try {
-                flow.collect { }
-                onDismiss()
-            } catch (_: Throwable) {
-            }
+        Box(
+            Modifier.size(36.dp).clip(CircleShape)
+                .background(if (c.dark) c.borderL2 else Color(0xFFF0F0F0))
+                .clickable(onClick = onBack),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.material3.Icon(
+                androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_back),
+                Strings.get("back"), tint = c.labelPrimary, modifier = Modifier.size(20.dp),
+            )
         }
+        Spacer(Modifier.weight(1f))
+        actions()
+    }
+}
+
+/** 根层全屏覆盖层入口：按内容类型渲染代码或表格全屏页。挂在主窗口树内，复用主窗口 EdgeToEdge，不再是独立 Dialog 窗口。 */
+@Composable
+internal fun FullscreenOverlay(content: FullscreenContent, onDismiss: () -> Unit) {
+    val c = DsTheme.colors
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible = true }
+    androidx.activity.compose.BackHandler { onDismiss() }
+    Box(Modifier.fillMaxSize().background(c.bgBase)) {
         androidx.compose.animation.AnimatedVisibility(
             visible = visible,
             enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)),
             exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)),
         ) {
-            val vScroll = rememberScrollState()
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .background(c.bgBase)
-                    .statusBarsPadding()
-                    .navigationBarsPadding(),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    androidx.compose.material3.IconButton(onClick = onDismiss) {
-                        androidx.compose.material3.Icon(
-                            androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_close),
-                            Strings.get("close"),
-                            tint = c.labelPrimary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    Text(
-                        Strings.get("tableLabel"),
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = c.labelPrimary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    androidx.compose.material3.IconButton(onClick = onCopy) {
-                        androidx.compose.material3.Icon(
-                            androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_copy),
-                            Strings.get("copy"),
-                            tint = c.labelSecondary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    androidx.compose.material3.IconButton(onClick = onExportCsv) {
-                        androidx.compose.material3.Icon(
-                            androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_download),
-                            Strings.get("tableExportCsv"),
-                            tint = c.labelSecondary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-                Box(Modifier.fillMaxWidth().height(0.75.dp).background(gridColor))
-                Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(vScroll)) {
-                    RenderTableGrid(data, c, uriHandler, mathTokens, gridColor)
-                }
+            when (content) {
+                is FullscreenContent.Code -> CodeFullscreenPage(content.code, content.lang, c, onDismiss)
+                is FullscreenContent.Table -> TableFullscreenPage(
+                    content.data, content.uriHandler, content.mathTokens, c, onDismiss,
+                )
             }
         }
     }
 }
 
-/** 代码块全屏阅读页：铺满主界面同背景，顶部返回/标题/复制，纵向+横向滚动，复用卡片高亮。 */
 @Composable
-private fun CodeFullscreenDialog(
+private fun CodeFullscreenPage(
     code: String,
     lang: String,
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
     onDismiss: () -> Unit,
 ) {
-    var visible by remember { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { visible = true }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val vScroll = rememberScrollState()
     val hScroll = rememberScrollState()
     val highlighted = remember(code, c.dark, lang) { getHighlighted(code, c, lang) }
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
-    ) {
-        FullscreenDialogWindow(c)
-        androidx.activity.compose.PredictiveBackHandler { flow ->
-            try {
-                flow.collect { }
-                onDismiss()
-            } catch (_: Throwable) {
+    val lines = remember(code) { code.split('\n') }
+    var toast by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(1800); toast = null } }
+
+    Column(Modifier.fillMaxSize().background(c.bgBase)) {
+        FullscreenTopBar(c, onBack = onDismiss) {
+            androidx.compose.material3.IconButton(onClick = {
+                (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                    as android.content.ClipboardManager)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("code", code))
+                toast = Strings.get("copied")
+            }) {
+                androidx.compose.material3.Icon(
+                    androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_copy),
+                    Strings.get("copy"), tint = c.labelSecondary, modifier = Modifier.size(18.dp),
+                )
             }
         }
-        androidx.compose.animation.AnimatedVisibility(
-            visible = visible,
-            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)),
-            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)),
-        ) {
-            Column(
+        Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(vScroll)) {
+            Row(
                 Modifier
-                    .fillMaxSize()
-                    .background(c.bgBase)
-                    .statusBarsPadding()
-                    .navigationBarsPadding(),
+                    .then(if (hScroll.maxValue > 0) Modifier.excludeFromDrawerGesture() else Modifier)
+                    .horizontalScroll(hScroll)
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
             ) {
-                Row(
-                    Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    androidx.compose.material3.IconButton(onClick = onDismiss) {
-                        androidx.compose.material3.Icon(
-                            androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_close),
-                            Strings.get("close"), tint = c.labelPrimary, modifier = Modifier.size(16.dp))
-                    }
-                    Text(
-                        lang.ifEmpty { "text" },
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = c.labelPrimary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    androidx.compose.material3.IconButton(onClick = {
-                        (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                            as android.content.ClipboardManager)
-                            .setPrimaryClip(android.content.ClipData.newPlainText("code", code))
-                        DsToast.show(Strings.get("copied"))
-                    }) {
-                        androidx.compose.material3.Icon(
-                            androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_copy),
-                            Strings.get("copy"), tint = c.labelSecondary, modifier = Modifier.size(18.dp))
+                Column(Modifier.padding(end = 12.dp)) {
+                    lines.forEachIndexed { i, _ ->
+                        Text(
+                            "${i + 1}",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 13.sp, lineHeight = 22.sp,
+                            color = c.labelTertiary,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                            modifier = Modifier.widthIn(min = 24.dp),
+                        )
                     }
                 }
-                Box(Modifier.fillMaxWidth().height(0.75.dp).background(if (c.dark) c.borderL2 else Color(0xFFEBEBEB)))
-                Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(vScroll)) {
+                Column {
                     Text(
                         highlighted,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp,
-                        lineHeight = 22.sp,
+                        fontSize = 13.sp, lineHeight = 22.sp,
                         style = cssLeading,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(if (hScroll.maxValue > 0) Modifier.excludeFromDrawerGesture() else Modifier)
-                            .horizontalScroll(hScroll)
-                            .padding(14.dp),
                     )
                 }
             }
         }
     }
+    FullscreenToast(toast)
 }
+
+@Composable
+private fun TableFullscreenPage(
+    data: ExtractedTableData,
+    uriHandler: androidx.compose.ui.platform.UriHandler,
+    mathTokens: Map<Int, ExtractedMathToken>,
+    c: io.github.lijiahua1024.dsnative.theme.DsColors,
+    onDismiss: () -> Unit,
+) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val gridColor = if (c.dark) c.borderL2 else Color(0xFFDCDCDC)
+    val vScroll = rememberScrollState()
+    var toast by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(1800); toast = null } }
+
+    Column(Modifier.fillMaxSize().background(c.bgBase)) {
+        FullscreenTopBar(c, onBack = onDismiss) {
+            androidx.compose.material3.IconButton(onClick = {
+                (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                    as android.content.ClipboardManager)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("table", data.markdownCopy))
+                toast = Strings.get("copied")
+            }) {
+                androidx.compose.material3.Icon(
+                    androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_copy),
+                    Strings.get("copy"), tint = c.labelSecondary, modifier = Modifier.size(18.dp),
+                )
+            }
+            androidx.compose.material3.IconButton(onClick = {
+                val ok = exportTableCsv(ctx, data.csvText)
+                toast = Strings.get(if (ok) "tableExported" else "tableExportFailed")
+            }) {
+                androidx.compose.material3.Icon(
+                    androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_download),
+                    Strings.get("tableExportCsv"), tint = c.labelSecondary, modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(vScroll)) {
+            RenderTableGrid(data, c, uriHandler, mathTokens, gridColor)
+        }
+    }
+    FullscreenToast(toast)
+}
+
 
 /** 按块级公式占位符与 $$...$$ 拆分段落；返回 (styled, tex?) 列表。 */
 private fun splitMath(
