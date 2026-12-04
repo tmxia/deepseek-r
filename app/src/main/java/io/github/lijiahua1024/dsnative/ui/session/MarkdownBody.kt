@@ -756,7 +756,6 @@ private fun RenderBlock(
             Box(Modifier.fillMaxWidth().onSizeChanged {
                 FrameTrace.recordHeight("bq", it.height, "len=${nodePlainText(node).length}")
             }) {
-                Box(Modifier.align(Alignment.TopStart).fillMaxHeight().width(2.dp).background(c.labelCaption))
                 Column(Modifier.padding(start = 14.dp)) {
                     IntrinsicHeightGuard {
                         Column {
@@ -765,6 +764,20 @@ private fun RenderBlock(
                             while (ch != null) { RenderBlock(ch, c, uriHandler, streaming, mathTokens, fresh, blockPath = "$blockPath.q${sub++}", static = static); ch = ch.next }
                         }
                     }
+                }
+                // 竖条等高背景层：matchParentSize 跟随内容层尺寸（条目高度约束为无限时
+                // fillMaxHeight 会退化/撑大固有高度）；Canvas 仅左侧画 2dp 竖线，不铺整行。
+                androidx.compose.foundation.Canvas(
+                    Modifier.matchParentSize().align(Alignment.TopStart)
+                ) {
+                    val lineW = 2.dp.toPx()
+                    val x = lineW / 2f
+                    drawLine(
+                        color = c.labelCaption,
+                        start = androidx.compose.ui.geometry.Offset(x, 0f),
+                        end = androidx.compose.ui.geometry.Offset(x, size.height),
+                        strokeWidth = lineW,
+                    )
                 }
             }
         }
