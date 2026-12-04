@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
@@ -1242,6 +1243,28 @@ private fun RenderTableGrid(
     }
 }
 
+/** 让全屏弹窗窗口 EdgeToEdge：去掉 dim 浮起蒙层，背景铺满到状态栏/导航栏之后，状态栏图标外观随主题，与主界面一体。 */
+@Composable
+private fun FullscreenDialogWindow(c: io.github.lijiahua1024.dsnative.theme.DsColors) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.LaunchedEffect(view, c.dark) {
+        var node: android.view.View? = view
+        var window: android.view.Window? = null
+        while (node != null && window == null) {
+            (node as? androidx.compose.ui.window.DialogWindowProvider)?.let { window = it.window }
+            if (window == null) node = node.parent as? android.view.View
+        }
+        window?.let { w ->
+            w.setDimAmount(0f)
+            w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(c.bgBase.toArgb()))
+            androidx.core.view.WindowCompat.getInsetsController(w, view).apply {
+                isAppearanceLightStatusBars = !c.dark
+                isAppearanceLightNavigationBars = !c.dark
+            }
+        }
+    }
+}
+
 @Composable
 private fun TableFullscreenDialog(
     data: ExtractedTableData,
@@ -1262,6 +1285,7 @@ private fun TableFullscreenDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
+        FullscreenDialogWindow(c)
         androidx.activity.compose.PredictiveBackHandler { flow ->
             try {
                 flow.collect { }
@@ -1348,6 +1372,7 @@ private fun CodeFullscreenDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
+        FullscreenDialogWindow(c)
         androidx.activity.compose.PredictiveBackHandler { flow ->
             try {
                 flow.collect { }
