@@ -1455,7 +1455,7 @@ fun AssistantView(
     CompositionLocalProvider(LocalSources provides sources) {
         val renderBlocks = remember(msg.blocks, sources) {
             val t0 = System.nanoTime()
-            val r = withCitationMarkers(mergeAdjacentText(msg.blocks), sources)
+            val r = mergeAdjacentText(withCitationMarkers(msg.blocks, sources))
             FrameTrace.record("renderBlocks", System.nanoTime() - t0)
             r
         }
