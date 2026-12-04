@@ -527,6 +527,17 @@ fun MarkdownBody(
     FrameTrace.record("mdBodyRecompMs", System.nanoTime() - recompT0)
 }
 
+private fun blockTypeLabel(node: Node): String = when (node) {
+    is Paragraph -> "P"
+    is Heading -> "H${node.level}"
+    is BulletList -> "UL"
+    is OrderedList -> "OL"
+    is TableBlock -> "T"
+    is FencedCodeBlock, is IndentedCodeBlock -> "C"
+    is BlockQuote -> "BQ"
+    else -> node.javaClass.simpleName
+}
+
 @Composable
 private fun RenderMarkdownChunk(
     chunk: ParsedMarkdownChunk,
@@ -542,7 +553,10 @@ private fun RenderMarkdownChunk(
         if (idx > 0) {
             Spacer(Modifier.height(maxOf(bottomMargin(blocks[idx - 1], false), topMargin(node)).dp))
         }
+        // 按块类型累计组合耗时：定位长消息重组时间落在段落/列表/表格/代码/图表哪一类。
+        val t0 = System.nanoTime()
         RenderBlock(node, c, uriHandler, streaming, chunk.tokens, fresh, blockPath = "b$idx", static = static)
+        FrameTrace.record("block:${blockTypeLabel(node)}", System.nanoTime() - t0)
     }
 }
 
@@ -861,7 +875,8 @@ private fun RenderParagraph(
     streaming: Boolean,
     mathTokens: Map<Int, ExtractedMathToken>,
 ) {
-    val segs = splitMath(text, mathTokens)
+    // splitMath 内含两段正则全表扫描，纳入 remember：同一文本/数学令牌下重组不再重复扫描。
+    val segs = remember(text, mathTokens) { splitMath(text, mathTokens) }
     if (segs.size == 1 && segs[0].second == null) {
         ParagraphText(segs[0].first, c, mathTokens)
         return
