@@ -153,6 +153,11 @@ private val CITE_BADGE_SHAPE = androidx.compose.foundation.shape.RoundedCornerSh
 private val URI_SCHEME_RE = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
 private val ORDERED_LIST_PREFIX_RE = Regex("^\\d+[.)]\\s.*")
 
+// 模型在表格/行内文本里用 <br>、<br/>、<br /> 表示换行；commonmark 按裸 HTML 保留，
+// 若不转换行会在单元格内原样露出标签。代码块 literal 不走 inlineText，不受此处理影响。
+private val BR_TAG_RE = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
+internal fun breakBrTags(raw: String): String = BR_TAG_RE.replace(raw, "\n")
+
 
 
 @Composable
@@ -1519,13 +1524,13 @@ private fun inlineText(
                 var hit = false
                 for (m in CITE_RE.findAll(ch.literal)) {
                     hit = true
-                    if (m.range.first > pos) append(ch.literal.substring(pos, m.range.first))
+                    if (m.range.first > pos) append(breakBrTags(ch.literal.substring(pos, m.range.first)))
                     // 备用文本只放编号，不带 [citation:N] 骨架；长字面在角标折行/缺键
                     // 回退时会被当普通文本折出裸标记。命中占位由胶囊组件替换。
                     appendInlineContent("cite_" + m.groupValues[1], m.groupValues[1])
                     pos = m.range.last + 1
                 }
-                if (!hit || pos < ch.literal.length) append(ch.literal.substring(pos))
+                if (!hit || pos < ch.literal.length) append(breakBrTags(ch.literal.substring(pos)))
             }
             is SoftLineBreak -> append('\n')
             is HardLineBreak -> append('\n')
@@ -1556,7 +1561,7 @@ private fun inlineText(
                 ) { append(inlineText(ch, c, uriHandler)) }
             }
             is Image -> append(ch.title ?: "[image]")
-            is HtmlInline -> append(ch.literal ?: "")
+            is HtmlInline -> append(breakBrTags(ch.literal ?: ""))
             else -> {
                 if (ch is CustomNode || ch.firstChild == null) {
                     append(ch.toString())

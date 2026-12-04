@@ -10,48 +10,22 @@ import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.unit.Constraints
 
-
-
-
-
-
-
-
-
-
-
-
-
-private const val INTRINSIC_HEIGHT_CAP_PX = 32000
-
+/**
+ * 测量透传包装：长代码 / 长文本不做任何高度封顶，内容按固有尺寸完整渲染。
+ *
+ * 历史上这里按 32000px 钳制下传约束与回传高度，是为规避 Constraints 位宽越界闪退；
+ * 但封顶会把超出部分硬裁掉，长消息底部代码/文本丢失。越界闪退的真正根治已在渲染链路
+ * 上移除 IntrinsicSize 固有测量入口完成，本层不再参与高度钳制，仅原样透传约束、回传
+ * 子树尺寸，并保留高度打点用于观测。
+ */
 private val IntrinsicHeightGuardPolicy = object : MeasurePolicy {
     override fun MeasureScope.measure(
         measurables: List<Measurable>,
         constraints: Constraints,
     ): MeasureResult {
-        // 父级在垂直方向未设上限时（LazyColumn/滚动容器），约束会把 Inf 哨兵值一路带下去，
-        // 内容超长时子树会算出三万多像素的高度再被塞进 Constraints，触发
-        // "Can't represent a width of ... and height of ... in Constraints" 崩溃。
-        // 下传约束的高限/下限与回传高度一律钳到上限，不论父级是否给出无限高或偏高下限，
-        // 避免越界高度从 Guard 层透出去。父级已给的固定/更小约束不受影响。
-        val cap = INTRINSIC_HEIGHT_CAP_PX
-        val maxH = constraints.maxHeight.coerceAtMost(cap)
-        val minH = constraints.minHeight.coerceAtMost(maxH)
-        val capped = Constraints(
-            minWidth = constraints.minWidth,
-            maxWidth = constraints.maxWidth,
-            minHeight = minH,
-            maxHeight = maxH,
-        )
-        val placeable = measurables.firstOrNull()?.measure(capped)
-        val childH = (placeable?.height ?: 0).coerceAtMost(cap)
+        val placeable = measurables.firstOrNull()?.measure(constraints)
+        val childH = placeable?.height ?: 0
         io.github.lijiahua1024.dsnative.data.FrameTrace.recordHeight("guardBody", childH)
-        if (constraints.maxHeight > cap) {
-            io.github.lijiahua1024.dsnative.data.DebugLog.log(
-                "trace",
-                "guardCap origMaxH=${constraints.maxHeight} childH=$childH",
-            )
-        }
         return layout(placeable?.width ?: 0, childH) {
             placeable?.placeRelative(0, 0)
         }
@@ -61,20 +35,14 @@ private val IntrinsicHeightGuardPolicy = object : MeasurePolicy {
         measurables: List<IntrinsicMeasurable>,
         width: Int,
     ): Int = measurables.firstOrNull()
-        ?.minIntrinsicHeight(width)
-        ?.coerceAtMost(INTRINSIC_HEIGHT_CAP_PX) ?: 0
+        ?.minIntrinsicHeight(width) ?: 0
 
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(
         measurables: List<IntrinsicMeasurable>,
         width: Int,
     ): Int = measurables.firstOrNull()
-        ?.maxIntrinsicHeight(width)
-        ?.coerceAtMost(INTRINSIC_HEIGHT_CAP_PX) ?: 0
+        ?.maxIntrinsicHeight(width) ?: 0
 }
-
-
-
-
 
 @Composable
 internal fun IntrinsicHeightGuard(content: @Composable () -> Unit) {

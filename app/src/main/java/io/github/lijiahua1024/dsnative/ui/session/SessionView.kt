@@ -1426,9 +1426,7 @@ fun AssistantView(
             ok
         }
     val coordsRef = remember { CoordsRef() }
-    // 消息级高度防线：内部各块虽分片套 Guard，但超长思考 + 正文叠加后整条消息仍可能在
-    // 无限高约束 / intrinsic 测量下量出超过 Constraints 32767px 上限的高度。这里在外层再封
-    // 一道，正常消息高度远低于阈值，不受影响；仅父级给出无限高上限时封顶到 INTRINSIC_HEIGHT_CAP_PX。
+    // 消息级测量透传包装：内部各块分片套 Guard，整条消息按固有高度完整渲染，不做高度封顶。
     IntrinsicHeightGuard {
     Column(
         Modifier
@@ -2058,8 +2056,7 @@ internal fun chunkMarkdownText(text: String, maxChars: Int = CHUNK_TARGET_CHARS)
         sb.append(line).append('\n')
         // 表格 / 代码围栏都是不可切分单元：中途下刀会把一张表或一个代码块拆成多张卡片，
         // 前半补闭合围栏、后半补开围栏，代码上下文残缺（if/else/fi/case 碎片散落），
-        // 复制与折叠也全部失效。仅当单元膨胀到阈值 3 倍这种极端情况才兜底放开，
-        // 避免单块超高；代码块高度另由外层 IntrinsicHeightGuard 封顶。
+        // 复制与折叠也全部失效。仅当单元膨胀到阈值 3 倍这种极端情况才兜底放开。
         val tableOverflow = inTable && sb.length >= maxChars * 3
         val codeOverflow = openFence != null && sb.length >= maxChars * 3
         if (sb.length >= maxChars && !isFence &&
