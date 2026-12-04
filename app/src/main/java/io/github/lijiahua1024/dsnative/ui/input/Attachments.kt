@@ -836,20 +836,13 @@ fun ImagePreviewOverlay(
     val eff = prog.value.coerceIn(0f, 1f)
     Box(
         Modifier.fillMaxSize()
-            .background(Color.Black.copy(alpha = eff)),
+            .background(previewColors.bgBase.copy(alpha = eff)),
     ) {
         Box(
             Modifier.fillMaxSize()
                 .graphicsLayer {
-                    // layer 块内直读动画状态，对齐工程已验证浮层范式，避免 lambda 快照陈旧；
-                    // 几何（缩放/上托）跟随整体进度 e，不随内容淡入滞后，保证早期帧轮廓就在动。
-                    val e = prog.value.coerceIn(0f, 1f)
-                    val c = ((e - 0.12f) / 0.88f).coerceIn(0f, 1f)
-                    alpha = c
-                    val s = 0.86f + 0.14f * e
-                    scaleX = s
-                    scaleY = s
-                    translationY = (1f - e) * 26.dp.toPx()
+                    // 仅保留内容淡入，不再做缩放/上托浮起，与代码/表格全屏覆盖层直铺一致。
+                    alpha = ((eff - 0.12f) / 0.88f).coerceIn(0f, 1f)
                 },
         ) {
             PreviewContent(
@@ -909,7 +902,7 @@ private fun PreviewContent(
         }
     }
         
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Box(Modifier.fillMaxSize().background(colors.bgBase)) {
             val activeCrop = cropState
             if (activeCrop != null) {
                 CropEditorOverlay(
@@ -944,7 +937,7 @@ private fun PreviewContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator(
-                        color = Color.White,
+                        color = colors.labelSecondary,
                         modifier = Modifier.size(24.dp),
                         strokeWidth = 2.dp,
                     )
@@ -1004,9 +997,9 @@ private fun PreviewContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(painterResource(R.drawable.ic_photo_error), null,
-                        tint = Color(0xFFF7F9FC), modifier = Modifier.size(20.dp))
+                        tint = colors.labelSecondary, modifier = Modifier.size(20.dp))
                     Text(Strings.get("androidDraftImageLoadFailed"),
-                        color = Color(0xFFF7F9FC), fontSize = 14.sp)
+                        color = colors.labelPrimary, fontSize = 14.sp)
                 }
             }
             
@@ -1021,10 +1014,11 @@ private fun PreviewContent(
                     Box(
                         Modifier.padding(bottom = 8.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF20242B))
+                            .background(colors.menu)
+                            .border(1.dp, colors.borderL2, RoundedCornerShape(8.dp))
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Text(Strings.get(key), color = Color(0xFFF7F9FC), fontSize = 14.sp)
+                        Text(Strings.get(key), color = colors.labelPrimary, fontSize = 14.sp)
                     }
                 }
             Row(
@@ -1033,7 +1027,8 @@ private fun PreviewContent(
                 if (decoded is PreviewDecode.Ready) {
                     Row(
                         Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF20242B))
+                            .background(colors.menu)
+                            .border(1.dp, colors.borderL2, RoundedCornerShape(10.dp))
                             .clickable {
                                 if (onConfirmCrop != null) {
                                     cropState = NormalizedCrop()
@@ -1045,31 +1040,33 @@ private fun PreviewContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(painterResource(R.drawable.ic_crop), null,
-                            tint = Color(0xFFF7F9FC), modifier = Modifier.size(15.dp))
+                            tint = colors.labelPrimary, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(Strings.get("androidCropImage"),
-                            color = Color(0xFFF7F9FC), fontSize = 13.sp)
+                            color = colors.labelPrimary, fontSize = 13.sp)
                     }
                 }
                 if (onReplace != null) {
                     Row(
                         Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF20242B))
+                            .background(colors.menu)
+                            .border(1.dp, colors.borderL2, RoundedCornerShape(10.dp))
                             .clickable { onReplace?.invoke(); onClose() }
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(painterResource(R.drawable.ic_image_outline), null,
-                            tint = Color(0xFFF7F9FC), modifier = Modifier.size(15.dp))
+                            tint = colors.labelPrimary, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(Strings.get("androidReplaceImage"),
-                            color = Color(0xFFF7F9FC), fontSize = 13.sp)
+                            color = colors.labelPrimary, fontSize = 13.sp)
                     }
                 }
                 if (onRemove != null) {
                     Row(
                         Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF20242B))
+                            .background(colors.menu)
+                            .border(1.dp, colors.borderL2, RoundedCornerShape(10.dp))
                             .clickable { onRemove?.invoke(); onClose() }
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1084,7 +1081,8 @@ private fun PreviewContent(
                 if (onDownload != null) {
                     Row(
                         Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF20242B))
+                            .background(colors.menu)
+                            .border(1.dp, colors.borderL2, RoundedCornerShape(10.dp))
                             .clickable(enabled = !downloading) {
                                 downloading = true
                                 downloadStatus = null
@@ -1103,10 +1101,10 @@ private fun PreviewContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(painterResource(R.drawable.ic_download), null,
-                            tint = Color(0xFFF7F9FC), modifier = Modifier.size(15.dp))
+                            tint = colors.labelPrimary, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(Strings.get("androidSaveImage"),
-                            color = Color(0xFFF7F9FC), fontSize = 13.sp)
+                            color = colors.labelPrimary, fontSize = 13.sp)
                     }
                 }
             }

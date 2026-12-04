@@ -1250,6 +1250,25 @@ private fun FullscreenToast(text: String?) {
     }
 }
 
+/** 顶部工具栏右侧的小图标按钮：34dp 点按区、18dp 图标，避免 Material3 IconButton 默认 48dp 大框，对齐官方尺寸。 */
+@Composable
+private fun FullscreenIconButton(
+    onClick: () -> Unit,
+    tint: Color,
+    icon: Int,
+    desc: String,
+) {
+    Box(
+        Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Icon(
+            androidx.compose.ui.res.painterResource(icon),
+            desc, tint = tint, modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
 /** 顶部工具栏：左侧圆形浅灰底返回箭头，右侧操作按钮；无标题文字、无分隔线，对齐官方全屏阅读页。 */
 @Composable
 private fun FullscreenTopBar(
@@ -1258,18 +1277,18 @@ private fun FullscreenTopBar(
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp),
+        Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(36.dp).clip(CircleShape)
+            Modifier.size(34.dp).clip(CircleShape)
                 .background(if (c.dark) c.borderL2 else Color(0xFFF0F0F0))
                 .clickable(onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
             androidx.compose.material3.Icon(
                 androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_back),
-                Strings.get("back"), tint = c.labelPrimary, modifier = Modifier.size(20.dp),
+                Strings.get("back"), tint = c.labelPrimary, modifier = Modifier.size(18.dp),
             )
         }
         Spacer(Modifier.weight(1f))
@@ -1317,17 +1336,17 @@ private fun CodeFullscreenPage(
 
     Column(Modifier.fillMaxSize().background(c.bgBase)) {
         FullscreenTopBar(c, onBack = onDismiss) {
-            androidx.compose.material3.IconButton(onClick = {
-                (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                    as android.content.ClipboardManager)
-                    .setPrimaryClip(android.content.ClipData.newPlainText("code", code))
-                toast = Strings.get("copied")
-            }) {
-                androidx.compose.material3.Icon(
-                    androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_copy),
-                    Strings.get("copy"), tint = c.labelSecondary, modifier = Modifier.size(18.dp),
-                )
-            }
+            FullscreenIconButton(
+                onClick = {
+                    (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                        as android.content.ClipboardManager)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("code", code))
+                    toast = Strings.get("copied")
+                },
+                tint = c.labelSecondary,
+                icon = io.github.lijiahua1024.dsnative.R.drawable.ic_copy,
+                desc = Strings.get("copy"),
+            )
         }
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(vScroll)) {
             Row(
@@ -1378,26 +1397,26 @@ private fun TableFullscreenPage(
 
     Column(Modifier.fillMaxSize().background(c.bgBase)) {
         FullscreenTopBar(c, onBack = onDismiss) {
-            androidx.compose.material3.IconButton(onClick = {
-                (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                    as android.content.ClipboardManager)
-                    .setPrimaryClip(android.content.ClipData.newPlainText("table", data.markdownCopy))
-                toast = Strings.get("copied")
-            }) {
-                androidx.compose.material3.Icon(
-                    androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_copy),
-                    Strings.get("copy"), tint = c.labelSecondary, modifier = Modifier.size(18.dp),
-                )
-            }
-            androidx.compose.material3.IconButton(onClick = {
-                val ok = exportTableCsv(ctx, data.csvText)
-                toast = Strings.get(if (ok) "tableExported" else "tableExportFailed")
-            }) {
-                androidx.compose.material3.Icon(
-                    androidx.compose.ui.res.painterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_download),
-                    Strings.get("tableExportCsv"), tint = c.labelSecondary, modifier = Modifier.size(18.dp),
-                )
-            }
+            FullscreenIconButton(
+                onClick = {
+                    (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                        as android.content.ClipboardManager)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("table", data.markdownCopy))
+                    toast = Strings.get("copied")
+                },
+                tint = c.labelSecondary,
+                icon = io.github.lijiahua1024.dsnative.R.drawable.ic_copy,
+                desc = Strings.get("copy"),
+            )
+            FullscreenIconButton(
+                onClick = {
+                    val ok = exportTableCsv(ctx, data.csvText)
+                    toast = Strings.get(if (ok) "tableExported" else "tableExportFailed")
+                },
+                tint = c.labelSecondary,
+                icon = io.github.lijiahua1024.dsnative.R.drawable.ic_download,
+                desc = Strings.get("tableExportCsv"),
+            )
         }
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(vScroll)) {
             RenderTableGrid(data, c, uriHandler, mathTokens, gridColor)
