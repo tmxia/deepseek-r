@@ -45,6 +45,30 @@ class ChunkMarkdownTextTest {
     }
 
     @Test
+    fun codeFenceIsNotSplitBelowOverflow() {
+        // 前缀先把切块阈值顶过一次；随后一个中等长度代码块应整体保留在同一块内，
+        // 不被从围栏内部切成多张代码卡片。
+        val prefix = "前置正文内容铺垫，用于先把阈值顶到正文段。".repeat(60)
+        val code = buildString {
+            append("```bash\n")
+            repeat(120) { append("echo \"step $it 内容\"\n") }
+            append("```\n")
+        }
+        val text = "$prefix\n\n$code\n\n结尾段落。\n"
+        val chunks = chunkMarkdownText(text, 1000)
+        val anchor = chunks.indexOfFirst { it.contains("echo \"step 0 ") }
+        assertTrue("应存在含代码首行的块", anchor >= 0)
+        val anchorChunk = chunks[anchor]
+        assertTrue("代码末行应与首行同块: $anchorChunk", anchorChunk.contains("echo \"step 119 "))
+        val fenceCount = anchorChunk.lineSequence().count { it.trimStart().startsWith("```") }
+        assertEquals("同一块内只应有一对围栏", 2, fenceCount)
+        // 内容不丢
+        val rebuilt = chunks.joinToString("\n")
+        assertTrue(rebuilt.contains("echo \"step 0 "))
+        assertTrue(rebuilt.contains("echo \"step 119 "))
+    }
+
+    @Test
     fun chunkContentIsPreserved() {
         val lines = (0 until 900).map { "行$it 内容内容内容内容" }
         val text = lines.joinToString("\n")

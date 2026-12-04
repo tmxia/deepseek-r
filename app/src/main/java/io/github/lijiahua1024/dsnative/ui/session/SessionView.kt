@@ -2056,9 +2056,15 @@ internal fun chunkMarkdownText(text: String, maxChars: Int = CHUNK_TARGET_CHARS)
         if (isTableLine) inTable = true
         else if (line.isNotBlank()) inTable = false
         sb.append(line).append('\n')
-        // 表格内即使超长也不切；仅当单块膨胀到阈值 3 倍这种极端情况才兜底放开，避免单块超高。
+        // 表格 / 代码围栏都是不可切分单元：中途下刀会把一张表或一个代码块拆成多张卡片，
+        // 前半补闭合围栏、后半补开围栏，代码上下文残缺（if/else/fi/case 碎片散落），
+        // 复制与折叠也全部失效。仅当单元膨胀到阈值 3 倍这种极端情况才兜底放开，
+        // 避免单块超高；代码块高度另由外层 IntrinsicHeightGuard 封顶。
         val tableOverflow = inTable && sb.length >= maxChars * 3
-        if (sb.length >= maxChars && !isFence && (!inTable || tableOverflow)) {
+        val codeOverflow = openFence != null && sb.length >= maxChars * 3
+        if (sb.length >= maxChars && !isFence &&
+            (openFence == null || codeOverflow) &&
+            (!inTable || tableOverflow)) {
             val closed = openFence
             if (closed != null) sb.append("```")
             val piece = sb.toString().trim('\n')
