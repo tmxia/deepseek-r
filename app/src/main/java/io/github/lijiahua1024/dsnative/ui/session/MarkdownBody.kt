@@ -723,6 +723,10 @@ private fun RenderBlock(
                         style = cssLeading,
                         maxLines = if (needsFold && collapsed) 5 else Int.MAX_VALUE,
                         overflow = TextOverflow.Clip,
+                        onTextLayout = { lr ->
+                            FrameTrace.record("codeBlockLayout", 1L,
+                                "lines=${lr.lineCount} chars=${highlightSource.length} fold=$needsFold collapsed=$collapsed lang=$lang")
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(14.dp),
