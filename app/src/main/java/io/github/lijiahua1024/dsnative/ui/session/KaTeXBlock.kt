@@ -39,7 +39,10 @@ fun KaTeXMath(
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val rows = remember(raw) { splitTopLevelDisplayRows(sanitizeLatexDialect(raw)) }
-    val measuredRows = remember(rows, c.labelPrimary, density.density, density.fontScale) {
+    // 流式期跳过公式排版测量：raw 每帧变化会反复重跑 measureInlineLatexFormula，
+    // 与图表占位同口径——落定 streaming=false 后再测量出公式，流式期走既有静默分支。
+    val measuredRows = remember(rows, streaming, c.labelPrimary, density.density, density.fontScale) {
+        if (streaming) return@remember null
         runCatching {
             rows.map { row ->
                 measureInlineLatexFormula(
