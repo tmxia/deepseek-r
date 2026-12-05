@@ -899,7 +899,29 @@ private fun RenderBlock(
         }
         is HtmlBlock -> {
             val raw = (node.literal ?: "").trim()
-            if (raw.isNotEmpty()) Text(raw, fontSize = 14.sp, color = c.labelSecondary)
+            if (raw.isNotEmpty()) {
+                val host = LocalFullscreenHost.current
+                val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(c.bgLayer2)
+                        .border(1.dp, c.borderL2, shape)
+                        .then(if (host != null) Modifier.clickable { host.invoke(FullscreenContent.Html(raw)) } else Modifier)
+                        .padding(14.dp),
+                ) {
+                    Text(
+                        Strings.get("htmlPreview"),
+                        fontSize = 12.sp, color = c.labelSecondary, fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        raw.take(240), fontSize = 13.sp, color = c.labelTertiary,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
         else -> {
             var ch = node.firstChild
@@ -987,6 +1009,7 @@ internal data class ExtractedTableData(
 internal sealed class FullscreenContent {
     data class Code(val code: String, val lang: String) : FullscreenContent()
     data class Diagram(val raw: String, val lang: String) : FullscreenContent()
+    data class Html(val html: String) : FullscreenContent()
     data class Table(
         val data: ExtractedTableData,
         val uriHandler: androidx.compose.ui.platform.UriHandler,
@@ -1350,6 +1373,7 @@ internal fun FullscreenOverlay(content: FullscreenContent, onDismiss: () -> Unit
             when (content) {
                 is FullscreenContent.Code -> CodeFullscreenPage(content.code, content.lang, c, onDismiss)
                 is FullscreenContent.Diagram -> MermaidFullscreenPage(content.raw, content.lang, onDismiss)
+                is FullscreenContent.Html -> HtmlFullscreenPage(content.html, c, onDismiss)
                 is FullscreenContent.Table -> TableFullscreenPage(
                     content.data, content.uriHandler, content.mathTokens, c, onDismiss,
                 )
@@ -1418,6 +1442,48 @@ private fun CodeFullscreenPage(
         }
     }
     FullscreenToast(toast)
+}
+
+@Composable
+private fun HtmlFullscreenPage(
+    content: String,
+    c: io.github.lijiahua1024.dsnative.theme.DsColors,
+    onDismiss: () -> Unit,
+) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    // 内联 HTML 包一层严格 CSP：禁脚本 / 连接 / 对象 / 表单 / base-uri，仅放行内联样式与 https/data 图片。
+    val wrapped = remember(content) {
+        buildString {
+            append("<meta charset=\"utf-8\">")
+            append("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'none'; img-src https: data:; style-src 'unsafe-inline'; frame-src https:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'\">")
+            append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
+            append("<body>").append(content).append("</body>")
+        }
+    }
+    val webView = remember(ctx) { android.webkit.WebView(ctx) }
+    androidx.compose.runtime.DisposableEffect(webView) {
+        onDispose { webView.destroy() }
+    }
+    LaunchedEffect(webView, wrapped) {
+        webView.settings.apply {
+            javaScriptEnabled = false
+            domStorageEnabled = false
+            allowFileAccess = false
+            allowContentAccess = false
+            mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            textZoom = 100
+        }
+        webView.webViewClient = android.webkit.WebViewClient()
+        webView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        webView.loadDataWithBaseURL(null, wrapped, "text/html", "UTF-8", null)
+    }
+    Column(Modifier.fillMaxSize().background(c.bgBase)) {
+        FullscreenTopBar(c, onBack = onDismiss) {}
+        androidx.compose.ui.viewinterop.AndroidView(
+            factory = { webView },
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
 }
 
 @Composable

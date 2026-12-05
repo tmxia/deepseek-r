@@ -95,7 +95,9 @@ import io.github.lijiahua1024.dsnative.data.FrameTrace
 import io.github.lijiahua1024.dsnative.theme.DsColors
 import io.github.lijiahua1024.dsnative.theme.Strings
 import io.github.lijiahua1024.dsnative.ui.excludeFromDrawerGesture
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -131,11 +133,27 @@ fun MermaidCodeBlock(
     var showFullscreen by remember { mutableStateOf(false) }
     val fullscreenHost = LocalFullscreenHost.current
 
-    val parsed = remember(literal) {
-        val t0 = System.nanoTime()
-        val p = parseMermaidCached(literal, lang)
-        FrameTrace.record("mermaidParse", System.nanoTime() - t0)
-        p
+    // 流式期解析移到 Default 后台协程，完成后回填；未就绪时 parsed=null 走占位，
+    // 不在主线程回退同步全量解析。历史/只读文本稳定，remember 内同步解析一次。
+    val parsed = if (streaming) {
+        var asyncParsed by remember { mutableStateOf<MermaidDiagram?>(null) }
+        LaunchedEffect(literal, lang) {
+            val p = withContext(Dispatchers.Default) {
+                val t0 = System.nanoTime()
+                val res = parseMermaidCached(literal, lang)
+                FrameTrace.record("mermaidParse", System.nanoTime() - t0)
+                res
+            }
+            asyncParsed = p
+        }
+        asyncParsed
+    } else {
+        remember(literal, lang) {
+            val t0 = System.nanoTime()
+            val p = parseMermaidCached(literal, lang)
+            FrameTrace.record("mermaidParse", System.nanoTime() - t0)
+            p
+        }
     }
     val cardBg = if (c.dark) c.markdownCodeBlock else Color(0xFFFAFAFA)
     val segTrackBg = if (c.dark) c.bgLayer3 else Color(0xFFF0F0F0)
@@ -2172,8 +2190,15 @@ private fun renderAndSaveMermaidPng(
     exportDensity: Density,
     bgColor: Color,
 ): Boolean {
-    val bmpW = layout.widthPx.roundToInt().coerceIn(64, 4096)
-    val bmpH = layout.heightPx.roundToInt().coerceIn(64, 4096)
+    // 对齐官方出图：边长上限 4000；超限时按原始宽高统一取较紧的一边算缩放比，
+    // 保持宽高比，不再宽高各自 clamp 导致压缩失真。
+    val maxSide = 4000
+    val minSide = 64
+    val rawW = layout.widthPx.coerceAtLeast(1f)
+    val rawH = layout.heightPx.coerceAtLeast(1f)
+    val ratio = min(1f, min(maxSide / rawW, maxSide / rawH))
+    val bmpW = (rawW * ratio).roundToInt().coerceIn(minSide, maxSide)
+    val bmpH = (rawH * ratio).roundToInt().coerceIn(minSide, maxSide)
     val bitmap = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
     return try {
         val uiCanvas = androidx.compose.ui.graphics.Canvas(bitmap.asImageBitmap())
@@ -2184,7 +2209,10 @@ private fun renderAndSaveMermaidPng(
             size = Size(bmpW.toFloat(), bmpH.toFloat()),
         ) {
             drawRect(bgColor, topLeft = Offset.Zero, size = size)
+            drawContext.canvas.save()
+            drawContext.canvas.scale(ratio, ratio)
             layout.draw(this)
+            drawContext.canvas.restore()
         }
         savePngBitmapToMediaStore(context, bitmap)
     } catch (_: Throwable) {

@@ -410,6 +410,7 @@ object Strings {
             "mermaidSwitchLabel" -> pick("Mermaid 图表与代码切换", "Toggle between Mermaid diagram and code")
             "mermaidSave" -> pick("保存", "Save")
             "mermaidFullscreen" -> pick("全屏", "Full screen")
+            "htmlPreview" -> pick("HTML 预览", "HTML Preview")
             "tableLabel" -> pick("表格", "Table")
             "tableExportCsv" -> pick("导出 CSV", "Export CSV")
             "tableExported" -> pick("已保存 CSV 到下载目录", "Saved CSV to Downloads")
