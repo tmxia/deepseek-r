@@ -30,6 +30,8 @@ class DeepSeekApp : Application() {
         super.onCreate()
         io.github.lijiahua1024.dsnative.data.CrashLog.install(this)
         ApiOrigin.init(applicationContext)
+        com.tencent.mmkv.MMKV.initialize(applicationContext)
+        io.github.lijiahua1024.dsnative.data.KvMigrator.migrateLegacySp(applicationContext)
         settings = SettingsStore(applicationContext)
         MemoryStore.init(applicationContext)
         RoleStore.init(applicationContext)

@@ -19,6 +19,11 @@ android {
         versionName = "0.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        ndk {
+            // 仅保留 ARM 真机 ABI，裁剪 MMKV 自带的 x86/x86_64/armeabi 原生库体积。
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     val keystorePropsFile = rootProject.file("keystore.properties")
@@ -119,6 +124,7 @@ dependencies {
     implementation("org.commonmark:commonmark-ext-gfm-tables:0.24.0")
     implementation("org.commonmark:commonmark-ext-gfm-strikethrough:0.24.0")
     implementation("org.commonmark:commonmark-ext-autolink:0.24.0")
+    implementation("com.tencent:mmkv:1.2.7")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")

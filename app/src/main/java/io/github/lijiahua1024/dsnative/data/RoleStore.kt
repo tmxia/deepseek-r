@@ -1,7 +1,7 @@
 package io.github.lijiahua1024.dsnative.data
 
 import android.content.Context
-import androidx.core.content.edit
+import com.tencent.mmkv.MMKV
 import io.github.lijiahua1024.dsnative.api.CustomRole
 import io.github.lijiahua1024.dsnative.api.customRoleSnapshot
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,7 +55,7 @@ object RoleStore {
     const val MAX_NAME_LENGTH = 20
     const val MAX_DIRECTIVE_LENGTH = 1000
 
-    private var prefs: android.content.SharedPreferences? = null
+    private var kv: MMKV? = null
 
     private val _items = MutableStateFlow<List<CustomRole>>(emptyList())
     val items: StateFlow<List<CustomRole>> = _items
@@ -63,13 +63,13 @@ object RoleStore {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     fun init(context: Context) {
-        prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        _items.value = parse(prefs?.getString(KEY_ROLES, null))
+        kv = MMKV.mmkvWithID(PREFS)
+        _items.value = parse(kv?.decodeString(KEY_ROLES, null))
         syncSnapshot()
     }
 
     private fun persist() {
-        prefs?.edit { putString(KEY_ROLES, json.encodeToString(_items.value)) }
+        kv?.encode(KEY_ROLES, json.encodeToString(_items.value))
         syncSnapshot()
     }
 

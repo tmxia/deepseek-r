@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.tencent.mmkv.MMKV
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import java.util.Arrays
@@ -18,10 +19,10 @@ import javax.crypto.spec.GCMParameterSpec
 
 
 class ApiKeyStore(context: Context) {
-    private val preferences = context.getSharedPreferences("credentials", Context.MODE_PRIVATE)
+    private val kv: MMKV = MMKV.mmkvWithID("credentials")!!
 
     fun read(): String? {
-        val stored = preferences.getString(VALUE, null) ?: return null
+        val stored = kv.decodeString(VALUE, null) ?: return null
         return try {
             val bytes = Base64.decode(stored, Base64.NO_WRAP)
             if (bytes.size <= IV_LENGTH) return null
@@ -35,7 +36,8 @@ class ApiKeyStore(context: Context) {
 
     fun write(value: String?): Boolean {
         if (value.isNullOrEmpty()) {
-            return preferences.edit().remove(VALUE).commit()
+            kv.removeValueForKey(VALUE)
+            return true
         }
         return try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -44,7 +46,7 @@ class ApiKeyStore(context: Context) {
             val encrypted = cipher.doFinal(value.toByteArray(StandardCharsets.UTF_8))
             val bytes = Arrays.copyOf(iv, iv.size + encrypted.size)
             System.arraycopy(encrypted, 0, bytes, iv.size, encrypted.size)
-            preferences.edit().putString(VALUE, Base64.encodeToString(bytes, Base64.NO_WRAP)).commit()
+            kv.encode(VALUE, Base64.encodeToString(bytes, Base64.NO_WRAP))
         } catch (e: Exception) {
             false
         }

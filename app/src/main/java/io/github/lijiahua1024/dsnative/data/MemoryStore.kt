@@ -1,7 +1,7 @@
 package io.github.lijiahua1024.dsnative.data
 
 import android.content.Context
-import androidx.core.content.edit
+import com.tencent.mmkv.MMKV
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
@@ -19,7 +19,7 @@ object MemoryStore {
     private const val KEY_ENABLED = "memory-enabled"
     private const val MAX_TEXT_LENGTH = 500
 
-    private var prefs: android.content.SharedPreferences? = null
+    private var kv: MMKV? = null
 
     private val _items = MutableStateFlow<List<MemoryItem>>(emptyList())
     val items: StateFlow<List<MemoryItem>> = _items
@@ -28,17 +28,17 @@ object MemoryStore {
     val enabled: StateFlow<Boolean> = _enabled
 
     fun init(context: Context) {
-        prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        _enabled.value = prefs?.getBoolean(KEY_ENABLED, true) ?: true
-        _items.value = parseMemoryItems(prefs?.getString(KEY_ITEMS, null))
+        kv = MMKV.mmkvWithID(PREFS)
+        _enabled.value = kv?.decodeBool(KEY_ENABLED, true) ?: true
+        _items.value = parseMemoryItems(kv?.decodeString(KEY_ITEMS, null))
     }
 
     private fun persist() {
-        prefs?.edit { putString(KEY_ITEMS, serializeMemoryItems(_items.value)) }
+        kv?.encode(KEY_ITEMS, serializeMemoryItems(_items.value))
     }
 
     fun setEnabled(value: Boolean) {
-        prefs?.edit { putBoolean(KEY_ENABLED, value) }
+        kv?.encode(KEY_ENABLED, value)
         _enabled.value = value
     }
 
