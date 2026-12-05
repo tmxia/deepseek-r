@@ -561,6 +561,9 @@ fun SessionView(
             // 增长标记与是否到底，不把 viewportEndOffset 纳入流：键盘伸缩每帧
             // 改变视口高度时不再强制重滚列表，避免开合动画过程中列表被反复拽跳。
             val stickyPx = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx() }
+            // 出正文后把本轮回复条目顶部锚到视口上方一小段：折叠态思考胶囊只占一行，正文首行
+            // 紧随其下，避开底部输入框浮层，保证答案首句完整露出。
+            val headAnchorPx = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.toPx().toInt() }
             // 视口跟随状态：Follow=自动跟随底部；Held=用户上滑接管、挂起自动跟随。
             // 会话切换时复位为 Follow（初始定位后贴底）。
             var viewportMode by remember(session?.id) { mutableStateOf(ViewportMode.Follow) }
@@ -600,6 +603,7 @@ fun SessionView(
             LaunchedEffect(session?.id) {
                 var lastSize = -1
                 var lastGrowth = -1
+                var wasAnswerLocked = false
                 snapshotFlow {
                     // 以窗口内的条数为准：列表只挂载 shown，和 visible 全量对不上。
                     val msgs = curShown
@@ -632,9 +636,23 @@ fun SessionView(
                     // 锚定；避免发送瞬间跟随协程抢跑把尚未测量的超长回复整树拉进窗口、再被 E 重定位。
                     val isOutgoingTurn = lastMsg != null && lastMsg.id == outgoingReplyId
                     // 主动轮次一旦开始输出正文答案（非空 Text 块），锁定视口：不再跟随答案
-                    // 增长置底，停在思考区附近，交由用户手动下滑查看后续结果。
+                    // 增长置底，交由用户手动下滑查看后续结果。
                     val answerLocked = isOutgoingTurn &&
                         lastMsg.blocks.any { it is ReplyBlock.Text && it.text.isNotEmpty() }
+                    // 出正文沿：思考阶段视口锚在思考区附近，正文刚露头时先把本轮回复上移到
+                    // 可读区上部，让答案首句避开底部输入框浮层；只定位一次，随后进入锁定，
+                    // 不再跟随后续增长置底。用户已上滑接管（Held）时不强行拉回。
+                    if (answerLocked && !wasAnswerLocked && viewportMode == ViewportMode.Follow) {
+                        val anchorTopExtra = if (windowStart > 0) 1 else 0
+                        val lastUserIdx = curVisible.indexOfLast { it is Message.User }
+                        val replyShownIdx = lastUserIdx + 1 - windowStart
+                        if (lastUserIdx >= 0 && replyShownIdx in msgs.indices) {
+                            withFrameNanos { }
+                            withFrameNanos { }
+                            listState.scrollToItem(replyShownIdx + anchorTopExtra, headAnchorPx)
+                        }
+                    }
+                    wasAnswerLocked = answerLocked
                     if (viewportMode == ViewportMode.Follow && !answerLocked && size > 0) {
                         val info = listState.layoutInfo
                         // 末条下标一律以列表实际布局的条目数为准：窗口化后顶部可能多一条
@@ -680,8 +698,8 @@ fun SessionView(
                     visible.lastOrNull()?.id == outgoingReplyId
                 if (isOutgoing && msgs.isNotEmpty()) {
                     // 主动发送 / 重生成：进入 Follow，思考窗随内容增长上滚、最新思考停在
-                    // 可视区底部附近；一旦本轮开始输出正文答案，跟随协程即锁定视口，不再把
-                    // 结果跟随置底。折叠状态与锚点还原逻辑不在此改动范围内。
+                    // 可视区底部附近；一旦本轮开始输出正文答案，跟随协程先把正文开头带入可读
+                    // 区再锁定视口，不再把结果跟随置底。折叠状态与锚点还原逻辑不在此改动范围内。
                     viewportMode = ViewportMode.Follow
                     val lastUserIdx = curVisible.indexOfLast { it is Message.User }
                     // 路径上提问气泡的下一条即本轮回复；优先锚定回复项，异常时回退提问项。
