@@ -337,6 +337,9 @@ internal fun splitMarkdownChunks(input: String): List<String> {
     var inFenceLen = 0
     var inMath = false
     var lastNonBlankLine = ""
+    // 末段未闭合围栏/数学块的起始下标：流式期已闭合前缀单独成片走缓存复用，
+    // 开放尾部（正在生长的代码/公式）独立成末片，避免每帧对整段全文重解析。
+    var openStart = -1
     while (i < input.length) {
         val nl = input.indexOf('\n', i)
         val lineEnd = if (nl < 0) input.length else nl
@@ -345,7 +348,10 @@ internal fun splitMarkdownChunks(input: String): List<String> {
         if (inFenceLen > 0) {
             var count = 0
             while (count < trimmed.length && trimmed[count] == inFenceChar) count++
-            if (count >= inFenceLen && trimmed.substring(count).isBlank()) inFenceLen = 0
+            if (count >= inFenceLen && trimmed.substring(count).isBlank()) {
+                inFenceLen = 0
+                openStart = -1
+            }
             lastNonBlankLine = trimmed
             i = if (nl < 0) input.length else nl + 1
             continue
@@ -356,13 +362,17 @@ internal fun splitMarkdownChunks(input: String): List<String> {
             while (count < trimmed.length && trimmed[count] == ch) count++
             inFenceChar = ch
             inFenceLen = count
+            if (openStart < 0) openStart = i
             lastNonBlankLine = trimmed
             i = if (nl < 0) input.length else nl + 1
             continue
         }
         if (trimmed.startsWith("$$")) {
             val rest = trimmed.substring(2)
-            if (!rest.contains("$$")) inMath = !inMath
+            if (!rest.contains("$$")) {
+                if (!inMath) openStart = i else openStart = -1
+                inMath = !inMath
+            }
         }
         if (line.isBlank() && !inMath && nl >= 0) {
             val nextStart = nl + 1
@@ -379,7 +389,14 @@ internal fun splitMarkdownChunks(input: String): List<String> {
         }
         i = if (nl < 0) input.length else nl + 1
     }
-    if (chunkStart < input.length) chunks.add(input.substring(chunkStart))
+    if (chunkStart < input.length) {
+        if ((inFenceLen > 0 || inMath) && openStart > chunkStart) {
+            chunks.add(input.substring(chunkStart, openStart))
+            chunks.add(input.substring(openStart, input.length))
+        } else {
+            chunks.add(input.substring(chunkStart))
+        }
+    }
     return if (chunks.isEmpty()) listOf(input) else chunks
 }
 

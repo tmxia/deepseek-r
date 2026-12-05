@@ -47,7 +47,11 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -459,6 +463,13 @@ class ChatStore(
 
     private val _activeId = MutableStateFlow<String?>(null)
     val activeId: StateFlow<String?> = _activeId
+
+    // 只暴露当前激活会话：其他会话在后台落盘/更新产生的新 Map 引用不再波及聊天视图重组；
+    // 按引用去重，会话内容未变（同一 Session 实例）时不发射。
+    val activeSession: StateFlow<Session?> = combine(_sessionCache, _activeId) { cache, id ->
+        id?.let { cache[it] }
+    }.distinctUntilChanged { a, b -> a === b }
+        .stateIn(scope, SharingStarted.Eagerly, null)
 
     private val _newChatRequests = MutableStateFlow(0)
     val newChatRequests: StateFlow<Int> = _newChatRequests
@@ -1678,12 +1689,10 @@ class ChatStore(
                 next.copy(blocks = next.blocks.mapIndexed { i, block ->
                     if (i != index) block else when (block) {
                         is ReplyBlock.Text -> when (delta.optString("type")) {
-                            "text_delta" -> {
-                                val t0 = System.nanoTime()
-                                val cleaned = stripProjectName(block.text + delta.optString("text"))
-                                FrameTrace.record("stripMs", System.nanoTime() - t0)
-                                block.copy(text = cleaned)
-                            }
+                            // 增量阶段只追加原文，不逐片对累积全文跑清洗正则；
+                            // 工程名/多空格清洗统一在 settleReply 落定收口及各渲染/摘要出口一次性完成。
+                            "text_delta" ->
+                                block.copy(text = block.text + delta.optString("text"))
                             "citations_delta" -> delta.optJSONObject("citation")?.let {
                                 block.copy(citations = block.citations + Citation(
                                     url = it.optString("url"),
@@ -1694,12 +1703,8 @@ class ChatStore(
                             else -> block
                         }
                         is ReplyBlock.Thinking -> when (delta.optString("type")) {
-                            "thinking_delta" -> {
-                                val t0 = System.nanoTime()
-                                val cleaned = stripProjectName(block.thinking + delta.optString("thinking"))
-                                FrameTrace.record("stripMs", System.nanoTime() - t0)
-                                block.copy(thinking = cleaned)
-                            }
+                            "thinking_delta" ->
+                                block.copy(thinking = block.thinking + delta.optString("thinking"))
                             "signature_delta" -> block.copy(signature = (block.signature ?: "") + delta.optString("signature"))
                             else -> block
                         }
@@ -1751,9 +1756,16 @@ class ChatStore(
             blocks = reply.blocks.flatMap { block ->
                 if (reply.stopReason == "refusal" && (block is ReplyBlock.Thinking || block is ReplyBlock.Text)) {
                     emptyList()
-                } else if (block is ReplyBlock.Thinking && block.startedAt != null && block.endedAt == null) {
-                    listOf(block.copy(endedAt = now))
-                } else listOf(block)
+                } else when (block) {
+                    // 落定收口：对最终文本/思考统一做一次工程名与多空格清洗，替代流式逐片正则。
+                    is ReplyBlock.Text -> listOf(block.copy(text = stripProjectName(block.text)))
+                    is ReplyBlock.Thinking -> listOf(
+                        if (block.startedAt != null && block.endedAt == null)
+                            block.copy(endedAt = now, thinking = stripProjectName(block.thinking))
+                        else block.copy(thinking = stripProjectName(block.thinking))
+                    )
+                    is ReplyBlock.Tool -> listOf(block)
+                }
             },
         )
     }

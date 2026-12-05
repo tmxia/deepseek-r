@@ -123,9 +123,7 @@ fun SessionView(
 ) {
     val c = DsTheme.colors
     val activeId by chatStore.activeId.collectAsState()
-    val sessionCache by chatStore.sessionCache.collectAsState()
-    
-    val session = activeId?.let { sessionCache[it] }
+    val session by chatStore.activeSession.collectAsState()
     val streaming by remember(chatStore) {
         chatStore.streaming
     }.collectAsState()
