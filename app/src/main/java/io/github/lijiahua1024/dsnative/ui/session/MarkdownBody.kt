@@ -125,16 +125,18 @@ private val mathBlock = Regex("\\$\\$([\\s\\S]+?)\\$\\$")
 
 private val CITE_RE = Regex("\\[citation:(\\d+)\\]")
 
+// 尾部残骸剥除所用正则：高频调用，提为常量复用，避免每帧重复编译。
+private val TAIL_SUFFIX_RE = Regex("""[a-z0-9:\[\]]+$""")
+private val CITE_DEBRIS_RE = Regex("""citation|:\d|\[|\]|:""")
+
 // 流式复用旧 AST 时，未覆盖的新增尾部走纯文本兜底；这一段常是被截断在半截的
 // citation 标记链（如 itation:70][citation:31]）。兜底文本不经过 inlineText 的角标
 // 替换，直接渲染会裸出 [citation:] 骨架。这里剥除完整标记与尾部残骸，保留其余正文。
 internal fun stripCitationMarkup(raw: String): String {
     var s = CITE_RE.replace(raw, "")
-    val tailRe = Regex("""[a-z0-9:\[\]]+$""")
-    val debrisRe = Regex("""citation|:\d|\[|\]|:""")
     while (true) {
-        val m = tailRe.find(s) ?: break
-        if (!debrisRe.containsMatchIn(m.value)) break
+        val m = TAIL_SUFFIX_RE.find(s) ?: break
+        if (!CITE_DEBRIS_RE.containsMatchIn(m.value)) break
         s = s.removeSuffix(m.value)
     }
     return s
@@ -1752,7 +1754,14 @@ private fun getHighlighted(
     lang: String = "",
 ): AnnotatedString {
     val key = "${c.dark}|$lang|$code"
-    synchronized(highlightCache) { highlightCache.get(key)?.let { return it } }
+    synchronized(highlightCache) {
+        highlightCache.get(key)?.let {
+            // 缓存命中也回填流式单例：后续同块增长可从这份结果接续做前缀增量，
+            // 避免单例被其他块踩踏后回退全量正则重扫。
+            lastStreamHighlight = StreamHighlight(c.dark, lang, code, it)
+            return it
+        }
+    }
     val prev = lastStreamHighlight
     if (prev != null && prev.dark == c.dark && prev.lang == lang &&
         prev.code.isNotEmpty() && code.length > prev.code.length && code.startsWith(prev.code)
