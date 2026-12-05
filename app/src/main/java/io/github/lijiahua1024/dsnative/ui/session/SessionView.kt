@@ -96,6 +96,14 @@ private val THINK_ARROW_GAP = 10.dp
 private val FULLWIDTH_RIGHT_BEARING = 4.5.dp
 private const val FULLWIDTH_RIGHT_CHARS = "）)」』》】］〉｝]}"
 
+/**
+ * 视口跟随状态（第一层收敛：替代原先 sticky / pinned 分散布尔）。
+ * [Follow] 自动跟随底部：初始定位后贴底，流式增长补差到底；
+ * [Held] 用户上滑接管，挂起一切自动滚动，手动回到底部再恢复 [Follow]。
+ * 「本轮出正文后锁定视口」由 answerLocked 局部派生，不进入本状态机。
+ */
+private enum class ViewportMode { Follow, Held }
+
 internal fun thinkArrowGap(title: String): androidx.compose.ui.unit.Dp {
     val last = title.lastOrNull() ?: return THINK_ARROW_GAP
     return if (FULLWIDTH_RIGHT_CHARS.indexOf(last) >= 0) THINK_ARROW_GAP - FULLWIDTH_RIGHT_BEARING
@@ -553,11 +561,9 @@ fun SessionView(
             // 增长标记与是否到底，不把 viewportEndOffset 纳入流：键盘伸缩每帧
             // 改变视口高度时不再强制重滚列表，避免开合动画过程中列表被反复拽跳。
             val stickyPx = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx() }
-            var sticky by remember(session?.id) { mutableStateOf(true) }
-            // 本轮由用户主动发起（发送 / 重生成 / 编辑重发）后置 true：挂起自动跟随，
-            // 期间即便滑到底部附近（nearBottom=true）也不恢复追底，由用户手动下滑查看；
-            // 进入 / 切换历史会话时复位为 false。
-            var pinned by remember(session?.id) { mutableStateOf(false) }
+            // 视口跟随状态：Follow=自动跟随底部；Held=用户上滑接管、挂起自动跟随。
+            // 会话切换时复位为 Follow（初始定位后贴底）。
+            var viewportMode by remember(session?.id) { mutableStateOf(ViewportMode.Follow) }
             val nearBottom by remember {
                 derivedStateOf {
                     val info = listState.layoutInfo
@@ -582,8 +588,12 @@ fun SessionView(
                 var lastPos = 0
                 snapshotFlow { listState.firstVisibleItemIndex * 100000 + listState.firstVisibleItemScrollOffset }
                     .collect { pos ->
-                        val next = if (nearBottom && !pinned) true else if (pos < lastPos) false else sticky
-                        sticky = next
+                        // 贴底恢复 Follow；上滑进入 Held 接管；其余保持当前状态。
+                        viewportMode = when {
+                            nearBottom -> ViewportMode.Follow
+                            pos < lastPos -> ViewportMode.Held
+                            else -> viewportMode
+                        }
                         lastPos = pos
                     }
             }
@@ -625,7 +635,7 @@ fun SessionView(
                     // 增长置底，停在思考区附近，交由用户手动下滑查看后续结果。
                     val answerLocked = isOutgoingTurn &&
                         lastMsg.blocks.any { it is ReplyBlock.Text && it.text.isNotEmpty() }
-                    if (sticky && !pinned && !answerLocked && size > 0) {
+                    if (viewportMode == ViewportMode.Follow && !answerLocked && size > 0) {
                         val info = listState.layoutInfo
                         // 末条下标一律以列表实际布局的条目数为准：窗口化后顶部可能多一条
                         // 「加载更早」行，用它去和 shown.size 比较会永远差 1，导致每帧都走
@@ -669,11 +679,10 @@ fun SessionView(
                 val isOutgoing = visible.lastOrNull()?.id != null &&
                     visible.lastOrNull()?.id == outgoingReplyId
                 if (isOutgoing && msgs.isNotEmpty()) {
-                    // 主动发送 / 重生成：启用粘性跟随，思考窗随内容增长上滚、最新思考停在
+                    // 主动发送 / 重生成：进入 Follow，思考窗随内容增长上滚、最新思考停在
                     // 可视区底部附近；一旦本轮开始输出正文答案，跟随协程即锁定视口，不再把
                     // 结果跟随置底。折叠状态与锚点还原逻辑不在此改动范围内。
-                    pinned = false
-                    sticky = true
+                    viewportMode = ViewportMode.Follow
                     val lastUserIdx = curVisible.indexOfLast { it is Message.User }
                     // 路径上提问气泡的下一条即本轮回复；优先锚定回复项，异常时回退提问项。
                     val replyAbsIdx = lastUserIdx + 1
@@ -694,9 +703,8 @@ fun SessionView(
                     // 定位完成后解除首帧透明遮罩，否则列表保持 alpha=0 整屏空白。
                     bottomPositioned = true
                 } else {
-                    // 进入 / 切换历史会话：回到底部并恢复底部跟随；此前上滑置 false 的 sticky 不再卡住。
-                    pinned = false
-                    sticky = true
+                    // 进入 / 切换历史会话：回到底部并恢复 Follow；此前 Held 接管状态不再卡住。
+                    viewportMode = ViewportMode.Follow
                     if (msgs.isNotEmpty()) {
                         listState.scrollToItem(msgs.size - 1 + topExtra, Int.MAX_VALUE)
                     }
