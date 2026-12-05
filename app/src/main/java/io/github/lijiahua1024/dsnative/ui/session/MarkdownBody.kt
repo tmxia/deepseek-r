@@ -233,6 +233,22 @@ private fun prefixIsClosed(text: String): Boolean {
     return fenceCount % 2 == 0
 }
 
+// 文本末尾是否仍处于未闭合的代码围栏内。流式中这段残留属于正在生长的代码，
+// 已由代码块折叠 / 占位遮蔽，不应再当作普通段落裸露在代码卡片下方。
+private fun trailingFenceOpen(text: String): Boolean {
+    var openFence: Char? = null
+    for (line in text.lineSequence()) {
+        val t = line.trimStart()
+        val ch = when {
+            t.startsWith("```") -> '`'
+            t.startsWith("~~~") -> '~'
+            else -> null
+        }
+        if (ch != null) openFence = if (openFence == null) ch else null
+    }
+    return openFence != null
+}
+
 // 流式复用上一版 AST 前，检查本次新增尾部是否接续出了新的 markdown 结构
 // （表格行 / 标题 / 代码围栏 / 分隔线 / 列表前缀）。若出现，上一版的开放段落
 // 即将被升级成表格、代码块等结构，复用上一版 AST 会让这些结构在流式期间无法
@@ -512,7 +528,7 @@ fun MarkdownBody(
                     RenderMarkdownChunk(chunk, c, uriHandler, tailStreaming, fresh, static)
                 }
             }
-            val cleanedTail = stripCitationMarkup(rawTail)
+            val cleanedTail = if (streaming && trailingFenceOpen(text)) "" else stripCitationMarkup(rawTail)
             if (cleanedTail.isNotEmpty()) {
                 ParagraphText(androidx.compose.ui.text.AnnotatedString(cleanedTail), c)
             }

@@ -1065,32 +1065,30 @@ fun BranchSwitcher(
     val index = siblingIds.indexOf(activeMessageId).coerceAtLeast(0)
     val activeColor = Color(0xFF8E9094)
     val disabledColor = Color(0xFFD4D4D4)
-    Row(Modifier.padding(end = 5.dp).height(42.dp),
+    Row(Modifier.padding(end = 5.dp).height(32.dp),
         verticalAlignment = Alignment.CenterVertically) {
         IconButton(enabled = index > 0,
             onClick = { onBeforeSwitch(); chatStore.selectVersion(sessionId, siblingIds[index - 1]) },
-            modifier = Modifier.size(43.4.dp)) {
+            modifier = Modifier.size(28.dp)) {
             Icon(painterResource(R.drawable.ic_chevron_right), null,
                 tint = if (index > 0) activeColor else disabledColor,
-                modifier = Modifier.size(16.dp).rotate(180f)
-                    .semantics { contentDescription = Strings.get("previousMessage") }
-                    .offset(x = 0.25.dp))
+                modifier = Modifier.size(13.dp).rotate(180f)
+                    .semantics { contentDescription = Strings.get("previousMessage") })
         }
         Box(Modifier.semantics {
             contentDescription = Strings.get(
                 "messageBranchCount", "index" to index + 1, "total" to siblingIds.size)
         }) {
-            Text("${index + 1}/${siblingIds.size}", fontSize = 15.sp, lineHeight = 18.sp,
-                fontWeight = FontWeight.Medium, color = activeColor)
+            Text("${index + 1} / ${siblingIds.size}", fontSize = 13.sp, lineHeight = 16.sp,
+                color = activeColor)
         }
         IconButton(enabled = index < siblingIds.size - 1,
             onClick = { onBeforeSwitch(); chatStore.selectVersion(sessionId, siblingIds[index + 1]) },
-            modifier = Modifier.size(43.4.dp)) {
+            modifier = Modifier.size(28.dp)) {
             Icon(painterResource(R.drawable.ic_chevron_right), null,
                 tint = if (index < siblingIds.size - 1) activeColor else disabledColor,
-                modifier = Modifier.size(16.dp)
-                    .semantics { contentDescription = Strings.get("nextMessage") }
-                    .offset(x = (-0.45).dp))
+                modifier = Modifier.size(13.dp)
+                    .semantics { contentDescription = Strings.get("nextMessage") })
         }
     }
 }
