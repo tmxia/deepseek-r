@@ -1474,6 +1474,8 @@ fun AssistantView(
         FrameTrace.record("srcSearch", System.nanoTime() - t0)
         r
     }
+    // 是否已有非空正文：父层算一次下传给思考块，避免每个思考块各自遍历 blocks。
+    val hasResponse = msg.blocks.any { it is ReplyBlock.Text && it.text.isNotEmpty() }
     val openSources = LocalOpenSources.current
     val hasFinishedReply = (msg.status == ReplyStatus.DONE || msg.status == ReplyStatus.STOPPED) &&
         run {
@@ -1537,23 +1539,22 @@ fun AssistantView(
         while (bi < renderBlocks.size) {
             when (val block = renderBlocks[bi]) {
                 is ReplyBlock.Tool -> { bi++; continue }
-                is ReplyBlock.Thinking -> ThinkingBlock(block, msg, foldThinking).also { prevWasStep = true }
+                is ReplyBlock.Thinking -> ThinkingBlock(
+                    block = block,
+                    messageId = msg.id,
+                    status = msg.status,
+                    hasResponse = hasResponse,
+                    foldThinking = foldThinking,
+                ).also { prevWasStep = true }
                 is ReplyBlock.Text -> {
-                    // 超长正文按「段落边界 + 代码围栏」切段渲染：单段高度远低于
-                    // Compose 1.7 Constraints 的 32766px 最小值上限，既不会崩也不会被裁掉，
-                    // 也不需要套内层滚动。普通长度正文只有一段，行为完全不变。
-                    // block.text 入库时已由 Store/Archive 清洗，此处为幂等兜底；包 remember 避免每次重组对累积全文重复跑两遍正则。
-                    val cleanText = remember(block.text) { stripProjectName(block.text) }
-                    val chunks = remember(cleanText) { chunkMarkdownText(cleanText) }
-                    chunks.forEachIndexed { index, chunk ->
-                        MarkdownBody(chunk,
-                            Modifier.padding(top = if (index == 0 && prevWasStep) 5.dp else 0.dp),
-                            streaming = msg.status == ReplyStatus.STREAMING,
-                            fresh = fresh && index == 0,
-                            listState = listState,
-                            anchorPrefix = msg.id,
-                        )
-                    }
+                    AssistantTextBlock(
+                        block = block,
+                        streaming = msg.status == ReplyStatus.STREAMING,
+                        fresh = fresh,
+                        listState = listState,
+                        anchorPrefix = msg.id,
+                        topPadding = prevWasStep,
+                    )
                     prevWasStep = false
                 }
             }
@@ -1738,6 +1739,37 @@ fun AssistantView(
     }
 }
 
+/**
+ * 独立的正文块渲染单元。未变的 Text 块保留原引用时，本 Composable 参数相等即可被跳过重组，
+ * 不再随整条消息父层重走一遍 remember 取值与切段分发。
+ */
+@Composable
+private fun AssistantTextBlock(
+    block: ReplyBlock.Text,
+    streaming: Boolean,
+    fresh: Boolean,
+    listState: LazyListState,
+    anchorPrefix: String,
+    topPadding: Boolean,
+) {
+    // 超长正文按「段落边界 + 代码围栏」切段渲染：单段高度远低于 Compose 1.7 Constraints 的
+    // 32766px 最小值上限，既不会崩也不会被裁掉，也不需要套内层滚动。普通长度正文只有一段，
+    // 行为完全不变。block.text 入库时已由 Store/Archive 清洗，此处为幂等兜底；包 remember 避免
+    // 每次重组对累积全文重复跑两遍正则。
+    val cleanText = remember(block.text) { stripProjectName(block.text) }
+    val chunks = remember(cleanText) { chunkMarkdownText(cleanText) }
+    chunks.forEachIndexed { index, chunk ->
+        MarkdownBody(
+            chunk,
+            Modifier.padding(top = if (index == 0 && topPadding) 5.dp else 0.dp),
+            streaming = streaming,
+            fresh = fresh && index == 0,
+            listState = listState,
+            anchorPrefix = anchorPrefix,
+        )
+    }
+}
+
 internal fun clampMenuTopPx(
     rawTopPx: Float,
     containerHeightPx: Int,
@@ -1787,20 +1819,18 @@ internal fun defaultThinkingExpanded(foldThinking: Boolean, hasResponse: Boolean
     !foldThinking || !hasResponse
 
 @Composable
-fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinking: Boolean = true) {
+fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplyStatus, hasResponse: Boolean, foldThinking: Boolean = true) {
     val c = DsTheme.colors
-    val hasResponse =
-        msg.blocks.any { it is ReplyBlock.Text && it.text.isNotEmpty() }
     // override 用 rememberSaveable 双布尔：流式中条目可能被 LazyColumn 回收/重排，
     // 普通 remember 会随之丢失，override 退回 null 后 expanded 又回到默认 true，
     // 表现正是「点了立刻恢复原状 = 没反应」。
-    var ovSet by rememberSaveable(msg.id) { mutableStateOf(false) }
-    var ovVal by rememberSaveable(msg.id) { mutableStateOf(false) }
+    var ovSet by rememberSaveable(messageId) { mutableStateOf(false) }
+    var ovVal by rememberSaveable(messageId) { mutableStateOf(false) }
     val override: Boolean? = if (ovSet) ovVal else null
     val expanded = override ?: defaultThinkingExpanded(foldThinking, hasResponse)
     val title = when {
-        msg.status == ReplyStatus.STREAMING && !hasResponse -> Strings.get("messageThinking")
-        msg.status == ReplyStatus.STOPPED && !hasResponse -> Strings.get("messageThinkStopped")
+        status == ReplyStatus.STREAMING && !hasResponse -> Strings.get("messageThinking")
+        status == ReplyStatus.STOPPED && !hasResponse -> Strings.get("messageThinkStopped")
         else -> {
             val secs = thinkingDurationSeconds(block)
             if (secs == null) Strings.get("thinkingSwitch")
@@ -1818,13 +1848,13 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
         androidx.compose.animation.core.tween(220, easing = discEase), label = "areaPad")
     // ref .titleText.shimmer: 流式未出正文时标题文本扫光
     // 1.5s linear infinite（gradient bg-position 100%->0，宽 400%）
-    val titleActive = msg.status == ReplyStatus.STREAMING && !hasResponse
+    val titleActive = status == ReplyStatus.STREAMING && !hasResponse
     // ref ReplyArea.tsx: previewActive = android && thinking && titleActive（流式未出正文阶段）
     val previewActive = titleActive
     // 预览态是否已由用户点开为全文（previewFull）。与 override 解耦：override 只管整体收缩，
     // previewFull 只管「128dp 预览窗口」是否升级为全文，两者互不覆盖，任何一次点击都只改一个。
-    var previewFull by rememberSaveable(msg.id) { mutableStateOf(false) }
-    var previewOverflow by remember(msg.id) { mutableStateOf(false) }
+    var previewFull by rememberSaveable(messageId) { mutableStateOf(false) }
+    var previewOverflow by remember(messageId) { mutableStateOf(false) }
     val scrollState = rememberScrollState()
     val previewHeightPx = with(LocalDensity.current) { 128.dp.toPx().toInt() }
     LaunchedEffect(previewActive) { if (!previewActive) previewFull = false }
@@ -1836,11 +1866,11 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
     // 追赶已显示长度，平稳期小步呈现、积压时加速追平；非流式 / 历史消息直接显示全文。
     // 思考全文入库时已清洗，此处幂等兜底；包 remember 避免重组时重复跑累积全文正则。
     val thinkingFull = remember(block.thinking) { stripProjectName(block.thinking) }
-    val thinkingStreaming = msg.status == ReplyStatus.STREAMING
-    var targetLen by remember(msg.id) { mutableStateOf(thinkingFull.length) }
+    val thinkingStreaming = status == ReplyStatus.STREAMING
+    var targetLen by remember(messageId) { mutableStateOf(thinkingFull.length) }
     targetLen = thinkingFull.length
-    var revealedLen by remember(msg.id) { mutableStateOf(thinkingFull.length) }
-    LaunchedEffect(thinkingStreaming, msg.id) {
+    var revealedLen by remember(messageId) { mutableStateOf(thinkingFull.length) }
+    LaunchedEffect(thinkingStreaming, messageId) {
         if (!thinkingStreaming) {
             revealedLen = targetLen
             return@LaunchedEffect
@@ -1909,7 +1939,7 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, msg: Message.Assistant, foldThinki
             Modifier
                 .fillMaxWidth()
                 .height(34.dp)
-                .pointerInput(msg.id) {
+                .pointerInput(messageId) {
                     // 自己实现 tap：按下立即 consume 并锁定该 pointer，容差放宽到 2×touchSlop，
                     // 抬手才切换。避免 detectTapGestures/clickable 在列表轻微位移或重组时把
                     // 手势判成取消，造成「点了没反应」。
