@@ -617,9 +617,13 @@ fun SessionView(
                     lastGrowth = growth
                     val msgs = curShown
                     val lastMsg = msgs.lastOrNull() as? Message.Assistant
+                    // 本轮是否为用户主动发起（发送 / 重生成 / 编辑重发）。主动轮期间不走 MAX
+                    // 贴底回退：思考增长只靠下面的补差跟随，条目拉入窗口由末条 id 效果（E 分支）
+                    // 锚定；避免发送瞬间跟随协程抢跑把尚未测量的超长回复整树拉进窗口、再被 E 重定位。
+                    val isOutgoingTurn = lastMsg != null && lastMsg.id == outgoingReplyId
                     // 主动轮次一旦开始输出正文答案（非空 Text 块），锁定视口：不再跟随答案
                     // 增长置底，停在思考区附近，交由用户手动下滑查看后续结果。
-                    val answerLocked = lastMsg != null && lastMsg.id == outgoingReplyId &&
+                    val answerLocked = isOutgoingTurn &&
                         lastMsg.blocks.any { it is ReplyBlock.Text && it.text.isNotEmpty() }
                     if (sticky && !pinned && !answerLocked && size > 0) {
                         val info = listState.layoutInfo
@@ -637,7 +641,7 @@ fun SessionView(
                             // 内容变矮（收起代码块/折叠区）不在这里处理：MarkdownBody 自己记了
                             // 展开前的锚点并在收起后还原，这里再强制贴底会和它互相拉扯，
                             // 表现为收起时整块内容跳一下。
-                        } else if ((nearBottom || grew) && total > 0) {
+                        } else if (!isOutgoingTurn && (nearBottom || grew) && total > 0) {
                             // 非末条且原本贴底、或确有内容增长时才回底。
                             // 用户在历史轮手动展开/收起折叠区属于非增长且不在底部，
                             // 不强制拽回底部；视口交由折叠锚点还原与列表自然锚定处理，
