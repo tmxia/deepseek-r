@@ -1991,9 +1991,12 @@ private fun layoutXyChart(
     }
 
     val seriesColors = listOf(
-        Color(0xFF9370DB), Color(0xFF3E8EF7), Color(0xFF4CAF50),
-        Color(0xFFE57373), Color(0xFFC9A227), Color(0xFFBA68C8),
+        Color(0xFF3E8EF7), Color(0xFF9370DB), Color(0xFF26A69A),
+        Color(0xFFF2994A), Color(0xFFE573A8), Color(0xFFC9A227),
+        Color(0xFF4CAF50), Color(0xFF5C6BC0),
     )
+    // 负值柱形专用暖色，与正值分类色区分。
+    val negativeBarColor = Color(0xFFE57373)
     fun seriesColor(i: Int) = seriesColors[i % seriesColors.size]
 
     val labelLayouts = labels.map { lab ->
@@ -2056,10 +2059,15 @@ private fun layoutXyChart(
         val groupPad = slot * 0.14f
         val barW = (slot - groupPad * 2f) / barsPerGroup
         barSeries.forEachIndexed { si, series ->
-            val stroke = seriesColor(si)
-            val fill = stroke.copy(alpha = 0.25f)
             series.values.forEachIndexed { ci, v ->
                 if (v == null) return@forEachIndexed
+                // 负值用统一暖色；单系列多类别按企业轮转分类色，多系列分组柱按系列着色。
+                val stroke = when {
+                    v < 0f -> negativeBarColor
+                    barSeries.size == 1 -> seriesColors[ci % seriesColors.size]
+                    else -> seriesColor(si)
+                }
+                val fill = stroke.copy(alpha = 0.25f)
                 val cx = plotLeft + slot * ci
                 val bx = cx + groupPad + si * barW
                 val vPy = yToPy(maxOf(v, yMin))

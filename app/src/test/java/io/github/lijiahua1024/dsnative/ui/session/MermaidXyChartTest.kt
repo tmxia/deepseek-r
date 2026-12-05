@@ -78,4 +78,19 @@ class MermaidXyChartTest {
         ))
         assertNull(spec)
     }
+
+    @Test
+    fun parsesBarSeriesWithNegativeValues() {
+        val spec = parseXyChartSpec(lines(
+            """
+            xychart-beta
+            title "Margin"
+            x-axis [A, B, C]
+            y-axis "%" -20 --> 40
+            bar [12.5, -5.2, -18]
+            """
+        ))!!
+        assertEquals(XySpecType.BAR, spec.series[0].type)
+        assertEquals(listOf(12.5f, -5.2f, -18f), spec.series[0].values)
+    }
 }
