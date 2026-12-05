@@ -206,6 +206,9 @@ private data class ParsedMarkdownChunk(
 
 
 private const val MARKDOWN_CACHE_MAX_CHARS = 256 * 1024
+// 真特长代码阈值：远高于主折叠的 5 行。仅主动轮流式阶段超过此行数的代码才默认折叠，
+// 与 >5 行即可手动折叠的主折叠机制区分；普通长代码仍按现状在主动轮展开。
+private const val LONG_CODE_FOLD_LINES = 50
 private val markdownChunkCache = object : android.util.LruCache<String, ParsedMarkdownChunk>(MARKDOWN_CACHE_MAX_CHARS) {
     override fun sizeOf(key: String, value: ParsedMarkdownChunk): Int =
         value.source.length.coerceAtLeast(1)
@@ -681,10 +684,11 @@ private fun RenderBlock(
                 
                 val codeLineCount = remember(trimmedCode) { trimmedCode.trim().split('\n').size }
                 val needsFold = !static && codeLineCount > 5
-                
-                
-                
-                var collapsed by remember { mutableStateOf(!fresh) }
+                // 真特长代码：仅主动轮流式阶段默认折叠；与 >5 行即可手动折叠的主折叠机制区分，
+                // 普通长代码仍维持现状（历史默认折、主动轮展开），不被强制收起。
+                val isLongCode = codeLineCount > LONG_CODE_FOLD_LINES
+                val initialCollapsed = if (fresh && streaming && isLongCode) true else !fresh
+                var collapsed by remember { mutableStateOf(initialCollapsed) }
                 val blockListState = LocalListState.current
                 val foldController = LocalFoldAnchor.current
                 val foldScope = LocalFoldScope.current
