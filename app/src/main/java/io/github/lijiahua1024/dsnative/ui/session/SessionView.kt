@@ -179,9 +179,8 @@ fun SessionView(
     val rootCtx = LocalContext.current
     val autoRead by settings.autoRead.collectAsState()
     val foldThinking by settings.foldThinking.collectAsState()
-    val autoReadScope = rememberCoroutineScope()
 
-    
+
     Column(Modifier.fillMaxSize().background(c.bgBase).statusBarsPadding()) {
     
     
@@ -280,7 +279,6 @@ fun SessionView(
                 val safeMsg = msg!!
                 val audioManager = rootCtx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
                 io.github.lijiahua1024.dsnative.data.ReadAloud.toggle(
-                    autoReadScope,
                     safeMsg.id,
                     replyText(safeMsg),
                     settings.apiKey.value ?: "",
@@ -910,7 +908,7 @@ fun SessionView(
                         MenuOption(Strings.get("ttsPlay"), R.drawable.ic_speaker, c.labelPrimary) {
                             val audioManager = rootCtx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
                             ReadAloud.toggle(
-                                autoReadScope, amsg.id, replyTxt,
+                                amsg.id, replyTxt,
                                 settings.apiKey.value ?: "", settings.ttsVoice.value,
                                 { key -> DsToast.show(Strings.get(key)) },
                                 {
@@ -1627,7 +1625,6 @@ fun AssistantView(
                 val clipboard = remember(ctx) {
                     ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 }
-                val scope = androidx.compose.runtime.rememberCoroutineScope()
                 val audioManager = remember(ctx) {
                     ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
                 }
@@ -1679,7 +1676,7 @@ fun AssistantView(
                         io.github.lijiahua1024.dsnative.data.ReadAloud.Status.IDLE
                     IconButton({
                         io.github.lijiahua1024.dsnative.data.ReadAloud.toggle(
-                            scope, msg.id, replyText(msg),
+                            msg.id, replyText(msg),
                             chatStore.settings.apiKey.value ?: "",
                             chatStore.settings.ttsVoice.value,
                             { key -> DsToast.show(Strings.get(key)) },

@@ -2025,7 +2025,6 @@ private fun VoiceSheet(
     fun previewTone(targetTone: String) {
         if (!apiKey.isNullOrBlank()) {
             io.github.lijiahua1024.dsnative.data.ReadAloud.toggle(
-                scope = scope,
                 messageId = "voice-preview-$targetTone-${System.currentTimeMillis()}",
                 text = Strings.get("ttsPreviewSample"),
                 apiKey = apiKey,

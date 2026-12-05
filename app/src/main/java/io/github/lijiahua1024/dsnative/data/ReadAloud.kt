@@ -1,15 +1,20 @@
 package io.github.lijiahua1024.dsnative.data
 
+import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
+import androidx.core.content.ContextCompat
 import io.github.lijiahua1024.dsnative.api.ApiOrigin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
@@ -58,6 +63,10 @@ object ReadAloud {
 
     enum class Status { IDLE, LOADING, PLAYING }
 
+    @Volatile
+    private var appContext: Context? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     private val _messageId = MutableStateFlow<String?>(null)
     val messageId: StateFlow<String?> = _messageId
     private val _status = MutableStateFlow(Status.IDLE)
@@ -67,9 +76,65 @@ object ReadAloud {
     private var activeCall: Call? = null
     private var track: AudioTrack? = null
     private var sessionToken: Long = 0L
+    private var focusGranted = false
     private val client = OkHttpClient.Builder()
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .build()
+
+    fun init(context: Context) {
+        appContext = context.applicationContext
+    }
+
+    private fun audioManager(): AudioManager? =
+        appContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+
+    private fun requestFocus(): Boolean {
+        val am = audioManager() ?: return false
+        return try {
+            val result = if (Build.VERSION.SDK_INT >= 26) {
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+                val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(attrs)
+                    .setOnAudioFocusChangeListener { focusChange ->
+                        if (focusChange == AudioManager.AUDIOFOCUS_LOSS) stop()
+                    }
+                    .build()
+                am.requestAudioFocus(request)
+            } else {
+                @Suppress("DEPRECATION")
+                am.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+            }
+            focusGranted = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            focusGranted
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun abandonFocus() {
+        if (!focusGranted) return
+        try {
+            audioManager()?.let { @Suppress("DEPRECATION") it.abandonAudioFocus(null) }
+        } catch (_: Exception) {}
+        focusGranted = false
+    }
+
+    private fun startPlaybackService() {
+        val ctx = appContext ?: return
+        try {
+            ContextCompat.startForegroundService(ctx, Intent(ctx, MediaPlaybackService::class.java))
+        } catch (_: Exception) {}
+    }
+
+    private fun stopPlaybackService() {
+        val ctx = appContext ?: return
+        try {
+            ctx.stopService(Intent(ctx, MediaPlaybackService::class.java))
+        } catch (_: Exception) {}
+    }
 
     fun stop() {
         sessionToken++
@@ -80,6 +145,8 @@ object ReadAloud {
         try { track?.stop() } catch (_: Exception) {}
         try { track?.release() } catch (_: Exception) {}
         track = null
+        abandonFocus()
+        stopPlaybackService()
         _messageId.value = null
         _status.value = Status.IDLE
     }
@@ -87,7 +154,6 @@ object ReadAloud {
     
     
     fun toggle(
-        scope: CoroutineScope,
         messageId: String,
         text: String,
         apiKey: String,
@@ -101,7 +167,9 @@ object ReadAloud {
         val token = ++sessionToken
         _messageId.value = messageId
         _status.value = Status.LOADING
-        job = scope.launch(Dispatchers.IO) {
+        startPlaybackService()
+        requestFocus()
+        job = scope.launch {
             try {
                 val body = (
                     """{"text":${org.json.JSONObject.quote(text)},""" +
@@ -209,6 +277,8 @@ object ReadAloud {
         try { track?.release() } catch (_: Exception) {}
         track = null
         job = null
+        abandonFocus()
+        stopPlaybackService()
         _messageId.value = null
         _status.value = Status.IDLE
     }
