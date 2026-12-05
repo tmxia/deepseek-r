@@ -630,8 +630,9 @@ private fun RenderBlock(
                 else -> (node as IndentedCodeBlock).literal ?: ""
             }
             val lang = (node as? FencedCodeBlock)?.info ?: ""
-            if (lang.trim().lowercase() == "mermaid") {
-                MermaidCodeBlock(literal, streaming, c) { code ->
+            val langNorm = lang.trim().lowercase()
+            if (langNorm == "mermaid" || langNorm.startsWith("xychart")) {
+                MermaidCodeBlock(literal, streaming, c, lang) { code ->
                     val mScroll = rememberScrollState()
                     val highlighted = remember(code, c.dark) { getHighlighted(code, c) }
                     Text(

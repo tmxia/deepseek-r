@@ -118,6 +118,7 @@ fun MermaidCodeBlock(
     literal: String,
     streaming: Boolean,
     c: DsColors,
+    lang: String = "",
     highlight: @Composable (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -131,7 +132,7 @@ fun MermaidCodeBlock(
 
     val parsed = remember(literal) {
         val t0 = System.nanoTime()
-        val p = parseMermaidCached(literal)
+        val p = parseMermaidCached(literal, lang)
         FrameTrace.record("mermaidParse", System.nanoTime() - t0)
         p
     }
@@ -716,18 +717,24 @@ private val mermaidParseCache = object : android.util.LruCache<String, MermaidDi
     override fun sizeOf(key: String, value: MermaidDiagram): Int = key.length + 16
 }
 
-private fun parseMermaidCached(raw: String): MermaidDiagram? {
+private fun parseMermaidCached(raw: String, langHint: String = ""): MermaidDiagram? {
     synchronized(mermaidParseCache) { mermaidParseCache.get(raw)?.let { return it } }
-    return parseMermaidDiagram(raw)?.also {
+    return parseMermaidDiagram(raw, langHint)?.also {
         synchronized(mermaidParseCache) { mermaidParseCache.put(raw, it) }
     }
 }
 
-private fun parseMermaidDiagram(raw: String): MermaidDiagram? {
+private fun parseMermaidDiagram(raw: String, langHint: String = ""): MermaidDiagram? {
     val lines = raw.lines()
         .map { it.trim() }
         .filter { it.isNotEmpty() && !it.startsWith("%%") }
     if (lines.isEmpty()) return null
+
+    // 围栏语言直接标成 xychart-beta / xychart 时，正文首行是 title 而非图表类型，
+    // 无法靠 header 判定；按语言 hint 直接走 xychart 解析。
+    if (langHint.trim().lowercase().startsWith("xychart")) {
+        parseXyChart(lines)?.let { return it }
+    }
 
     
     var idx = 0
