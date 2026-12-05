@@ -990,6 +990,7 @@ internal data class ExtractedTableData(
 /** 根层全屏覆盖层承载的内容：代码块或表格。由深层卡片经 [LocalFullscreenHost] 上报，挂在主窗口树内渲染，复用主窗口 EdgeToEdge。 */
 internal sealed class FullscreenContent {
     data class Code(val code: String, val lang: String) : FullscreenContent()
+    data class Diagram(val raw: String, val lang: String) : FullscreenContent()
     data class Table(
         val data: ExtractedTableData,
         val uriHandler: androidx.compose.ui.platform.UriHandler,
@@ -1352,6 +1353,7 @@ internal fun FullscreenOverlay(content: FullscreenContent, onDismiss: () -> Unit
         ) {
             when (content) {
                 is FullscreenContent.Code -> CodeFullscreenPage(content.code, content.lang, c, onDismiss)
+                is FullscreenContent.Diagram -> MermaidFullscreenPage(content.raw, content.lang, onDismiss)
                 is FullscreenContent.Table -> TableFullscreenPage(
                     content.data, content.uriHandler, content.mathTokens, c, onDismiss,
                 )

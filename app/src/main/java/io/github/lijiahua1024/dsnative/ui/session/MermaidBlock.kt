@@ -127,8 +127,9 @@ fun MermaidCodeBlock(
     val fontFamilyResolver = LocalFontFamilyResolver.current
     val measurer = rememberTextMeasurer()
 
-    var tab by remember { mutableIntStateOf(0) } 
+    var tab by remember { mutableIntStateOf(0) }
     var showFullscreen by remember { mutableStateOf(false) }
+    val fullscreenHost = LocalFullscreenHost.current
 
     val parsed = remember(literal) {
         val t0 = System.nanoTime()
@@ -165,6 +166,15 @@ fun MermaidCodeBlock(
         val exportLayout = layoutMermaidDiagram(diagram, exportPalette, exportMeasurer, exportDensity)
         val ok = renderAndSaveMermaidPng(context, exportLayout, exportDensity, Color.White)
         DsToast.show(Strings.get(if (ok) "androidImageSaved" else "androidImageSaveFailed"))
+    }
+
+    fun openFullscreen() {
+        if (parsed == null) return
+        if (fullscreenHost != null) {
+            fullscreenHost.invoke(FullscreenContent.Diagram(literal.trimEnd('\n'), lang))
+        } else {
+            showFullscreen = true
+        }
     }
 
     Column(
@@ -228,7 +238,7 @@ fun MermaidCodeBlock(
                     iconRes = R.drawable.ic_fullscreen,
                     label = Strings.get("mermaidFullscreen"),
                     tint = actionTint,
-                    onClick = { showFullscreen = true },
+                    onClick = { openFullscreen() },
                 )
             } else if (tab == 1) {
                 MermaidHeaderAction(
@@ -285,7 +295,7 @@ fun MermaidCodeBlock(
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null,
-                                            onClick = { showFullscreen = true },
+                                            onClick = { openFullscreen() },
                                         ),
                                 ) {
                                     drawContext.canvas.save()
@@ -315,7 +325,7 @@ fun MermaidCodeBlock(
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null,
-                                            onClick = { showFullscreen = true },
+                                            onClick = { openFullscreen() },
                                         ),
                                 ) {
                                     measuredLayout.draw(this)
@@ -330,8 +340,8 @@ fun MermaidCodeBlock(
 
     if (showFullscreen && parsed != null) {
         MermaidFullscreenDialog(
-            diagram = parsed,
-            onSave = { exportDiagramToGallery() },
+            raw = literal.trimEnd('\n'),
+            lang = lang,
             onDismiss = { showFullscreen = false },
         )
     }
@@ -393,24 +403,156 @@ private fun MermaidHeaderAction(
 }
 
 @Composable
-private fun MermaidFullscreenDialog(
-    diagram: MermaidDiagram,
-    onSave: () -> Unit,
+internal fun MermaidFullscreenPage(
+    raw: String,
+    lang: String,
     onDismiss: () -> Unit,
 ) {
     val density = LocalDensity.current
+    val context = LocalContext.current
+    val fontFamilyResolver = LocalFontFamilyResolver.current
     val measurer = rememberTextMeasurer()
     val palette = remember { mermaidPalette(dark = false) }
+    val diagram = remember(raw, lang) { parseMermaidCached(raw, lang) }
     val layout = remember(diagram, density.density, density.fontScale) {
-        layoutMermaidDiagram(diagram, palette, measurer, density)
+        diagram?.let { layoutMermaidDiagram(it, palette, measurer, density) }
     }
+    if (diagram == null || layout == null) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.85f)))
+        return
+    }
+
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var pan by remember { mutableStateOf(Offset.Zero) }
+
+    fun exportToGallery() {
+        val d = diagram ?: return
+        val exportDensity = Density(3f, 1f)
+        val exportPalette = mermaidPalette(dark = false)
+        val exportMeasurer = TextMeasurer(fontFamilyResolver, exportDensity, LayoutDirection.Ltr)
+        val exportLayout = layoutMermaidDiagram(d, exportPalette, exportMeasurer, exportDensity)
+        val ok = renderAndSaveMermaidPng(context, exportLayout, exportDensity, Color.White)
+        DsToast.show(Strings.get(if (ok) "androidImageSaved" else "androidImageSaveFailed"))
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.85f)),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(layout) {
+                    detectTapGestures(
+                        onDoubleTap = {
+                            if (zoom > 1.15f) {
+                                zoom = 1f
+                                pan = Offset.Zero
+                            } else {
+                                zoom = 2.2f
+                            }
+                        },
+                    )
+                }
+                .pointerInput(layout) {
+                    detectTransformGestures { _, panDelta, zoomDelta, _ ->
+                        val nextZoom = (zoom * zoomDelta).coerceIn(0.6f, 5f)
+                        zoom = nextZoom
+                        pan += panDelta
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val availW = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+                val availH = with(density) { maxHeight.toPx() }.coerceAtLeast(1f) * 0.72f
+                val baseScale = min(
+                    availW / layout.widthPx.coerceAtLeast(1f),
+                    max(0.55f, availH / layout.heightPx.coerceAtLeast(1f)),
+                ).coerceAtMost(1.8f)
+                val cardW = with(density) {
+                    (layout.widthPx * baseScale).toDp().value.coerceAtMost(2048f).dp
+                }
+                val cardH = with(density) {
+                    (layout.heightPx * baseScale).toDp().value.coerceAtMost(2048f).dp
+                }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            translationX = pan.x
+                            translationY = pan.y
+                            scaleX = zoom
+                            scaleY = zoom
+                        }
+                        .background(Color.White)
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Canvas(Modifier.size(cardW, cardH)) {
+                        drawContext.canvas.save()
+                        drawContext.canvas.scale(baseScale, baseScale)
+                        layout.draw(this)
+                        drawContext.canvas.restore()
+                    }
+                }
+            }
+
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(start = 8.dp, top = 6.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_close),
+                    contentDescription = Strings.get("close"),
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+
+            Row(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 16.dp, bottom = 58.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xFF303031))
+                    .clickable(onClick = { exportToGallery() })
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_download),
+                    contentDescription = Strings.get("mermaidSave"),
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = Strings.get("mermaidSave"),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MermaidFullscreenDialog(
+    raw: String,
+    lang: String,
+    onDismiss: () -> Unit,
+) {
     var visible by remember { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val backDrag = remember { Animatable(0f) }
-
-    var zoom by remember { mutableFloatStateOf(1f) }
-    var pan by remember { mutableStateOf(Offset.Zero) }
 
     LaunchedEffect(Unit) { visible = true }
 
@@ -463,106 +605,9 @@ private fun MermaidFullscreenDialog(
                         .graphicsLayer {
                             scaleX = scaleDrop
                             scaleY = scaleDrop
-                        }
-                        .pointerInput(layout) {
-                            detectTapGestures(
-                                onDoubleTap = {
-                                    if (zoom > 1.15f) {
-                                        zoom = 1f
-                                        pan = Offset.Zero
-                                    } else {
-                                        zoom = 2.2f
-                                    }
-                                },
-                            )
-                        }
-                        .pointerInput(layout) {
-                            detectTransformGestures { _, panDelta, zoomDelta, _ ->
-                                val nextZoom = (zoom * zoomDelta).coerceIn(0.6f, 5f)
-                                zoom = nextZoom
-                                pan += panDelta
-                            }
                         },
-                    contentAlignment = Alignment.Center,
                 ) {
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val availW = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
-                        val availH = with(density) { maxHeight.toPx() }.coerceAtLeast(1f) * 0.72f
-                        val baseScale = min(
-                            availW / layout.widthPx.coerceAtLeast(1f),
-                            max(0.55f, availH / layout.heightPx.coerceAtLeast(1f)),
-                        ).coerceAtMost(1.8f)
-                        val totalScale = baseScale * zoom
-                        val cardW = with(density) {
-                            (layout.widthPx * baseScale).toDp().value.coerceAtMost(2048f).dp
-                        }
-                        val cardH = with(density) {
-                            (layout.heightPx * baseScale).toDp().value.coerceAtMost(2048f).dp
-                        }
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .graphicsLayer {
-                                    translationX = pan.x
-                                    translationY = pan.y
-                                    scaleX = zoom
-                                    scaleY = zoom
-                                }
-                                .background(Color.White)
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Canvas(Modifier.size(cardW, cardH)) {
-                                drawContext.canvas.save()
-                                drawContext.canvas.scale(baseScale, baseScale)
-                                layout.draw(this)
-                                drawContext.canvas.restore()
-                            }
-                        }
-                    }
-
-                    
-                    IconButton(
-                        onClick = ::closeAnimated,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .statusBarsPadding()
-                            .padding(start = 8.dp, top = 6.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_close),
-                            contentDescription = Strings.get("close"),
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-
-                    
-                    Row(
-                        Modifier
-                            .align(Alignment.BottomEnd)
-                            .navigationBarsPadding()
-                            .padding(end = 16.dp, bottom = 58.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(Color(0xFF303031))
-                            .clickable(onClick = onSave)
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_download),
-                            contentDescription = Strings.get("mermaidSave"),
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = Strings.get("mermaidSave"),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color.White,
-                        )
-                    }
+                    MermaidFullscreenPage(raw = raw, lang = lang, onDismiss = ::closeAnimated)
                 }
             }
         }
