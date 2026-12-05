@@ -1472,16 +1472,21 @@ fun AssistantView(
         FrameTrace.record("srcSearch", System.nanoTime() - t0)
         r
     }
-    // 是否已有非空正文：父层算一次下传给思考块，避免每个思考块各自遍历 blocks。
-    val hasResponse = msg.blocks.any { it is ReplyBlock.Text && it.text.isNotEmpty() }
+    // 是否已有非空正文：父层算一次下传给思考块，避免每个思考块各自遍历 blocks；
+    // 按 msg（@Immutable 引用）memoize，条目重复重组时不重复遍历 blocks、不重复拼全文跑正则。
+    val hasResponse = remember(msg) {
+        msg.blocks.any { it is ReplyBlock.Text && it.text.isNotEmpty() }
+    }
     val openSources = LocalOpenSources.current
-    val hasFinishedReply = (msg.status == ReplyStatus.DONE || msg.status == ReplyStatus.STOPPED) &&
-        run {
-            val t0 = System.nanoTime()
-            val ok = replyText(msg).isNotEmpty()
-            FrameTrace.record("replyText", System.nanoTime() - t0)
-            ok
-        }
+    val hasFinishedReply = remember(msg) {
+        (msg.status == ReplyStatus.DONE || msg.status == ReplyStatus.STOPPED) &&
+            run {
+                val t0 = System.nanoTime()
+                val ok = replyText(msg).isNotEmpty()
+                FrameTrace.record("replyText", System.nanoTime() - t0)
+                ok
+            }
+    }
     val coordsRef = remember { CoordsRef() }
     // 消息级测量透传包装：内部各块分片套 Guard，整条消息按固有高度完整渲染，不做高度封顶。
     IntrinsicHeightGuard {
