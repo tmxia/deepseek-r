@@ -1,0 +1,17 @@
+# Baseline profile（手写，编译期打包；ART 据此在安装/启动时预热编译关键路径）。
+# 规则以类级通配为主：启动入口与会话 UI 热路径纳入预编译，数据/网络层按需补充。
+# 前缀：H=hot 常驻, S=startup 启动期, P=post-startup 启动后；裸 L<class>; 为类规则。
+
+# 启动入口
+Lio/github/lijiahua1024/dsnative/DeepSeekApp;
+Lio/github/lijiahua1024/dsnative/MainActivity;
+Lio/github/lijiahua1024/dsnative/SourceBrowserActivity;
+
+# UI 根、会话列表与气泡、输入区、主题
+Lio/github/lijiahua1024/dsnative/ui/*;
+Lio/github/lijiahua1024/dsnative/ui/session/*;
+Lio/github/lijiahua1024/dsnative/ui/input/*;
+Lio/github/lijiahua1024/dsnative/theme/*;
+
+# 会话数据存储（列表构建时高频访问；Models.kt 内为分散 POJO，解释开销小，不单列）
+Lio/github/lijiahua1024/dsnative/data/ChatStore;
