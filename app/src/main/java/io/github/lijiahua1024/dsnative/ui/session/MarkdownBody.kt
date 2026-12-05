@@ -463,13 +463,9 @@ fun MarkdownBody(
             }
             asyncChunks = chunks
         }
-        asyncChunks ?: run {
-            val t0 = System.nanoTime()
-            val chunks = splitMarkdownChunks(text).map { getParsedMarkdownChunk(it, streaming) }
-            FrameTrace.record("mdSyncParse", System.nanoTime() - t0,
-                "len=${text.length} chunks=${chunks.size}")
-            chunks
-        }
+        // 后台结果未就绪时不回退主线程全量解析：保留上一版 chunks；首帧无旧版时用空占位，
+        // 整段文本先由下方 rawTail 残片纯文本兜底，待 Default 线程解析完成后回填结构化块。
+        asyncChunks ?: emptyList()
     } else {
         remember(text) {
             val t0 = System.nanoTime()
