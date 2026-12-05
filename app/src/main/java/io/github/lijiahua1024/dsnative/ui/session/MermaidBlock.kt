@@ -143,11 +143,17 @@ fun MermaidCodeBlock(
     val actionTint = if (c.dark) c.labelSecondary else Color(0xFF888A90)
 
     val cardPalette = remember(c.dark) { mermaidPalette(dark = c.dark) }
-    val measuredLayout = remember(parsed, cardPalette, density.density, density.fontScale) {
-        val t0 = System.nanoTime()
-        val l = parsed?.let { layoutMermaidDiagram(it, cardPalette, measurer, density) }
-        FrameTrace.record("mermaidLayout", System.nanoTime() - t0)
-        l
+    val measuredLayout = remember(parsed, streaming, cardPalette, density.density, density.fontScale) {
+        // 流式期不跑图表布局测量：残片尚在生长，逐帧 layout 排版（节点文字测量 + 坐标计算）
+        // 属无谓主线程开销；直接置 null 走加载占位，待落定（streaming=false）后再布局出图。
+        if (streaming) {
+            null
+        } else {
+            val t0 = System.nanoTime()
+            val l = parsed?.let { layoutMermaidDiagram(it, cardPalette, measurer, density) }
+            FrameTrace.record("mermaidLayout", System.nanoTime() - t0)
+            l
+        }
     }
 
     val typeName = when (parsed) {
