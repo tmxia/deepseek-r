@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -13,14 +14,17 @@ import io.github.lijiahua1024.dsnative.data.ChatStore
 import io.github.lijiahua1024.dsnative.data.SettingsStore
 import io.github.lijiahua1024.dsnative.ui.App
 import io.github.lijiahua1024.dsnative.ui.DrawerGestureBus
+import io.github.lijiahua1024.dsnative.ui.input.importToDraft
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     lateinit var settings: SettingsStore
     lateinit var chatStore: ChatStore
     private val registeredReceivers = mutableListOf<BroadcastReceiver>()
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     
     
@@ -46,6 +50,43 @@ class MainActivity : ComponentActivity() {
             if (mode < 0) vi.cancel() else {
                 vi.debugOverlayMode = mode
                 vi.start(applicationContext)
+            }
+        }
+    }
+
+    private fun shareStreamUris(intent: Intent): List<Uri> {
+        val uris = ArrayList<Uri>()
+        val streamUri: Uri? = if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
+        streamUri?.let { uris.add(it) }
+        intent.clipData?.let { clip ->
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i).uri?.let { uris.add(it) }
+            }
+        }
+        return uris
+    }
+
+    private fun handleShareIntent(intent: Intent?) {
+        intent ?: return
+        if (intent.action != Intent.ACTION_SEND) return
+        // 外部分享落到新会话草稿，避免污染当前历史会话。
+        chatStore.newChat()
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+        if (!text.isNullOrBlank()) {
+            chatStore.setDraft(null, text.trim())
+        }
+        val uris = shareStreamUris(intent)
+        if (uris.isNotEmpty()) {
+            ioScope.launch {
+                val items = uris.mapNotNull {
+                    runCatching { importToDraft(this@MainActivity, it) }.getOrNull()
+                }
+                if (items.isNotEmpty()) chatStore.addDraftAttachments(null, items)
             }
         }
     }
@@ -87,6 +128,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             App(settings, chatStore)
         }
+        handleShareIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShareIntent(intent)
     }
 
     override fun onStop() {
