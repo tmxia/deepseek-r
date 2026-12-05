@@ -405,6 +405,7 @@ object Strings {
             "mermaidCode" -> pick("代码", "Code")
             "mermaidEmpty" -> pick("图表为空", "This diagram is empty.")
             "mermaidLoading" -> pick("图表生成中...", "Rendering diagram...")
+            "codeGenerating" -> pick("代码生成中…", "Generating code…")
             "mermaidRenderFail" -> pick("渲染失败", "Mermaid rendering failed.")
             "mermaidSwitchLabel" -> pick("Mermaid 图表与代码切换", "Toggle between Mermaid diagram and code")
             "mermaidSave" -> pick("保存", "Save")

@@ -703,32 +703,50 @@ private fun RenderBlock(
                         .background(c.markdownCodeBlockBanner)
                 ) {
                     
-                    val highlightSource = if (needsFold && collapsed) {
-                        trimmedCode.lines().take(5).joinToString("\n")
-                    } else trimmedCode
-                    
-                    
+                    // 流式中且处于折叠态时，隐藏逐帧生长、跳闪的代码预览，仅留静态占位；
+                    // 用户手动展开或生成结束后再出预览。历史折叠态、手动展开不受影响。
+                    val hidePreview = streaming && needsFold && collapsed
+                    val highlightSource = when {
+                        hidePreview -> ""
+                        needsFold && collapsed -> trimmedCode.lines().take(5).joinToString("\n")
+                        else -> trimmedCode
+                    }
+
+
                     val highlightedCode = remember(highlightSource, c.dark, lang) {
+                        if (hidePreview) return@remember AnnotatedString("")
                         val t0 = System.nanoTime()
                         val h = getHighlighted(highlightSource, c, lang)
                         FrameTrace.record("codeHighlight", System.nanoTime() - t0,
                             "len=${highlightSource.length}")
                         h
                     }
-                    Text(
-                        highlightedCode,
-                        fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 17.sp,
-                        style = cssLeading,
-                        maxLines = if (needsFold && collapsed) 5 else Int.MAX_VALUE,
-                        overflow = TextOverflow.Clip,
-                        onTextLayout = { lr ->
-                            FrameTrace.record("codeBlockLayout", 1L,
-                                "lines=${lr.lineCount} chars=${highlightSource.length} fold=$needsFold collapsed=$collapsed lang=$lang")
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                    )
+                    if (hidePreview) {
+                        Text(
+                            Strings.get("codeGenerating"),
+                            fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 17.sp,
+                            color = c.labelSecondary,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                        )
+                    } else {
+                        Text(
+                            highlightedCode,
+                            fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 17.sp,
+                            style = cssLeading,
+                            maxLines = if (needsFold && collapsed) 5 else Int.MAX_VALUE,
+                            overflow = TextOverflow.Clip,
+                            onTextLayout = { lr ->
+                                FrameTrace.record("codeBlockLayout", 1L,
+                                    "lines=${lr.lineCount} chars=${highlightSource.length} fold=$needsFold collapsed=$collapsed lang=$lang")
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                        )
+                    }
                 }
                 
                 if (needsFold) {
