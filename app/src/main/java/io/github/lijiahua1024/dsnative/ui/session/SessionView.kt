@@ -1214,13 +1214,13 @@ fun UserBubble(
                                         }
                                         collapsed = !collapsed
                                     }
-                                    .padding(horizontal = 3.dp, vertical = 2.dp),
+                                    .padding(horizontal = 4.dp, vertical = 1.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     painterResource(R.drawable.ic_chevron_down_14), null,
                                     tint = c.labelSecondary,
-                                    modifier = Modifier.size(18.dp).rotate(if (collapsed) 0f else 180f),
+                                    modifier = Modifier.size(17.dp).rotate(if (collapsed) 0f else 180f),
                                 )
                             }
                         }
