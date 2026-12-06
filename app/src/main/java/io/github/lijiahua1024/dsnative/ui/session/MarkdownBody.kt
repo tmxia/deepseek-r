@@ -755,7 +755,12 @@ private fun RenderBlock(
                 Box(Modifier.fillMaxWidth().height(0.5.dp).background(if (c.dark) c.borderL2 else Color(0xFFEBEBEB)))
                 val trimmedCode = remember(literal) { literal.trimEnd('\n') }
                 
-                val codeLineCount = remember(trimmedCode) { trimmedCode.trim().split('\n').size }
+                // 行数按换行符计数即可，避免折叠态每帧对整段 30KB 代码 split 建数组；
+                // 空串与原 split 行为一致计为 1 行。
+                val codeLineCount = remember(trimmedCode) {
+                    val trimmed = trimmedCode.trim()
+                    if (trimmed.isEmpty()) 1 else trimmed.count { it == '\n' } + 1
+                }
                 val needsFold = !static && codeLineCount > 5
                 // 真特长代码：仅主动轮流式阶段默认折叠；与 >5 行即可手动折叠的主折叠机制区分，
                 // 普通长代码仍维持现状（历史默认折、主动轮展开），不被强制收起。
