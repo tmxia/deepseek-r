@@ -1706,7 +1706,7 @@ fun AssistantView(
                     enabled = msg.usage != null,
                     modifier = Modifier.size(32.dp),
                 ) {
-                    Icon(painterResource(R.drawable.ic_data), Strings.get("usageTitle"),
+                    Icon(painterResource(R.drawable.ic_usage_outline_20), Strings.get("usageTitle"),
                         tint = if (msg.usage != null) iconTint else iconTint.copy(alpha = 0.4f),
                         modifier = Modifier.size(17.dp))
                 }

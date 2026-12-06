@@ -68,6 +68,7 @@ class DeepSeekApp : Application() {
                 applicationContext,
                 R.drawable.ic_chevron_right,
                 R.drawable.ic_data,
+                R.drawable.ic_usage_outline_20,
                 R.drawable.ic_globe_lang,
                 R.drawable.ic_light,
                 R.drawable.ic_moon,
