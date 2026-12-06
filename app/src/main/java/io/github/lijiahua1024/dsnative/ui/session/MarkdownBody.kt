@@ -786,7 +786,10 @@ private fun RenderBlock(
                     val hidePreview = streaming && needsFold && collapsed
                     val highlightSource = when {
                         hidePreview -> ""
-                        needsFold && collapsed -> trimmedCode.lines().take(5).joinToString("\n")
+                        // 预览只需前 5 行：lineSequence 惰性取行，避免折叠态对整段 30KB 代码
+                        // 先 lines() 建成整份行列表再截取。
+                        needsFold && collapsed -> trimmedCode.lineSequence().take(5)
+                            .joinToString("\n") { it.trimEnd('\r') }
                         else -> trimmedCode
                     }
 
