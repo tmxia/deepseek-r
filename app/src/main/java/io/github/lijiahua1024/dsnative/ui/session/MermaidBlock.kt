@@ -251,29 +251,43 @@ fun MermaidCodeBlock(
             Spacer(Modifier.weight(1f))
 
             if (tab == 0 && measuredLayout != null) {
-                MermaidHeaderAction(
-                    iconRes = R.drawable.ic_download,
-                    label = Strings.get("mermaidSave"),
-                    tint = actionTint,
+                IconButton(
                     onClick = { exportDiagramToGallery() },
-                )
-                Spacer(Modifier.width(14.dp))
-                MermaidHeaderAction(
-                    iconRes = R.drawable.ic_fullscreen,
-                    label = Strings.get("mermaidFullscreen"),
-                    tint = actionTint,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_download),
+                        contentDescription = Strings.get("mermaidSave"),
+                        tint = actionTint,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+                IconButton(
                     onClick = { openFullscreen() },
-                )
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_fullscreen),
+                        contentDescription = Strings.get("mermaidFullscreen"),
+                        tint = actionTint,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
             } else if (tab == 1) {
-                MermaidHeaderAction(
-                    iconRes = R.drawable.ic_copy,
-                    label = Strings.get("copy"),
-                    tint = actionTint,
+                IconButton(
                     onClick = {
                         clipboard.setText(AnnotatedString(literal))
                         DsToast.show(Strings.get("copied"))
                     },
-                )
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_copy),
+                        contentDescription = Strings.get("copy"),
+                        tint = actionTint,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
             }
         }
 
@@ -393,35 +407,6 @@ private fun MermaidSegTab(
             fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             color = if (selected) activeColor else inactiveColor,
-        )
-    }
-}
-
-@Composable
-private fun MermaidHeaderAction(
-    iconRes: Int,
-    label: String,
-    tint: Color,
-    onClick: () -> Unit,
-) {
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = label,
-            tint = tint,
-            modifier = Modifier.size(15.dp),
-        )
-        Spacer(Modifier.width(4.dp))
-        Text(
-            text = label,
-            fontSize = 13.sp,
-            color = tint,
         )
     }
 }
