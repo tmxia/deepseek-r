@@ -2016,7 +2016,6 @@ private fun layoutXyChart(
     density: Density,
 ): MeasuredMermaidDiagram {
     val d = density.density
-    val slotW = 64f * d
     val pad = 16f * d
     val leftPad = 46f * d
     val rightPad = 12f * d
@@ -2041,6 +2040,13 @@ private fun layoutXyChart(
     val titleStyle = TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     val axisStyle = TextStyle(color = p.edge, fontSize = 11.sp)
     val labelStyle = TextStyle(color = p.text, fontSize = 11.sp)
+
+    val labelLayouts = labels.map { lab ->
+        measurer.measure(AnnotatedString(lab), labelStyle)
+    }
+    val maxLabelW = (labelLayouts.maxOfOrNull { it.size.width } ?: 0).toFloat()
+    // 槽位保底 64dp，并按最长类别标签加宽，避免 x 轴名称被省略号截断。
+    val slotW = max(64f * d, maxLabelW + 16f * d)
 
     val titleLayout = chart.title?.let { measurer.measure(AnnotatedString(it), titleStyle) }
     val topPad = (titleLayout?.let { it.size.height + 10f * d } ?: 0f) +
@@ -2067,18 +2073,6 @@ private fun layoutXyChart(
     // 负值柱形专用暖色，与正值分类色区分。
     val negativeBarColor = Color(0xFFE57373)
     fun seriesColor(i: Int) = seriesColors[i % seriesColors.size]
-
-    val labelLayouts = labels.map { lab ->
-        val tl = measurer.measure(AnnotatedString(lab), labelStyle)
-        if (tl.size.width <= slotW - 8f * d) tl
-        else {
-            var cut = lab
-            while (cut.isNotEmpty() &&
-                measurer.measure(AnnotatedString("$cut…"), labelStyle).size.width > slotW - 8f * d
-            ) cut = cut.dropLast(1)
-            measurer.measure(AnnotatedString(if (cut.isEmpty()) "…" else "$cut…"), labelStyle)
-        }
-    }
 
     val legendItems = chart.series.mapIndexedNotNull { idx, s ->
         if (s.name.isNullOrBlank()) null else s.name to idx
