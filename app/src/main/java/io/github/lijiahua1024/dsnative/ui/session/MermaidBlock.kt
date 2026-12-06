@@ -1949,22 +1949,26 @@ private fun layoutPie(
         Color(0xFFF3E5F5),
     )
     val total = pie.slices.sumOf { it.value.toDouble() }.toFloat().coerceAtLeast(1f)
-    val titleLayout = pie.title?.let {
-        measurer.measure(AnnotatedString(it), TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold))
-    }
     val legendLayouts = pie.slices.map { s ->
         val pct = ((s.value / total) * 100f).roundToInt()
         measurer.measure(AnnotatedString("${s.label} ($pct%)"), TextStyle(color = p.text, fontSize = 12.5f.sp))
     }
     val pad = 16f * d
     val radius = 78f * d
-    val titleH = titleLayout?.let { it.size.height + 14f * d } ?: 0f
     val legendW = (legendLayouts.maxOfOrNull { it.size.width } ?: 0) + 28f * d
     val legendH = legendLayouts.sumOf { it.size.height + (8f * d).roundToInt() }.toFloat()
     val bodyH = max(radius * 2f, legendH)
-    val pieBaseW = pad * 2 + radius * 2 + 24f * d + legendW
-    val pieTitleW = (titleLayout?.size?.width ?: 0).toFloat()
-    val totalW = maxOf(pieBaseW, pieTitleW + pad * 2)
+    val bodyW = radius * 2 + 24f * d + legendW
+    // 标题固定字号，在正文宽度内自动换行；画布宽度仍由正文决定，避免整体被缩放。
+    val titleLayout = pie.title?.let {
+        measurer.measure(
+            AnnotatedString(it),
+            TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+            constraints = Constraints(maxWidth = bodyW.roundToInt()),
+        )
+    }
+    val titleH = titleLayout?.let { it.size.height + 14f * d } ?: 0f
+    val totalW = pad * 2 + bodyW
     val totalH = pad * 2 + titleH + bodyH
 
     return MeasuredMermaidDiagram(totalW, totalH) {
@@ -2050,15 +2054,18 @@ private fun layoutXyChart(
     // 槽位保底 64dp，并按最长类别标签加宽，避免 x 轴名称被省略号截断。
     val slotW = max(64f * d, maxLabelW + 16f * d)
 
-    val titleLayout = chart.title?.let { measurer.measure(AnnotatedString(it), titleStyle) }
-    val topPad = (titleLayout?.let { it.size.height + 10f * d } ?: 0f) +
-        if (chart.yLabel != null) 16f * d else 0f
-
     val plotW = nCat * slotW
     val baseW = pad * 2 + leftPad + rightPad + plotW
-    val titleW = (titleLayout?.size?.width ?: 0).toFloat()
-    // 画布保底容纳绘图区，并按标题宽度加宽，避免长标题左右被裁切。
-    val totalW = maxOf(baseW, titleW + pad * 2)
+    // 标题固定字号，在绘图区宽度内自动换行；画布宽度仍由绘图区决定，避免整体被缩放。
+    val titleLayout = chart.title?.let {
+        measurer.measure(
+            AnnotatedString(it), titleStyle,
+            constraints = Constraints(maxWidth = plotW.roundToInt()),
+        )
+    }
+    val topPad = (titleLayout?.let { it.size.height + 10f * d } ?: 0f) +
+        if (chart.yLabel != null) 16f * d else 0f
+    val totalW = baseW
     val totalH = pad * 2 + topPad + plotH + bottomPad
 
     fun yToPy(v: Float): Float = pad + topPad + plotH * (1f - (v - yMin) / span)
