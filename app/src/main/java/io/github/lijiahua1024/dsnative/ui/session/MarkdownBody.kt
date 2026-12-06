@@ -1064,8 +1064,6 @@ internal data class ExtractedTableData(
     val headerRows: List<List<TableCell>>,
     val bodyRows: List<List<TableCell>>,
     val columnCount: Int,
-    val markdownCopy: String,
-    val csvText: String,
 )
 
 /** 根层全屏覆盖层承载的内容：代码块或表格。由深层卡片经 [LocalFullscreenHost] 上报，挂在主窗口树内渲染，复用主窗口 EdgeToEdge。 */
@@ -1133,22 +1131,35 @@ private fun collectTableData(table: TableBlock): ExtractedTableData {
     }
     val allRows = headers + body
     val colCount = allRows.maxOfOrNull { it.size } ?: 0
+    return ExtractedTableData(headers, body, colCount)
+}
+
+/** 复制为 Markdown 表格：点击复制时才现算，避免流式期每帧对全部单元格跑纯文本拼接。 */
+private fun buildTableMarkdown(data: ExtractedTableData): String {
     val mdSb = StringBuilder()
-    headers.forEach { row ->
+    data.headerRows.forEach { row ->
         mdSb.append("| ").append(row.joinToString(" | ") { nodePlainText(it) }).append(" |\n")
-        if (colCount > 0) mdSb.append("| ").append((0 until colCount).joinToString(" | ") { "---" }).append(" |\n")
+        if (data.columnCount > 0) {
+            mdSb.append("| ").append((0 until data.columnCount).joinToString(" | ") { "---" }).append(" |\n")
+        }
     }
-    body.forEach { row ->
+    data.bodyRows.forEach { row ->
         mdSb.append("| ").append(row.joinToString(" | ") { nodePlainText(it) }).append(" |\n")
     }
+    return mdSb.toString().trimEnd()
+}
+
+/** 导出 CSV：点击导出时才现算，含逗号/引号/换行的单元格按 RFC4180 转义。 */
+private fun buildTableCsv(data: ExtractedTableData): String {
     val csvSb = StringBuilder()
-    allRows.forEach { row ->
+    (data.headerRows + data.bodyRows).forEach { row ->
         csvSb.append(row.joinToString(",") { cell ->
             val raw = nodePlainText(cell)
-            if (raw.contains(',') || raw.contains('"') || raw.contains('\n')) "\"${raw.replace("\"", "\"\"")}\"" else raw
+            if (raw.contains(',') || raw.contains('"') || raw.contains('\n'))
+                "\"${raw.replace("\"", "\"\"")}\"" else raw
         }).append('\n')
     }
-    return ExtractedTableData(headers, body, colCount, mdSb.toString().trimEnd(), csvSb.toString())
+    return csvSb.toString()
 }
 
 private fun exportTableCsv(context: android.content.Context, csv: String): Boolean {
@@ -1233,7 +1244,7 @@ private fun RenderTable(
                 androidx.compose.material3.IconButton(
                     onClick = {
                         (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                            .setPrimaryClip(android.content.ClipData.newPlainText("table", data.markdownCopy))
+                            .setPrimaryClip(android.content.ClipData.newPlainText("table", buildTableMarkdown(data)))
                         io.github.lijiahua1024.dsnative.ui.session.DsToast.show(Strings.get("copied"))
                     },
                     modifier = Modifier.size(34.dp),
@@ -1247,7 +1258,7 @@ private fun RenderTable(
                 }
                 androidx.compose.material3.IconButton(
                     onClick = {
-                        val ok = exportTableCsv(ctx, data.csvText)
+                        val ok = exportTableCsv(ctx, buildTableCsv(data))
                         io.github.lijiahua1024.dsnative.ui.session.DsToast.show(
                             Strings.get(if (ok) "tableExported" else "tableExportFailed"),
                         )
@@ -1569,7 +1580,7 @@ private fun TableFullscreenPage(
                 onClick = {
                     (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                         as android.content.ClipboardManager)
-                        .setPrimaryClip(android.content.ClipData.newPlainText("table", data.markdownCopy))
+                        .setPrimaryClip(android.content.ClipData.newPlainText("table", buildTableMarkdown(data)))
                     toast = Strings.get("copied")
                 },
                 tint = c.labelSecondary,
@@ -1578,7 +1589,7 @@ private fun TableFullscreenPage(
             )
             FullscreenIconButton(
                 onClick = {
-                    val ok = exportTableCsv(ctx, data.csvText)
+                    val ok = exportTableCsv(ctx, buildTableCsv(data))
                     toast = Strings.get(if (ok) "tableExported" else "tableExportFailed")
                 },
                 tint = c.labelSecondary,
