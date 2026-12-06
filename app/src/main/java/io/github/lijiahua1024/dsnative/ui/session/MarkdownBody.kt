@@ -1459,6 +1459,34 @@ internal fun FullscreenOverlay(content: FullscreenContent, onDismiss: () -> Unit
     }
 }
 
+// 高亮 AnnotatedString 按行切片：保留落在每行范围内的 spanStyle 并平移到行内偏移，
+// 供全屏代码页逐行成对渲染行号与代码，避免行号列与整段代码列分离测量时脱节。
+internal fun AnnotatedString.sliceCodeRange(start: Int, end: Int): AnnotatedString {
+    if (start >= end) return AnnotatedString("")
+    val spans = spanStyles.mapNotNull { r ->
+        val s = maxOf(r.start, start)
+        val e = minOf(r.end, end)
+        if (s < e) AnnotatedString.Range<SpanStyle>(
+            item = r.item, start = s - start, end = e - start, tag = r.tag,
+        ) else null
+    }
+    return AnnotatedString(text.substring(start, end), spanStyles = spans)
+}
+
+internal fun AnnotatedString.splitCodeLines(): List<AnnotatedString> {
+    val out = ArrayList<AnnotatedString>()
+    var start = 0
+    val t = text
+    for (idx in t.indices) {
+        if (t[idx] == '\n') {
+            out.add(sliceCodeRange(start, idx))
+            start = idx + 1
+        }
+    }
+    out.add(sliceCodeRange(start, t.length))
+    return out
+}
+
 @Composable
 private fun CodeFullscreenPage(
     code: String,
@@ -1471,6 +1499,7 @@ private fun CodeFullscreenPage(
     val hScroll = rememberScrollState()
     val highlighted = remember(code, c.dark, lang) { getHighlighted(code, c, lang) }
     val lines = remember(code) { code.split('\n') }
+    val lineAnnot = remember(highlighted) { highlighted.splitCodeLines() }
     var toast by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(1800); toast = null } }
 
@@ -1495,25 +1524,27 @@ private fun CodeFullscreenPage(
                     .horizontalScroll(hScroll)
                     .padding(horizontal = 14.dp, vertical = 14.dp),
             ) {
-                Column(Modifier.padding(end = 12.dp)) {
-                    lines.forEachIndexed { i, _ ->
-                        Text(
-                            "${i + 1}",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 13.sp, lineHeight = 22.sp,
-                            color = c.labelTertiary,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                            modifier = Modifier.widthIn(min = 24.dp),
-                        )
-                    }
-                }
                 Column {
-                    Text(
-                        highlighted,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp, lineHeight = 22.sp,
-                        style = cssLeading,
-                    )
+                    lines.forEachIndexed { i, line ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${i + 1}",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 13.sp, lineHeight = 22.sp,
+                                color = c.labelTertiary,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                                modifier = Modifier.widthIn(min = 24.dp),
+                            )
+                            val rowAnnot = lineAnnot.getOrElse(i) { AnnotatedString(line) }
+                            Text(
+                                if (rowAnnot.text.isEmpty()) AnnotatedString(" ") else rowAnnot,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 13.sp, lineHeight = 22.sp,
+                                style = cssLeading,
+                                modifier = Modifier.padding(start = 12.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
