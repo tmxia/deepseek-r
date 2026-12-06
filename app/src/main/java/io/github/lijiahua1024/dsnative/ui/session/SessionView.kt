@@ -1599,21 +1599,21 @@ fun AssistantView(
                 // ref .bottom for an error reply: copy + regenerate icons only
                 Row(Modifier.padding(top = 12.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     val clipboard = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     IconButton({
                         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("reply",
                             msg.error?.let { errorText(it) } ?: Strings.get("unknownError")))
                         DsToast.show(Strings.get("copied"))
                     }, modifier = Modifier.size(32.dp)) {
-                        Icon(painterResource(R.drawable.ic_copy), Strings.get("copy"), tint = c.labelTertiary, modifier = Modifier.size(14.dp))
+                        Icon(painterResource(R.drawable.ic_copy), Strings.get("copy"), tint = c.labelTertiary, modifier = Modifier.size(17.dp))
                     }
                     Spacer(Modifier.weight(1f))
                 IconButton({
                     if (chatStore.canContinueReply(msg)) chatStore.continueReply(sessionId, msg.id)
                     else chatStore.regenerateReply(sessionId, msg.id)
                 }, modifier = Modifier.size(32.dp)) {
-                        Icon(painterResource(R.drawable.ic_refresh), null, tint = c.labelTertiary, modifier = Modifier.size(14.dp))
+                        Icon(painterResource(R.drawable.ic_refresh), null, tint = c.labelTertiary, modifier = Modifier.size(17.dp))
                     }
                 }
             }
@@ -1623,7 +1623,7 @@ fun AssistantView(
             Row(Modifier.fillMaxWidth().offset(x = (-6).dp).padding(top = 8.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Row(modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                 val clipboard = remember(ctx) {
                     ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -1637,7 +1637,7 @@ fun AssistantView(
                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("reply", txt))
                     DsToast.show(Strings.get("copied"))
                 }, modifier = Modifier.size(32.dp)) {
-                    Icon(painterResource(R.drawable.ic_copy), Strings.get("copy"), tint = c.labelTertiary, modifier = Modifier.size(14.dp))
+                    Icon(painterResource(R.drawable.ic_copy), Strings.get("copy"), tint = c.labelTertiary, modifier = Modifier.size(17.dp))
                 }
                 val liked = msg.reaction == "like"
                 val disliked = msg.reaction == "dislike"
@@ -1651,7 +1651,7 @@ fun AssistantView(
                         painterResource(if (liked) R.drawable.ic_thumb_up_filled else R.drawable.ic_thumb_up),
                                 Strings.get("like"),
                                 tint = if (liked) c.brandText else iconTint,
-                                modifier = Modifier.size(14.dp),
+                                modifier = Modifier.size(17.dp),
                     )
                 }
                 IconButton(
@@ -1667,7 +1667,7 @@ fun AssistantView(
                         painterResource(if (disliked) R.drawable.ic_thumb_down_filled else R.drawable.ic_thumb_down),
                         Strings.get("dislike"),
                         tint = if (disliked) c.brandText else iconTint,
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.size(17.dp),
                     )
                 }
                 run {
@@ -1691,7 +1691,7 @@ fun AssistantView(
                                 io.github.lijiahua1024.dsnative.data.ReadAloud.Status.PLAYING)
                         } else {
                             Icon(painterResource(R.drawable.ic_speaker), Strings.get("ttsPlay"),
-                                tint = iconTint, modifier = Modifier.size(14.dp))
+                                tint = iconTint, modifier = Modifier.size(17.dp))
                         }
                     }
                 }
@@ -1699,7 +1699,7 @@ fun AssistantView(
                     onClick = onShare,
                     modifier = Modifier.size(32.dp),
                 ) {
-                    Icon(painterResource(R.drawable.ic_share), Strings.get("share"), tint = iconTint, modifier = Modifier.size(14.dp))
+                    Icon(painterResource(R.drawable.ic_share), Strings.get("share"), tint = iconTint, modifier = Modifier.size(17.dp))
                 }
                 IconButton(
                     onClick = { onOpenBill(msg) },
@@ -1708,11 +1708,11 @@ fun AssistantView(
                 ) {
                     Icon(painterResource(R.drawable.ic_data), Strings.get("usageTitle"),
                         tint = if (msg.usage != null) iconTint else iconTint.copy(alpha = 0.4f),
-                        modifier = Modifier.size(14.dp))
+                        modifier = Modifier.size(17.dp))
                 }
                 Spacer(Modifier.weight(1f))
                 IconButton({ chatStore.regenerateReply(sessionId, msg.id) }, modifier = Modifier.size(32.dp)) {
-                    Icon(painterResource(R.drawable.ic_refresh), Strings.get("regenerate"), tint = iconTint, modifier = Modifier.size(14.dp))
+                    Icon(painterResource(R.drawable.ic_refresh), Strings.get("regenerate"), tint = iconTint, modifier = Modifier.size(17.dp))
                 }
                 }
                 // ref .continueButton：outlined s（h32 pill 1px l2 border 14/22 w400），margin-left:auto
