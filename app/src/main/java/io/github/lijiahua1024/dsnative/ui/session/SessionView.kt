@@ -2136,7 +2136,8 @@ internal fun chunkMarkdownText(text: String, maxChars: Int = CHUNK_TARGET_CHARS)
     // 表格连续行整体视为不可切分单元：若在表格中部切断，后一块缺表头/分隔行，
     // 单独解析不会被识别为表格，整段退化成裸露 | 竖线的普通段落。
     var inTable = false
-    for (line in text.split('\n')) {
+    // 用 lineSequence 惰性逐行，避免长正文每帧 split('\n') 一次性建成整份行列表数组。
+    for (line in text.lineSequence()) {
         val trimmed = line.trimStart()
         val fenceCh = when {
             trimmed.startsWith("```") -> '`'
