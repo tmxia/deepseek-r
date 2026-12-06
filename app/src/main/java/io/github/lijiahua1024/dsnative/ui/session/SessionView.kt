@@ -1599,7 +1599,7 @@ fun AssistantView(
                 // ref .bottom for an error reply: copy + regenerate icons only
                 Row(Modifier.padding(top = 12.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     val clipboard = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     IconButton({
                         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("reply",
@@ -1623,7 +1623,7 @@ fun AssistantView(
             Row(Modifier.fillMaxWidth().offset(x = (-6).dp).padding(top = 8.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Row(modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                 val clipboard = remember(ctx) {
                     ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -1651,7 +1651,7 @@ fun AssistantView(
                         painterResource(if (liked) R.drawable.ic_thumb_up_filled else R.drawable.ic_thumb_up),
                                 Strings.get("like"),
                                 tint = if (liked) c.brandText else iconTint,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(14.dp),
                     )
                 }
                 IconButton(
@@ -1667,7 +1667,7 @@ fun AssistantView(
                         painterResource(if (disliked) R.drawable.ic_thumb_down_filled else R.drawable.ic_thumb_down),
                         Strings.get("dislike"),
                         tint = if (disliked) c.brandText else iconTint,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(14.dp),
                     )
                 }
                 run {
@@ -1699,7 +1699,7 @@ fun AssistantView(
                     onClick = onShare,
                     modifier = Modifier.size(32.dp),
                 ) {
-                    Icon(painterResource(R.drawable.ic_share), Strings.get("share"), tint = iconTint, modifier = Modifier.size(18.dp))
+                    Icon(painterResource(R.drawable.ic_share), Strings.get("share"), tint = iconTint, modifier = Modifier.size(14.dp))
                 }
                 IconButton(
                     onClick = { onOpenBill(msg) },
@@ -1708,7 +1708,7 @@ fun AssistantView(
                 ) {
                     Icon(painterResource(R.drawable.ic_data), Strings.get("usageTitle"),
                         tint = if (msg.usage != null) iconTint else iconTint.copy(alpha = 0.4f),
-                        modifier = Modifier.size(18.dp))
+                        modifier = Modifier.size(14.dp))
                 }
                 Spacer(Modifier.weight(1f))
                 IconButton({ chatStore.regenerateReply(sessionId, msg.id) }, modifier = Modifier.size(32.dp)) {
