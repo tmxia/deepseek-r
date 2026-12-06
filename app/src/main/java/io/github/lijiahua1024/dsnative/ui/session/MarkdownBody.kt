@@ -199,7 +199,7 @@ private fun citeContent(c: io.github.lijiahua1024.dsnative.theme.DsColors): Map<
     }
 }
 
-private data class ParsedMarkdownChunk(
+internal data class ParsedMarkdownChunk(
     val source: String,
     val tokens: Map<Int, ExtractedMathToken>,
     val blocks: List<Node>,
@@ -270,6 +270,37 @@ internal fun addedHasNewMarkup(prevText: String, rawChunk: String): Boolean {
     return false
 }
 
+// 流式期对整片就是一道未闭合围栏代码块的尾片，跳过 commonmark 解析，直接构造
+// 轻量代码块节点。代码块内部本就不解析 markdown，节点只需保留原文与语言；围栏一旦
+// 闭合、出现第二道围栏（嵌套），或首行不是围栏，返回 null 回退完整解析。
+internal fun tryBuildOpenFenceChunk(raw: String): ParsedMarkdownChunk? {
+    val lines = raw.split('\n')
+    if (lines.isEmpty()) return null
+    val first = lines[0].trimStart()
+    val fenceChar = when {
+        first.startsWith("```") -> '`'
+        first.startsWith("~~~") -> '~'
+        else -> return null
+    }
+    val fenceMarkLen = first.takeWhile { it == fenceChar }.length
+    var fenceLines = 0
+    for (line in lines) {
+        val t = line.trimStart()
+        if (t.startsWith("```") || t.startsWith("~~~")) fenceLines++
+    }
+    // 仅整片只有这一道开启围栏（未闭合、无嵌套）才介入；其余情况走完整 parse。
+    if (fenceLines != 1) return null
+    val info = first.substring(fenceMarkLen).trim()
+    val literal = lines.drop(1).joinToString("\n")
+    val block = FencedCodeBlock().apply {
+        setFenceCharacter(fenceChar.toString())
+        setOpeningFenceLength(fenceMarkLen)
+        setInfo(info)
+        setLiteral(literal)
+    }
+    return ParsedMarkdownChunk(raw, emptyMap(), listOf(block))
+}
+
 private fun getParsedMarkdownChunk(rawChunk: String, streaming: Boolean): ParsedMarkdownChunk {
     synchronized(markdownChunkCache) {
         markdownChunkCache.get(rawChunk)?.let {
@@ -291,6 +322,12 @@ private fun getParsedMarkdownChunk(rawChunk: String, streaming: Boolean): Parsed
                 FrameTrace.record("mdReuse", 1L)
                 return prevParsed
             }
+        }
+        // 开放围栏尾片：跳过 commonmark，轻量构造代码块节点。每帧原文都在变长，
+        // 不入 LRU，按原文重建即可；围栏闭合后下一帧 fenceLines!=1 自动回退完整 parse。
+        tryBuildOpenFenceChunk(rawChunk)?.let {
+            FrameTrace.record("mdOpenFence", 1L)
+            return it
         }
     }
     FrameTrace.record("mdCacheMiss", 1L)
@@ -329,7 +366,11 @@ private fun isUnsafeContinuationStart(line: String): Boolean {
 
 
 internal fun splitMarkdownChunks(input: String): List<String> {
-    if (input.length < 400 || input.contains("]:")) return listOf(input)
+    if (input.length < 400) return listOf(input)
+    // 含引用式链接定义 [id]: url 时，不在闭合正文内部做段落硬切，避免引用定义被切断；
+    // 开放围栏/公式尾片仍按边界独立成片（围栏边界不会切到引用定义），代码内容里的
+    // ]: 片段也不再误伤整片回落。
+    val hasRefDef = input.contains("]:")
     val chunks = ArrayList<String>()
     var chunkStart = 0
     var i = 0
@@ -374,7 +415,7 @@ internal fun splitMarkdownChunks(input: String): List<String> {
                 inMath = !inMath
             }
         }
-        if (line.isBlank() && !inMath && nl >= 0) {
+        if (line.isBlank() && !inMath && nl >= 0 && !hasRefDef) {
             val nextStart = nl + 1
             if (nextStart < input.length && nextStart - chunkStart >= 280) {
                 val nextNl = input.indexOf('\n', nextStart).let { if (it < 0) input.length else it }
