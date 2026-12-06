@@ -233,7 +233,7 @@ fun SessionView(
             ) {
                 Icon(
                     painterResource(if (autoRead || reading) R.drawable.ic_sound else R.drawable.ic_sound_muted),
-                    Strings.get("autoRead"), tint = c.labelPrimary, modifier = Modifier.size(24.dp))
+                    Strings.get("autoRead"), tint = c.labelPrimary, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(4.dp))
             Box(
@@ -248,7 +248,7 @@ fun SessionView(
                 ),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(R.drawable.ic_new_chat), Strings.get("newChat"), tint = c.labelPrimary, modifier = Modifier.size(24.dp))
+                Icon(painterResource(R.drawable.ic_new_chat), Strings.get("newChat"), tint = c.labelPrimary, modifier = Modifier.size(20.dp))
             }
         }
 
@@ -1214,13 +1214,13 @@ fun UserBubble(
                                         }
                                         collapsed = !collapsed
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                    .padding(horizontal = 3.dp, vertical = 2.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     painterResource(R.drawable.ic_chevron_down_14), null,
                                     tint = c.labelSecondary,
-                                    modifier = Modifier.size(11.dp).rotate(if (collapsed) 0f else 180f),
+                                    modifier = Modifier.size(18.dp).rotate(if (collapsed) 0f else 180f),
                                 )
                             }
                         }
