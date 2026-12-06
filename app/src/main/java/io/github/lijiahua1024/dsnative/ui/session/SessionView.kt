@@ -1218,9 +1218,9 @@ fun UserBubble(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    painterResource(R.drawable.ic_chevron_right), null,
+                                    painterResource(R.drawable.ic_chevron_down_14), null,
                                     tint = c.labelSecondary,
-                                    modifier = Modifier.size(11.dp).rotate(if (collapsed) 90f else 270f),
+                                    modifier = Modifier.size(11.dp).rotate(if (collapsed) 0f else 180f),
                                 )
                             }
                         }

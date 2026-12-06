@@ -859,9 +859,9 @@ private fun RenderBlock(
                         ) {
                             androidx.compose.material3.Icon(
                                 androidx.compose.ui.res.painterResource(
-                                    io.github.lijiahua1024.dsnative.R.drawable.ic_chevron_right),
+                                    io.github.lijiahua1024.dsnative.R.drawable.ic_chevron_down_14),
                                 null, tint = c.labelSecondary,
-                                modifier = Modifier.size(11.dp).rotate(if (collapsed) 90f else 270f),
+                                modifier = Modifier.size(11.dp).rotate(if (collapsed) 0f else 180f),
                             )
                         }
                     }
