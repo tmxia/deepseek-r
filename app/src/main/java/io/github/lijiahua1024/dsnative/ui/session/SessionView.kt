@@ -104,16 +104,6 @@ private const val FULLWIDTH_RIGHT_CHARS = "）)」』》】］〉｝]}"
  */
 private enum class ViewportMode { Follow, Held }
 
-// 会话拓扑指纹：只取链关系字段（根 id、每条 id/parentId/selectedChildId）。
-// 末条 blocks/text/thinking 等内容刷新不改变拓扑，用它做记忆键可避免可见链与兄弟映射随每次
-// flush 重算；版本切换、分支追加会改变对应字段，指纹随之变化，派生照常刷新。
-private data class TopoLink(val id: String, val parentId: String?, val childId: String?)
-private data class SessionTopo(val rootMessageId: String?, val links: List<TopoLink>)
-
-private fun sessionTopo(session: Session?): SessionTopo? = session?.let { s ->
-    SessionTopo(s.rootMessageId, s.messages.map { TopoLink(it.id, it.parentId, it.selectedChildId) })
-}
-
 internal fun thinkArrowGap(title: String): androidx.compose.ui.unit.Dp {
     val last = title.lastOrNull() ?: return THINK_ARROW_GAP
     return if (FULLWIDTH_RIGHT_CHARS.indexOf(last) >= 0) THINK_ARROW_GAP - FULLWIDTH_RIGHT_BEARING
@@ -262,8 +252,7 @@ fun SessionView(
             }
         }
 
-        val topo = sessionTopo(session)
-        val visible = remember(topo) { session?.let { visibleMessages(it) } ?: emptyList() }
+        val visible = remember(session) { session?.let { visibleMessages(it) } ?: emptyList() }
         val curVisible by rememberUpdatedState(visible)
         // 长会话分段加载：默认只挂载最近 HISTORY_PAGE_SIZE 条，往上游到顶部再补一批。
         // 此前是全量塞进 LazyColumn——虽然只组合可视区，但上千条消息对象连同它们的派生状态
@@ -272,7 +261,7 @@ fun SessionView(
         val windowStart = historyWindowStart(visible.size, loadedCount)
         val shown = if (windowStart == 0) visible else visible.subList(windowStart, visible.size)
         val curShown by rememberUpdatedState(shown)
-        val siblingIdsByParent = remember(topo) {
+        val siblingIdsByParent = remember(session?.messages) {
             val msgs = session?.messages ?: return@remember emptyMap()
             val map = HashMap<String?, MutableList<String>>()
             for (m in msgs) {
@@ -1475,11 +1464,7 @@ fun AssistantView(
     recomp[0]++
     FrameTrace.record("assistantRecomp", 1L, "n=${recomp[0]}")
     val ctx = LocalContext.current
-    // 来源只取自 Tool.payload 与 Text.citations；正文/思考文本增长不改变来源，
-    // 用这两组字段做记忆键，末条随 flush 重建 blocks 时不重跑来源提取与 json 解析。
-    val sourcesTools = msg.blocks.filterIsInstance<ReplyBlock.Tool>().map { it.payload }
-    val sourcesCites = msg.blocks.filterIsInstance<ReplyBlock.Text>().map { it.citations }
-    val sources = remember(sourcesTools, sourcesCites) {
+    val sources = remember(msg.blocks) {
         val t0 = System.nanoTime()
         val r = searchSources(msg.blocks)
         FrameTrace.record("srcSearch", System.nanoTime() - t0)
