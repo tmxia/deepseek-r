@@ -1962,7 +1962,9 @@ private fun layoutPie(
     val legendW = (legendLayouts.maxOfOrNull { it.size.width } ?: 0) + 28f * d
     val legendH = legendLayouts.sumOf { it.size.height + (8f * d).roundToInt() }.toFloat()
     val bodyH = max(radius * 2f, legendH)
-    val totalW = pad * 2 + radius * 2 + 24f * d + legendW
+    val pieBaseW = pad * 2 + radius * 2 + 24f * d + legendW
+    val pieTitleW = (titleLayout?.size?.width ?: 0).toFloat()
+    val totalW = maxOf(pieBaseW, pieTitleW + pad * 2)
     val totalH = pad * 2 + titleH + bodyH
 
     return MeasuredMermaidDiagram(totalW, totalH) {
@@ -2053,7 +2055,10 @@ private fun layoutXyChart(
         if (chart.yLabel != null) 16f * d else 0f
 
     val plotW = nCat * slotW
-    val totalW = pad * 2 + leftPad + rightPad + plotW
+    val baseW = pad * 2 + leftPad + rightPad + plotW
+    val titleW = (titleLayout?.size?.width ?: 0).toFloat()
+    // 画布保底容纳绘图区，并按标题宽度加宽，避免长标题左右被裁切。
+    val totalW = maxOf(baseW, titleW + pad * 2)
     val totalH = pad * 2 + topPad + plotH + bottomPad
 
     fun yToPy(v: Float): Float = pad + topPad + plotH * (1f - (v - yMin) / span)
