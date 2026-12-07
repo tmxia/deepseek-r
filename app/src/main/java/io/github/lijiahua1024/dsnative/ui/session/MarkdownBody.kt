@@ -1122,14 +1122,14 @@ private fun estimatedTextDp(s: String): Float {
     return w
 }
 
-/** 单元格内最长不可断片段（按空白与括号等分隔符切分，保留代码标识符内的 . _ -），作为代码标识符/长词的列宽依据；长段落不按整段量，避免逼出横滑。 */
+/** 单元格内最长不可断片段（按空白与括号等分隔符切分，保留数字千分位逗号、小数点、下划线、连字符），作为代码标识符/长词的列宽依据；长段落不按整段量，避免逼出横滑。 */
 private fun longestTokenDp(plain: String): Float {
     if (plain.isBlank()) return 0f
     var best = 0f
     var start = 0
     for (i in plain.indices) {
         val ch = plain[i]
-        if (ch.isWhitespace() || ch in "():,;[]{}<>/") {
+        if (ch.isWhitespace() || ch in "():;[]{}<>/") {
             if (i > start) best = maxOf(best, estimatedTextDp(plain.substring(start, i)))
             start = i + 1
         }
@@ -1344,7 +1344,7 @@ private fun RenderTableGrid(
         val padX = 14.dp
         val cellPad = padX * 2
 
-        // 每列需求宽（dp，含单元格水平 padding）：表头按整行，正文按最长不可断片段；中文段落列封顶，靠内部折行而非撑宽表。
+        // 每列需求宽（dp，含单元格水平 padding）：表头按整行；正文短内容按整串给足，超长段落回退最长不可断片段并封顶，靠内部折行而非撑宽表。
         val reqTextDp = remember(data) {
             val paragraphCap = 122f
             (0 until cols).map { col ->
@@ -1355,7 +1355,11 @@ private fun RenderTableGrid(
                 var bodyW = 0f
                 data.bodyRows.forEach { row ->
                     row.getOrNull(col)?.let {
-                        bodyW = maxOf(bodyW, minOf(longestTokenDp(nodePlainText(it)), paragraphCap))
+                        val plain = nodePlainText(it)
+                        val fullW = estimatedTextDp(plain)
+                        val cellW = if (fullW <= paragraphCap) fullW
+                        else minOf(longestTokenDp(plain), paragraphCap)
+                        bodyW = maxOf(bodyW, cellW)
                     }
                 }
                 maxOf(headW, bodyW)
