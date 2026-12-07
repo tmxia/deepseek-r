@@ -1109,6 +1109,35 @@ private fun listItemCount(node: Node): Int {
     return n
 }
 
+/** 估算单行文本在 13sp 下的 dp 宽度：CJK/全角按全宽，ASCII 按半宽。纯字符估算，不做 intrinsic 测量，规避最窄宽度下的越界崩溃。 */
+private fun estimatedTextDp(s: String): Float {
+    var w = 0f
+    for (ch in s) {
+        w += when {
+            ch.code >= 0x2E80 -> 13f
+            ch.isWhitespace() -> 3.5f
+            else -> 7.2f
+        }
+    }
+    return w
+}
+
+/** 单元格内最长不可断片段（按空白与括号等分隔符切分，保留代码标识符内的 . _ -），作为代码标识符/长词的列宽依据；长段落不按整段量，避免逼出横滑。 */
+private fun longestTokenDp(plain: String): Float {
+    if (plain.isBlank()) return 0f
+    var best = 0f
+    var start = 0
+    for (i in plain.indices) {
+        val ch = plain[i]
+        if (ch.isWhitespace() || ch in "():,;[]{}<>/") {
+            if (i > start) best = maxOf(best, estimatedTextDp(plain.substring(start, i)))
+            start = i + 1
+        }
+    }
+    if (start < plain.length) best = maxOf(best, estimatedTextDp(plain.substring(start)))
+    return best
+}
+
 private fun collectTableData(table: TableBlock): ExtractedTableData {
     val headers = ArrayList<List<TableCell>>()
     val body = ArrayList<List<TableCell>>()
@@ -1311,10 +1340,59 @@ private fun RenderTableGrid(
     val cols = data.columnCount.coerceAtLeast(1)
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val equalCol = maxWidth / cols
-        val colW = maxOf(116.dp, equalCol)
-        val needHScroll = colW * cols > maxWidth + 0.5.dp
         val rows = data.headerRows.map { true to it } + data.bodyRows.map { false to it }
+        val padX = 14.dp
+        val cellPad = padX * 2
+
+        // 每列需求宽（dp，含单元格水平 padding）：表头按整行，正文按最长不可断片段；中文段落列封顶，靠内部折行而非撑宽表。
+        val reqTextDp = remember(data) {
+            val paragraphCap = 122f
+            (0 until cols).map { col ->
+                var headW = 0f
+                data.headerRows.forEach { row ->
+                    row.getOrNull(col)?.let { headW = maxOf(headW, estimatedTextDp(nodePlainText(it))) }
+                }
+                var bodyW = 0f
+                data.bodyRows.forEach { row ->
+                    row.getOrNull(col)?.let {
+                        bodyW = maxOf(bodyW, minOf(longestTokenDp(nodePlainText(it)), paragraphCap))
+                    }
+                }
+                maxOf(headW, bodyW)
+            }
+        }
+        val indexCol = remember(data) {
+            (0 until cols).map { col ->
+                val head = data.headerRows.firstOrNull()?.getOrNull(col)
+                    ?.let { nodePlainText(it).trim() }.orEmpty()
+                if (head == "#" || head.equals("序号", true)) return@map true
+                val bodies = data.bodyRows.mapNotNull {
+                    it.getOrNull(col)?.let { cell -> nodePlainText(cell).trim() }
+                }
+                bodies.isNotEmpty() && bodies.all { it.matches(Regex("\\d+")) }
+            }
+        }
+        val colMin = indexCol.map { if (it) 40.dp else 56.dp }
+        val colMax = 220.dp
+        val reqWithPad = reqTextDp.map { it.dp + cellPad }
+        val totalMin = colMin.fold(0.dp) { a, b -> a + b }
+        val totalReq = reqWithPad.fold(0.dp) { a, b -> a + b }
+        val needHScroll = totalReq > maxWidth + 0.5.dp
+
+        // 非横滑：先给每列下限，剩余宽度按超出下限的需求比例分配；横滑：各列取需求宽并封顶单列上限。
+        val widths: List<androidx.compose.ui.unit.Dp> = if (needHScroll) {
+            reqWithPad.mapIndexed { i, r -> r.coerceIn(colMin[i], colMax) }
+        } else {
+            val spare = (maxWidth - totalMin).coerceAtLeast(0.dp)
+            val excess = reqWithPad.mapIndexed { i, r -> (r - colMin[i]).coerceAtLeast(0.dp) }
+            val totalExcess = excess.fold(0.dp) { a, b -> a + b }
+            if (totalExcess <= 0.dp) {
+                val even = spare / cols
+                colMin.map { it + even }
+            } else {
+                colMin.zip(excess) { m, e -> m + spare * (e / totalExcess) }
+            }
+        }
 
         Column(
             Modifier
@@ -1335,7 +1413,7 @@ private fun RenderTableGrid(
                         val cell = rowCells.getOrNull(colIdx)
                         Box(
                             Modifier
-                                .width(colW)
+                                .width(widths[colIdx])
                                 .padding(horizontal = 14.dp, vertical = 8.5.dp),
                             contentAlignment = Alignment.TopStart,
                         ) {
@@ -1365,7 +1443,7 @@ private fun RenderTableGrid(
                     }
                 }
                 if (rIdx < rows.lastIndex) {
-                    Box(Modifier.width(colW * cols).height(0.75.dp).background(gridColor))
+                    Box(Modifier.width(widths.fold(0.dp) { a, b -> a + b }).height(0.75.dp).background(gridColor))
                 }
             }
         }
