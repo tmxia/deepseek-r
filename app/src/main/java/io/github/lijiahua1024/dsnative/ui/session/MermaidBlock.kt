@@ -2130,7 +2130,7 @@ private fun layoutXyChart(
                 val fill = stroke.copy(alpha = 0.25f)
                 val cx = plotLeft + slot * ci
                 val bx = cx + groupPad + si * barW
-                val vPy = yToPy(maxOf(v, yMin))
+                val vPy = yToPy(maxOf(v, yMin)).coerceIn(plotTop, plotTop + plotH)
                 val barTop = minOf(vPy, baselineY)
                 val barH = (maxOf(vPy, baselineY) - barTop).coerceAtLeast(1f * d)
                 drawRect(fill, topLeft = Offset(bx, barTop), size = Size(barW * 0.92f, barH))
@@ -2141,9 +2141,26 @@ private fun layoutXyChart(
         val lineSeries = chart.series.filter { it.type == XySeriesType.LINE }
         lineSeries.forEachIndexed { li, series ->
             val stroke = seriesColor(barSeries.size + li)
+            val lineVals = series.values.filterNotNull()
+            // 柱/线量纲不同或线值越出显式 y 轴范围时，折线按自身值域归一到绘图带内，
+            // 避免点与连线穿出绘图区、压到标题与标签行；线值落在轴内时仍沿用全局轴，保持可比。
+            val overAxis = lineVals.any { it < yMin || it > yMax }
+            val lMin = lineVals.minOrNull() ?: yMin
+            val lMax = lineVals.maxOrNull() ?: yMax
+            val lSpan = (lMax - lMin).coerceAtLeast(0.0001f)
+            fun lineToPy(v: Float): Float {
+                val y = if (overAxis) {
+                    val inner = 0.08f
+                    val t = ((v - lMin) / lSpan).coerceIn(0f, 1f)
+                    plotTop + plotH * (1f - inner - t * (1f - 2 * inner))
+                } else {
+                    yToPy(v)
+                }
+                return y.coerceIn(plotTop, plotTop + plotH)
+            }
             val pts = series.values.mapIndexedNotNull { ci, v ->
                 if (v == null) null else ci to
-                    Offset(plotLeft + slot * ci + slot * 0.5f, yToPy(v))
+                    Offset(plotLeft + slot * ci + slot * 0.5f, lineToPy(v))
             }
             for (k in 1 until pts.size) {
                 drawLine(
