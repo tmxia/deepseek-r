@@ -143,6 +143,9 @@ fun SessionView(
     var restoreKey by remember { mutableStateOf<String?>(null) }
     // 版本切换刚发生标记：切换前已存锚点，重排后由还原协程回到切换处，阻止末条 id 变化触发回底。
     var versionSwitchPending by remember(session?.id) { mutableStateOf(false) }
+    // 版本切换锁定窗：从点击切换到还原协程落锚期间，粘性跟随协程不得回底，
+    // 否则回底与回锚两段滚动叠加，视口先被拽到底部再拉回切换处，表现为跳闪。
+    var versionSwitchLock by remember(session?.id) { mutableStateOf(false) }
     val foldController = remember {
         FoldAnchorController(
             save = { k, a -> bubbleAnchors[k] = a },
@@ -153,11 +156,14 @@ fun SessionView(
     // 切换回复版本前：记下当前列表锚点并挂起还原请求；重排后还原协程回到切换处，
     // versionSwitchPending 阻止「末条 id 变化」分支把视口拽回底部。
     val onBeforeSwitchVersion: () -> Unit = {
-        foldController.save(
-            "version",
-            listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset,
-        )
+        val anchor = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+        foldController.save("version", anchor)
         versionSwitchPending = true
+        versionSwitchLock = true
+        DebugLog.log("versionSwitch", "before anchor=(${anchor.first},${anchor.second}) " +
+            "total=${listState.layoutInfo.totalItemsCount} " +
+            "vis=${listState.layoutInfo.visibleItemsInfo.firstOrNull()?.index}.." +
+            "${listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index}")
         foldController.requestRestore("version")
     }
     var sourcesPanel by remember { mutableStateOf<List<Source>?>(null) }
@@ -582,6 +588,11 @@ fun SessionView(
                     "cur=(${listState.firstVisibleItemIndex},${listState.firstVisibleItemScrollOffset})")
                 a?.let { (idx, off) -> listState.restorePreExpandAnchor(idx, off) }
                 bubbleAnchors.remove(key)
+                if (key == "version") {
+                    versionSwitchLock = false
+                    DebugLog.log("versionSwitch", "restore done " +
+                        "cur=(${listState.firstVisibleItemIndex},${listState.firstVisibleItemScrollOffset})")
+                }
             }
             LaunchedEffect(session?.id) {
                 var lastPos = 0
@@ -649,7 +660,7 @@ fun SessionView(
                         }
                     }
                     wasAnswerLocked = answerLocked
-                    if (viewportMode == ViewportMode.Follow && !answerLocked && size > 0) {
+                    if (viewportMode == ViewportMode.Follow && !answerLocked && size > 0 && !versionSwitchLock) {
                         val info = listState.layoutInfo
                         // 末条下标一律以列表实际布局的条目数为准：窗口化后顶部可能多一条
                         // 「加载更早」行，用它去和 shown.size 比较会永远差 1，导致每帧都走
@@ -670,6 +681,8 @@ fun SessionView(
                             // 用户在历史轮手动展开/收起折叠区属于非增长且不在底部，
                             // 不强制拽回底部；视口交由折叠锚点还原与列表自然锚定处理，
                             // 否则收起后整块会被跳到底部，锚点还原协程也随条目滚出屏被中断。
+                            DebugLog.log("versionSwitch", "follow bottom nearBottom=$nearBottom grew=$grew " +
+                                "size=$size growth=$growth lock=$versionSwitchLock")
                             listState.scrollToItem(total - 1, Int.MAX_VALUE)
                         }
                     }
@@ -681,6 +694,7 @@ fun SessionView(
                 // 用户主动切换回复版本：锚点已在切换前存入还原协程，这里跳过回底，
                 // 视口保持在切换处，由还原协程把列表落回切换前位置。
                 if (versionSwitchPending) {
+                    DebugLog.log("versionSwitch", "lastId effect: pending skip bottom")
                     versionSwitchPending = false
                     bottomPositioned = true
                     return@LaunchedEffect
