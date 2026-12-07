@@ -1984,7 +1984,7 @@ private val KEYWORDS = setOf(
 )
 
 private val BOOLEANS = setOf("true", "false", "True", "False")
-private val CODE_TOKEN_RE = Regex("(\"([^\"\\\\]|\\\\.)*\"|'([^'\\\\]|\\\\.)*'|//[^\n]*|#[^\n]*|/\\*[\\s\\S]*?\\*/|\\b\\d+(\\.\\d+)?\\b|\\b[A-Za-z_][A-Za-z0-9_]*\\b)")
+internal val CODE_TOKEN_RE = Regex("(\"([^\"\\\\]|\\\\.)*\"|'([^'\\\\]|\\\\.)*'|(?<![\\w.:/])//[^\n]*|#[^\n]*|(?<![\\w./-])/\\*[\\s\\S]*?\\*/|\\b\\d+(\\.\\d+)?\\b|\\b[A-Za-z_][A-Za-z0-9_]*\\b)")
 
 // 代码高亮 AnnotatedString 跨实例缓存：产物为纯 SpanStyle 文本数据、不可变，
 // 回收重挂命中即免重复正则扫描与组装；键含明暗主题与语言。
