@@ -1463,6 +1463,7 @@ fun AssistantView(
     val recomp = remember { intArrayOf(0) }
     recomp[0]++
     FrameTrace.record("assistantRecomp", 1L, "n=${recomp[0]}")
+    FrameTrace.recordRecomp("assistant")
     val ctx = LocalContext.current
     val sources = remember(msg.blocks) {
         val t0 = System.nanoTime()

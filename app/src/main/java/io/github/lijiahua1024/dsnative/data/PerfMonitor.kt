@@ -74,11 +74,13 @@ object PerfMonitor {
         val avg = totalMs / frames
         val events = windowEvents.entries.sortedByDescending { it.value }
             .joinToString(",") { "${it.key}:${it.value}" }
+        val recomp = FrameTrace.drainRecomp().entries.joinToString(",") { "${it.key}=${it.value}" }
         DebugLog.log(
             tag,
             "frames=$frames avg=${fmt(avg)}ms max=${fmt(maxMs)}ms " +
                 "jank>24=$jank24 jank>32=$jank32" +
-                if (events.isNotEmpty()) " events=$events" else "",
+                if (events.isNotEmpty()) " events=$events" else "" +
+                if (recomp.isNotEmpty()) " recomp=$recomp" else "",
         )
         reset()
     }

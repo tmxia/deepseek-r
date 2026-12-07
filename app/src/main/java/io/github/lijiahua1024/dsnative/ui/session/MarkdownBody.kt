@@ -477,6 +477,7 @@ fun MarkdownBody(
     val recomp = remember { intArrayOf(0) }
     recomp[0]++
     FrameTrace.record("mdBodyRecomp", 1L, "n=${recomp[0]}")
+    FrameTrace.recordRecomp("mdBody")
     val recompT0 = System.nanoTime()
     val baseUriHandler = LocalUriHandler.current
     val linkCtx = androidx.compose.ui.platform.LocalContext.current

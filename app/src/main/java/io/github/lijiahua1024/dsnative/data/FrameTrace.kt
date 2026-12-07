@@ -20,6 +20,22 @@ object FrameTrace {
 
     private val heightAcc = ConcurrentHashMap<String, HeightAcc>()
 
+    // 重组计数不受 DebugLog 门控：静止长消息页面输入/视口变化时，需要直接看出消息条目
+    // 是否被连带重组，以区分「主线程组合重算」与「布局/绘制阶段 measure 重活」。
+    private val recompAcc = ConcurrentHashMap<String, Int>()
+
+    fun recordRecomp(node: String) {
+        recompAcc[node] = (recompAcc[node] ?: 0) + 1
+    }
+
+    /** 取出并清空本窗口内各节点重组次数，附进 perf 快照行。 */
+    fun drainRecomp(): Map<String, Int> {
+        val out = LinkedHashMap<String, Int>()
+        for ((k, v) in recompAcc) out[k] = v
+        recompAcc.clear()
+        return out
+    }
+
     // 达到该高度(px)即在 trace 里打预警，便于复抓时直接看到逼近越界的块；阈值取上限的一半。
     private const val HEIGHT_WARN_PX = 16000
 
