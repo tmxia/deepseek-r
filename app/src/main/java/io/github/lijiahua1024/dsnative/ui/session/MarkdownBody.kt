@@ -718,7 +718,7 @@ private fun RenderBlock(
                     val highlighted = remember(code, c.dark) { getHighlighted(code, c) }
                     Text(
                         highlighted,
-                        fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 22.sp,
+                        fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp,
                         style = cssLeading,
                         modifier = Modifier.fillMaxWidth()
                             .then(if (mScroll.maxValue > 0) Modifier.excludeFromDrawerGesture() else Modifier)
@@ -860,7 +860,7 @@ private fun RenderBlock(
                     if (hidePreview) {
                         Text(
                             Strings.get("codeGenerating"),
-                            fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 17.sp,
+                            fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp,
                             color = c.labelSecondary,
                             maxLines = 1,
                             modifier = Modifier
@@ -878,7 +878,7 @@ private fun RenderBlock(
                         } else {
                             Text(
                                 highlightedCode,
-                                fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 17.sp,
+                                fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp,
                                 style = cssLeading,
                                 maxLines = if (needsFold && collapsed) 5 else Int.MAX_VALUE,
                                 overflow = TextOverflow.Clip,
@@ -1645,7 +1645,7 @@ private fun InlineLazyCodeBlock(
 ) {
     val lineAnnot = remember(annotated) { annotated.splitCodeLines() }
     val maxH = with(androidx.compose.ui.platform.LocalDensity.current) {
-        (17.sp * CODE_INLINE_VISIBLE_LINES).toDp()
+        (20.sp * CODE_INLINE_VISIBLE_LINES).toDp()
     }
     Box(modifier.heightIn(max = maxH)) {
         LazyColumn(Modifier.fillMaxWidth()) {
@@ -1654,8 +1654,8 @@ private fun InlineLazyCodeBlock(
                 Text(
                     if (row.text.isEmpty()) AnnotatedString(" ") else row,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    lineHeight = 17.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
                     style = cssLeading,
                     maxLines = 1,
                     overflow = TextOverflow.Clip,
@@ -1709,7 +1709,7 @@ private fun CodeFullscreenPage(
                             Text(
                                 "${i + 1}",
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 13.sp, lineHeight = 22.sp,
+                                fontSize = 13.sp, lineHeight = 20.sp,
                                 color = c.labelTertiary,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.End,
                                 modifier = Modifier.widthIn(min = 24.dp),
@@ -1718,7 +1718,7 @@ private fun CodeFullscreenPage(
                             Text(
                                 if (rowAnnot.text.isEmpty()) AnnotatedString(" ") else rowAnnot,
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 13.sp, lineHeight = 22.sp,
+                                fontSize = 13.sp, lineHeight = 20.sp,
                                 style = cssLeading,
                                 modifier = Modifier.padding(start = 12.dp),
                             )
@@ -2152,36 +2152,138 @@ private fun appendHighlightTail(
     return AnnotatedString(code, spanStyles = prefixRanges + tailRanges)
 }
 
-// Atom One Light palette matching official DeepSeek code card (light + dark)
-private fun highlightCode(
+// Atom One Light/Dark palette matching official DeepSeek code card.
+internal class CodeColors(
+    val plain: Color,
+    val comment: Color,
+    val keyword: Color,
+    val function: Color,
+    val string: Color,
+    val number: Color,
+    val boolean: Color,
+    val property: Color,
+    val className: Color,
+)
+
+// 配色取自官方 APK 反编译的 hljs 双套色板（Atom One Light t90 / Atom One Dark s90），
+// 分类对齐 hljs token 名：root/comment/keyword/title.function_/string/number/attr/title.class_。
+internal fun codeColors(c: io.github.lijiahua1024.dsnative.theme.DsColors): CodeColors =
+    if (c.dark) CodeColors(
+        plain = Color(0xFFABB2BF), comment = Color(0xFF5C6370),
+        keyword = Color(0xFFC678DD), function = Color(0xFF61AEEE),
+        string = Color(0xFF98C379), number = Color(0xFFD19A66),
+        boolean = Color(0xFF61AEEE), property = Color(0xFFD19A66),
+        className = Color(0xFFE6C07B),
+    ) else CodeColors(
+        plain = Color(0xFF383A42), comment = Color(0xFFA0A1A7),
+        keyword = Color(0xFFA626A4), function = Color(0xFF4078F2),
+        string = Color(0xFF50A14F), number = Color(0xFF986801),
+        boolean = Color(0xFF4078F2), property = Color(0xFF986801),
+        className = Color(0xFF4078F2),
+    )
+
+private val YAML_KV_RE = Regex("^(\\s*)(\"[^\"]*\"|'[^']*'|[^:#]+?):(\\s*)(.*)$")
+private val YAML_LIST_RE = Regex("^(\\s*-\\s+)(.*)$")
+private val YAML_COMMENT_RE = Regex("^(\\s*)(#.*)$")
+private val NUMBER_RE = Regex("^-?\\d+(\\.\\d+)?$")
+private val YAML_BOOLEANS = setOf(
+    "true", "false", "yes", "no", "on", "off", "null", "~",
+    "True", "False", "Yes", "No", "On", "Off", "Null", "NULL",
+)
+
+// 标量值着色：引号串绿、布尔蓝、数字棕黄；非空裸标量按字符串绿（对齐官方 yaml/json 值着色），空值普通色。
+internal fun scalarColor(text: String, colors: CodeColors): Color {
+    val t = text.trim()
+    return when {
+        t.isEmpty() -> colors.plain
+        t.startsWith("\"") || t.startsWith("'") -> colors.string
+        t in YAML_BOOLEANS -> colors.boolean
+        NUMBER_RE.matches(t) -> colors.number
+        else -> colors.string
+    }
+}
+
+internal fun highlightCode(
     code: String,
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
     lang: String = "",
-): AnnotatedString = buildAnnotatedString {
-    val comment = if (c.dark) Color(0xFF8DA1B9) else Color(0xFFA0A1A7)
-    val keyword = if (c.dark) Color(0xFFE9AE7E) else Color(0xFFA626A4)
-    val function = if (c.dark) Color(0xFFC699E3) else Color(0xFF4078F2)
-    val string = if (c.dark) Color(0xFF91D076) else Color(0xFF50A14F)
-    val number = if (c.dark) Color(0xFFE6D37A) else Color(0xFF986801)
-    val className = if (c.dark) Color(0xFF6CB8E6) else Color(0xFF986801)
-    // ref pre[data-lang='yaml']：yaml 裸值整体按字符串绿着色
-    val isYaml = lang.trim().lowercase() in setOf("yaml", "yml")
-    val plain = if (isYaml) string else (if (c.dark) Color(0xFFE3EAF2) else Color(0xFF191B23))
+): AnnotatedString {
+    val colors = codeColors(c)
+    return when (lang.trim().lowercase()) {
+        "yaml", "yml" -> highlightYaml(code, colors)
+        "json" -> highlightJson(code, colors)
+        else -> highlightGeneric(code, colors)
+    }
+}
+
+// 通用语言：沿用 token 正则扫描，布尔独立蓝色，其余关键字/函数/类名/字符串/注释分类不变。
+internal fun highlightGeneric(code: String, colors: CodeColors): AnnotatedString = buildAnnotatedString {
     var i = 0
     for (m in CODE_TOKEN_RE.findAll(code)) {
-        if (m.range.first > i) withStyle(SpanStyle(color = plain)) { append(code.substring(i, m.range.first)) }
+        if (m.range.first > i) withStyle(SpanStyle(color = colors.plain)) { append(code.substring(i, m.range.first)) }
         val t = m.value
         val color = when {
-            t.startsWith("//") || t.startsWith("/*") || (t.startsWith("#") && !t.startsWith("#!")) -> comment
-            t.startsWith("\"") || t.startsWith("'") -> string
-            t.first().isDigit() || BOOLEANS.contains(t) -> number
-            KEYWORDS.contains(t) -> keyword
-            t.first().isUpperCase() -> className
-            code.getOrNull(m.range.last + 1) == '(' -> function
-            else -> plain
+            t.startsWith("//") || t.startsWith("/*") || (t.startsWith("#") && !t.startsWith("#!")) -> colors.comment
+            t.startsWith("\"") || t.startsWith("'") -> colors.string
+            t.first().isDigit() -> colors.number
+            BOOLEANS.contains(t) -> colors.boolean
+            KEYWORDS.contains(t) -> colors.keyword
+            t.first().isUpperCase() -> colors.className
+            code.getOrNull(m.range.last + 1) == '(' -> colors.function
+            else -> colors.plain
         }
         withStyle(SpanStyle(color = color)) { append(t) }
         i = m.range.last + 1
     }
-    if (i < code.length) withStyle(SpanStyle(color = plain)) { append(code.substring(i)) }
+    if (i < code.length) withStyle(SpanStyle(color = colors.plain)) { append(code.substring(i)) }
+}
+
+// YAML：行级识别「键: 值」，键名染 property 棕黄，冒号与缩进普通色，右侧标量按值分类。
+internal fun highlightYaml(code: String, colors: CodeColors): AnnotatedString = buildAnnotatedString {
+    code.split('\n').forEachIndexed { idx, line ->
+        if (idx > 0) append("\n")
+        val comment = YAML_COMMENT_RE.matchEntire(line)
+        val list = YAML_LIST_RE.matchEntire(line)
+        val kv = YAML_KV_RE.matchEntire(line)
+        when {
+            comment != null -> {
+                withStyle(SpanStyle(color = colors.plain)) { append(comment.groupValues[1]) }
+                withStyle(SpanStyle(color = colors.comment)) { append(comment.groupValues[2]) }
+            }
+            list != null -> {
+                withStyle(SpanStyle(color = colors.plain)) { append(list.groupValues[1]) }
+                val v = list.groupValues[2]
+                withStyle(SpanStyle(color = scalarColor(v, colors))) { append(v) }
+            }
+            kv != null -> {
+                withStyle(SpanStyle(color = colors.plain)) { append(kv.groupValues[1]) }
+                withStyle(SpanStyle(color = colors.property)) { append(kv.groupValues[2]) }
+                withStyle(SpanStyle(color = colors.plain)) { append(":") }
+                withStyle(SpanStyle(color = colors.plain)) { append(kv.groupValues[3]) }
+                val v = kv.groupValues[4]
+                withStyle(SpanStyle(color = scalarColor(v, colors))) { append(v) }
+            }
+            else -> withStyle(SpanStyle(color = scalarColor(line, colors))) { append(line) }
+        }
+    }
+}
+
+// JSON：引号串后紧跟冒号判为键名 property，否则为字符串值；布尔蓝、数字棕黄。
+internal fun highlightJson(code: String, colors: CodeColors): AnnotatedString = buildAnnotatedString {
+    var i = 0
+    for (m in CODE_TOKEN_RE.findAll(code)) {
+        if (m.range.first > i) withStyle(SpanStyle(color = colors.plain)) { append(code.substring(i, m.range.first)) }
+        val t = m.value
+        val after = code.substring(m.range.last + 1).trimStart()
+        val color = when {
+            t.startsWith("\"") || t.startsWith("'") ->
+                if (after.startsWith(":")) colors.property else colors.string
+            BOOLEANS.contains(t) -> colors.boolean
+            t.first().isDigit() -> colors.number
+            else -> colors.plain
+        }
+        withStyle(SpanStyle(color = color)) { append(t) }
+        i = m.range.last + 1
+    }
+    if (i < code.length) withStyle(SpanStyle(color = colors.plain)) { append(code.substring(i)) }
 }
