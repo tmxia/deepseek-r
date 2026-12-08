@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -216,6 +217,10 @@ private const val LONG_CODE_FOLD_LINES = 100
 // 代码高亮移出主线程的字符阈值：超过该长度（展开态全量代码）才把正则扫描与
 // SpanStyle 组装放到后台协程，未就绪先用纯文本等宽兜底；小段维持同步计算，避免回填闪烁。
 private const val HIGHLIGHT_ASYNC_MIN_CHARS = 4000
+// 内嵌展开态代码块懒承载：超过该行数的代码在限高容器内用懒列表按行渲染，离屏行不
+// measure/draw；行数不超过可视行数的短代码仍走单个 Text，避免懒列表组件开销。
+private const val CODE_INLINE_LAZY_MIN_LINES = 21
+private const val CODE_INLINE_VISIBLE_LINES = 20
 private val markdownChunkCache = object : android.util.LruCache<String, ParsedMarkdownChunk>(MARKDOWN_CACHE_MAX_CHARS) {
     override fun sizeOf(key: String, value: ParsedMarkdownChunk): Int =
         value.source.length.coerceAtLeast(1)
@@ -863,20 +868,29 @@ private fun RenderBlock(
                                 .padding(14.dp),
                         )
                     } else {
-                        Text(
-                            highlightedCode,
-                            fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 17.sp,
-                            style = cssLeading,
-                            maxLines = if (needsFold && collapsed) 5 else Int.MAX_VALUE,
-                            overflow = TextOverflow.Clip,
-                            onTextLayout = { lr ->
-                                FrameTrace.record("codeBlockLayout", 1L,
-                                    "lines=${lr.lineCount} chars=${highlightSource.length} fold=$needsFold collapsed=$collapsed lang=$lang")
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                        )
+                        val useLazyCode = needsFold && !collapsed &&
+                            codeLineCount > CODE_INLINE_LAZY_MIN_LINES
+                        if (useLazyCode) {
+                            InlineLazyCodeBlock(
+                                highlightedCode,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            Text(
+                                highlightedCode,
+                                fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 17.sp,
+                                style = cssLeading,
+                                maxLines = if (needsFold && collapsed) 5 else Int.MAX_VALUE,
+                                overflow = TextOverflow.Clip,
+                                onTextLayout = { lr ->
+                                    FrameTrace.record("codeBlockLayout", 1L,
+                                        "lines=${lr.lineCount} chars=${highlightSource.length} fold=$needsFold collapsed=$collapsed lang=$lang")
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                            )
+                        }
                     }
                 }
                 
@@ -1617,6 +1631,39 @@ internal fun AnnotatedString.splitCodeLines(): List<AnnotatedString> {
     }
     out.add(sliceCodeRange(start, t.length))
     return out
+}
+
+/**
+ * 内嵌展开态超长代码：限高容器内用懒列表按行承载，离屏行不参与 measure/draw，
+ * 避免整段上千行撑出 7 万 px 树高。行字号/行高/裁剪口径与原单个 Text 一致；
+ * 着色由 AnnotatedString 的 span 携带，纯文本兜底行走默认内容色。全量查看仍走全屏入口。
+ */
+@Composable
+private fun InlineLazyCodeBlock(
+    annotated: AnnotatedString,
+    modifier: Modifier = Modifier,
+) {
+    val lineAnnot = remember(annotated) { annotated.splitCodeLines() }
+    val maxH = with(androidx.compose.ui.platform.LocalDensity.current) {
+        (17.sp * CODE_INLINE_VISIBLE_LINES).toDp()
+    }
+    Box(modifier.heightIn(max = maxH)) {
+        LazyColumn(Modifier.fillMaxWidth()) {
+            items(lineAnnot.size) { i ->
+                val row = lineAnnot[i]
+                Text(
+                    if (row.text.isEmpty()) AnnotatedString(" ") else row,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    lineHeight = 17.sp,
+                    style = cssLeading,
+                    maxLines = 1,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                )
+            }
+        }
+    }
 }
 
 @Composable
