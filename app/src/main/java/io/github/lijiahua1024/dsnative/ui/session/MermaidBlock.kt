@@ -2023,9 +2023,13 @@ private fun layoutXyChart(
 
     val dataPoints = chart.series.flatMap { it.values }.filterNotNull()
     val dataMin = dataPoints.minOrNull() ?: 0f
-    val dataMax = (dataPoints.maxOrNull() ?: 1f).coerceAtLeast(0.0001f)
+    val dataMax = dataPoints.maxOrNull() ?: 1f
     val yMin = chart.yMin ?: minOf(0f, dataMin)
-    val yMax = chart.yMax ?: (dataMax * 1.15f).coerceAtLeast(dataMax + 1f)
+    // 全负数据时上限回到 0 附近，不把负的 dataMax 抬成正数而在轴上留一片空白。
+    val yMax = chart.yMax ?: when {
+        dataMax > 0f -> (dataMax * 1.15f).coerceAtLeast(dataMax + 1f)
+        else -> maxOf(0f, dataMax + 1f)
+    }
     val span = (yMax - yMin).coerceAtLeast(0.0001f)
 
     val titleStyle = TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -2048,8 +2052,37 @@ private fun layoutXyChart(
             constraints = Constraints(maxWidth = plotW.roundToInt()),
         )
     }
-    val topPad = (titleLayout?.let { it.size.height + 10f * d } ?: 0f) +
-        if (chart.yLabel != null) 16f * d else 0f
+
+    val legendItems = chart.series.mapIndexedNotNull { idx, s ->
+        if (s.name.isNullOrBlank()) null else s.name to idx
+    }
+    val legendLayouts = legendItems.map { (name, _) ->
+        name to measurer.measure(AnnotatedString(name), axisStyle)
+    }
+    // 图例排在绘图区上方（标题/yLabel 之下），横排超宽自动折行；行高计入 topPad，
+    // 不再叠在绘图区顶部压住高柱/顶部折线点。
+    val legendLineH = legendLayouts.maxOfOrNull { it.second.size.height } ?: 0
+    val legendRows: List<List<Int>> = buildList {
+        var cur = mutableListOf<Int>()
+        var curW = 0f
+        legendLayouts.forEachIndexed { li, (_, tl) ->
+            val itemW = 10f * d + 6f * d + tl.size.width + 16f * d
+            if (cur.isNotEmpty() && curW + itemW > plotW) {
+                add(cur)
+                cur = mutableListOf()
+                curW = 0f
+            }
+            cur.add(li)
+            curW += itemW
+        }
+        if (cur.isNotEmpty()) add(cur)
+    }
+    val legendH = if (legendRows.isEmpty()) 0f else
+        legendRows.size * legendLineH + (legendRows.size - 1) * 6f * d
+
+    val titleH = titleLayout?.let { it.size.height + 10f * d } ?: 0f
+    val yLabelH = if (chart.yLabel != null) 16f * d else 0f
+    val topPad = titleH + yLabelH + legendH
     val totalW = baseW
     val totalH = pad * 2 + topPad + plotH + bottomPad
 
@@ -2071,16 +2104,9 @@ private fun layoutXyChart(
     val negativeBarColor = Color(0xFFE57373)
     fun seriesColor(i: Int) = seriesColors[i % seriesColors.size]
 
-    val legendItems = chart.series.mapIndexedNotNull { idx, s ->
-        if (s.name.isNullOrBlank()) null else s.name to idx
-    }
-
     // 文字测量在布局期一次性完成，绘制闭包内只引用已测量结果，避免每帧重测（对齐其余图型）。
     val yLabelLayout = chart.yLabel?.let {
         measurer.measure(AnnotatedString(it), axisStyle)
-    }
-    val legendLayouts = legendItems.map { (name, _) ->
-        name to measurer.measure(AnnotatedString(name), axisStyle)
     }
 
     return MeasuredMermaidDiagram(totalW, totalH) {
@@ -2088,8 +2114,7 @@ private fun layoutXyChart(
             drawText(tl, topLeft = Offset((totalW - tl.size.width) * 0.5f, pad))
         }
         yLabelLayout?.let { ylTl ->
-            drawText(ylTl, topLeft = Offset(pad + leftPad,
-                pad + (titleLayout?.let { it.size.height + 10f * d } ?: 0f)))
+            drawText(ylTl, topLeft = Offset(pad + leftPad, pad + titleH))
         }
 
         val plotTop = pad + topPad
@@ -2114,11 +2139,14 @@ private fun layoutXyChart(
         )
 
         val slot = plotW / nCat
-        val barSeries = chart.series.filter { it.type == XySeriesType.BAR }
-        val barsPerGroup = barSeries.size.coerceAtLeast(1)
+        // 保留原始系列下标取色，与图例一致；分组位置仍按柱系列顺序排，避免类型交错时配色错位。
+        val barIndexed = chart.series.mapIndexedNotNull { idx, s ->
+            if (s.type == XySeriesType.BAR) idx to s else null
+        }
+        val barsPerGroup = barIndexed.size.coerceAtLeast(1)
         val groupPad = slot * 0.14f
         val barW = (slot - groupPad * 2f) / barsPerGroup
-        barSeries.forEachIndexed { si, series ->
+        barIndexed.forEachIndexed { si, (idx, series) ->
             val vals = series.values.filterNotNull()
             // 跨量纲兜底：全为正且最高柱相对全局轴被压扁（不足绘图带 15%）时，该系列按自身值域
             // 独立归一到绘图带内，避免被大值系列的量级压到 0 线成细条不可读（口径同折线 overAxis）；
@@ -2140,11 +2168,11 @@ private fun layoutXyChart(
             }
             series.values.forEachIndexed { ci, v ->
                 if (v == null) return@forEachIndexed
-                // 负值用统一暖色；单系列多类别按企业轮转分类色，多系列分组柱按系列着色。
+                // 负值用统一暖色；单系列多类别按企业轮转分类色，多系列分组柱按系列着色（原始下标）。
                 val stroke = when {
                     v < 0f -> negativeBarColor
-                    barSeries.size == 1 -> seriesColors[ci % seriesColors.size]
-                    else -> seriesColor(si)
+                    barIndexed.size == 1 -> seriesColors[ci % seriesColors.size]
+                    else -> seriesColor(idx)
                 }
                 val fill = stroke.copy(alpha = 0.25f)
                 val cx = plotLeft + slot * ci
@@ -2157,9 +2185,11 @@ private fun layoutXyChart(
             }
         }
 
-        val lineSeries = chart.series.filter { it.type == XySeriesType.LINE }
-        lineSeries.forEachIndexed { li, series ->
-            val stroke = seriesColor(barSeries.size + li)
+        val lineIndexed = chart.series.mapIndexedNotNull { idx, s ->
+            if (s.type == XySeriesType.LINE) idx to s else null
+        }
+        lineIndexed.forEachIndexed { _, (idx, series) ->
+            val stroke = seriesColor(idx)
             val lineVals = series.values.filterNotNull()
             // 柱/线量纲不同或线值越出显式 y 轴范围时，折线按自身值域归一到绘图带内，
             // 避免点与连线穿出绘图区、压到标题与标签行；线值落在轴内时仍沿用全局轴，保持可比。
@@ -2182,6 +2212,8 @@ private fun layoutXyChart(
                     Offset(plotLeft + slot * ci + slot * 0.5f, lineToPy(v))
             }
             for (k in 1 until pts.size) {
+                // 缺值类别（null）处断开折线，不把前后两个有效点跨空直连。
+                if (pts[k].first - pts[k - 1].first != 1) continue
                 drawLine(
                     color = stroke, start = pts[k - 1].second, end = pts[k].second,
                     strokeWidth = 2f * d, cap = StrokeCap.Round,
@@ -2195,17 +2227,20 @@ private fun layoutXyChart(
             drawText(tl, topLeft = Offset(cx - tl.size.width * 0.5f, plotTop + plotH + 8f * d))
         }
 
-        if (legendLayouts.isNotEmpty()) {
-            var lx = plotLeft
-            val ly = plotTop + 4f * d
-            legendLayouts.forEachIndexed { li, _ ->
-                val (name, idx) = legendItems[li]
-                val tl = legendLayouts[li].second
-                val color = seriesColor(idx)
-                val sw = 10f * d
-                drawRect(color, topLeft = Offset(lx, ly + (tl.size.height - sw) * 0.5f), size = Size(sw, sw))
-                drawText(tl, topLeft = Offset(lx + sw + 6f * d, ly))
-                lx += sw + 6f * d + tl.size.width + 16f * d
+        if (legendRows.isNotEmpty()) {
+            var ly = pad + titleH + yLabelH
+            legendRows.forEach { row ->
+                var lx = plotLeft
+                row.forEach { li ->
+                    val (name, idx) = legendItems[li]
+                    val tl = legendLayouts[li].second
+                    val color = seriesColor(idx)
+                    val sw = 10f * d
+                    drawRect(color, topLeft = Offset(lx, ly + (tl.size.height - sw) * 0.5f), size = Size(sw, sw))
+                    drawText(tl, topLeft = Offset(lx + sw + 6f * d, ly))
+                    lx += sw + 6f * d + tl.size.width + 16f * d
+                }
+                ly += legendLineH + 6f * d
             }
         }
     }
