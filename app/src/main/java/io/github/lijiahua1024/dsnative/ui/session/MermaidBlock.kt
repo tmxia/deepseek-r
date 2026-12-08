@@ -2119,6 +2119,25 @@ private fun layoutXyChart(
         val groupPad = slot * 0.14f
         val barW = (slot - groupPad * 2f) / barsPerGroup
         barSeries.forEachIndexed { si, series ->
+            val vals = series.values.filterNotNull()
+            // 跨量纲兜底：全为正且最高柱相对全局轴被压扁（不足绘图带 15%）时，该系列按自身值域
+            // 独立归一到绘图带内，避免被大值系列的量级压到 0 线成细条不可读（口径同折线 overAxis）；
+            // 含负值的系列仍走全局轴，否则基准线会错位。
+            val bMin = vals.minOrNull() ?: yMin
+            val bMax = vals.maxOrNull() ?: yMax
+            val squeezed = vals.isNotEmpty() && vals.all { it >= 0f } &&
+                yMax > 0f && bMax < yMax * 0.15f && (bMax - bMin) > 0.0001f
+            val bSpan = (bMax - bMin).coerceAtLeast(0.0001f)
+            fun barToPy(v: Float): Float {
+                val y = if (squeezed) {
+                    val inner = 0.08f
+                    val t = ((v - bMin) / bSpan).coerceIn(0f, 1f)
+                    plotTop + plotH * (1f - inner - t * (1f - 2 * inner))
+                } else {
+                    yToPy(maxOf(v, yMin))
+                }
+                return y.coerceIn(plotTop, plotTop + plotH)
+            }
             series.values.forEachIndexed { ci, v ->
                 if (v == null) return@forEachIndexed
                 // 负值用统一暖色；单系列多类别按企业轮转分类色，多系列分组柱按系列着色。
@@ -2130,7 +2149,7 @@ private fun layoutXyChart(
                 val fill = stroke.copy(alpha = 0.25f)
                 val cx = plotLeft + slot * ci
                 val bx = cx + groupPad + si * barW
-                val vPy = yToPy(maxOf(v, yMin)).coerceIn(plotTop, plotTop + plotH)
+                val vPy = barToPy(v)
                 val barTop = minOf(vPy, baselineY)
                 val barH = (maxOf(vPy, baselineY) - barTop).coerceAtLeast(1f * d)
                 drawRect(fill, topLeft = Offset(bx, barTop), size = Size(barW * 0.92f, barH))
