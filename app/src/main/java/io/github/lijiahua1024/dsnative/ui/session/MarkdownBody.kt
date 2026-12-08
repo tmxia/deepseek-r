@@ -158,6 +158,46 @@ private val codeLineStyle = LineHeightStyle(
     trim = LineHeightStyle.Trim.FirstLineTop,
 )
 private val codeLeading = androidx.compose.ui.text.TextStyle(lineHeightStyle = codeLineStyle)
+
+// 只读诊断：代码块渲染实测（density/fontScale/字号px/行高px/空格与字母字宽），
+// 选取前导空格最多的一行测量，用于判断运行期是否回退比例字体或被系统字号放大；不改任何渲染。
+private fun codeDiagTrace(
+    tag: String,
+    text: String,
+    lr: androidx.compose.ui.text.TextLayoutResult,
+    density: androidx.compose.ui.unit.Density,
+) {
+    if (lr.lineCount == 0 || text.isEmpty()) return
+    val f13 = with(density) { 13.sp.toPx() }
+    val f20 = with(density) { 20.sp.toPx() }
+    var bestLine = 0
+    var bestLead = 0
+    var bestLineText = ""
+    for (i in 0 until lr.lineCount) {
+        val s = lr.getLineStart(i).coerceIn(0, text.length)
+        val e = lr.getLineEnd(i).coerceIn(0, text.length)
+        val ln = text.substring(s, e)
+        val ld = ln.takeWhile { it == ' ' }.length
+        if (ld > bestLead) {
+            bestLead = ld
+            bestLine = i
+            bestLineText = ln
+        }
+    }
+    val s = lr.getLineStart(bestLine).coerceIn(0, text.length)
+    val lh = lr.getLineBottom(bestLine) - lr.getLineTop(bestLine)
+    fun adv(off: Int): Float = if (off in 0 until text.length) lr.getCursorRect(off).left else 0f
+    val spaceAdv = if (bestLead >= 1) adv(s + bestLead) - adv(s) else 0f
+    val letterAdv = if (bestLead < bestLineText.length)
+        adv(s + bestLead + 1) - adv(s + bestLead) else 0f
+    DebugLog.log(
+        "codeDiag",
+        "$tag dens=${density.density} fs=${density.fontScale} f13px=${"%.1f".format(f13)} " +
+            "f20px=${"%.1f".format(f20)} lines=${lr.lineCount} line=$bestLine lh=${"%.1f".format(lh)} " +
+            "lead=$bestLead spaceAdv=${"%.1f".format(spaceAdv)} letterAdv=${"%.1f".format(letterAdv)} " +
+            "line0=${bestLineText.take(24)}",
+    )
+}
 private val CITE_BADGE_SHAPE = androidx.compose.foundation.shape.RoundedCornerShape(
     topStart = 6.dp, topEnd = 6.dp, bottomEnd = 6.dp, bottomStart = 0.dp)
 private val URI_SCHEME_RE = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
@@ -874,6 +914,7 @@ private fun RenderBlock(
                                 .padding(14.dp),
                         )
                     } else {
+                        val diagDensity = androidx.compose.ui.platform.LocalDensity.current
                         val useLazyCode = needsFold && !collapsed &&
                             codeLineCount > CODE_INLINE_LAZY_MIN_LINES
                         if (useLazyCode) {
@@ -891,6 +932,7 @@ private fun RenderBlock(
                                 onTextLayout = { lr ->
                                     FrameTrace.record("codeBlockLayout", 1L,
                                         "lines=${lr.lineCount} chars=${highlightSource.length} fold=$needsFold collapsed=$collapsed lang=$lang")
+                                    codeDiagTrace("inline", highlightedCode.text, lr, diagDensity)
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1650,7 +1692,8 @@ private fun InlineLazyCodeBlock(
     modifier: Modifier = Modifier,
 ) {
     val lineAnnot = remember(annotated) { annotated.splitCodeLines() }
-    val maxH = with(androidx.compose.ui.platform.LocalDensity.current) {
+    val diagDensity = androidx.compose.ui.platform.LocalDensity.current
+    val maxH = with(diagDensity) {
         (20.sp * CODE_INLINE_VISIBLE_LINES).toDp()
     }
     Box(modifier.heightIn(max = maxH)) {
@@ -1665,6 +1708,7 @@ private fun InlineLazyCodeBlock(
                     style = codeLeading,
                     maxLines = 1,
                     overflow = TextOverflow.Clip,
+                    onTextLayout = { lr -> if (i == 0) codeDiagTrace("lazy", row.text, lr, diagDensity) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
                 )
             }
