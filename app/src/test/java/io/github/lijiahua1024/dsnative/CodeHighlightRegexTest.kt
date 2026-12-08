@@ -86,4 +86,42 @@ class CodeHighlightRegexTest {
         val matches = CODE_TOKEN_RE.findAll(code).toList()
         assertTrue(matches.any { it.value.startsWith("//") })
     }
+
+    @Test
+    fun realOpenWrtShellScriptNotGrey() {
+        // 真机截图（OpenWrt shell）：参数展开 \${VAR%/*}、命令替换 $(...)、
+        // glob thermal_zone*/temp、单引号 awk 程序都不能被误判成注释灰，
+        // 否则中段命令/变量/字符串会被块注释一路吞到末尾的 */。
+        val code = ". /etc/openwrt_release 2>/dev/null\n" +
+            "OS_VER=\"\${DISTRIB_RELEASE:-unknown}\"\n" +
+            "HOST=\$(uname -n 2>/dev/null)\n" +
+            "KVER=\$(uname -r)\n" +
+            "LAN_IP=\"\"\n" +
+            "command -v uci >/dev/null 2>&1 && LAN_IP=\$(uci -q get network.lan.ipaddr 2>/dev/null)\n" +
+            "[ -n \"\$LAN_IP\" ] && LAN_IP=\${LAN_IP%/*}\n" +
+            "[ -z \"\$LAN_IP\" ] && LAN_IP=\$(ip -4 addr show br-lan 2>/dev/null | awk '/inet/{print \$2; exit}' | cut -d/ -f1)\n" +
+            "[ -z \"\$LAN_IP\" ] && LAN_IP=\"192.168.3.3\"\n" +
+            "DOCKER_PATH=\"/opt/docker\"\n" +
+            "command -v uci >/dev/null 2>&1 && {\n" +
+            "  DR=\$(uci -q get dockerd.globals.data_root 2>/dev/null)\n" +
+            "  [ -n \"\$DR\" ] && DOCKER_PATH=\"\$DR\"\n" +
+            "}\n" +
+            "if [ -r /proc/uptime ]; then\n" +
+            "  US=\$(awk '{print int(\$1)}' /proc/uptime)\n" +
+            "  D=\$((US/86400)); H=\$((US%86400/3600)); M=\$((US%3600/60))\n" +
+            "  for z in /sys/class/thermal/thermal_zone*/temp; do\n" +
+            "    [ -r \"\$z\" ] || continue"
+        val matches = CODE_TOKEN_RE.findAll(code).toList()
+        assertFalse(matches.any { it.value.startsWith("/*") })
+        assertFalse(matches.any { it.value.startsWith("//") })
+        assertFalse(matches.any { it.value.startsWith("#") })
+        // 命令、变量、字符串、数字、关键字不能被注释吞掉。
+        assertTrue(matches.any { it.value == "command" })
+        assertTrue(matches.any { it.value == "DOCKER_PATH" })
+        assertTrue(matches.any { it.value == "awk" })
+        assertTrue(matches.any { it.value == "86400" })
+        assertTrue(matches.any { it.value == "if" })
+        assertTrue(matches.any { it.value == "for" })
+        assertTrue(matches.any { it.value.startsWith("\"") })
+    }
 }
