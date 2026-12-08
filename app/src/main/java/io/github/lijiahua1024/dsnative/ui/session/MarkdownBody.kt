@@ -23,8 +23,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -569,6 +571,22 @@ fun MarkdownBody(
                 .onSizeChanged {
                     FrameTrace.recordHeight("mdBody", it.height,
                         "chunks=${parsedChunks.size} len=${text.length}")
+                }
+                // measure/draw 分段观测：与组合阶段的 mdBodyRecompMs 并列，
+                // 用于把 jank 帧拆成「组合 / 布局测量 / 绘制」三段，定位剩余大头；
+                // 纯计时包裹，不改约束、摆放与绘制内容。
+                .layout { measurable, constraints ->
+                    val m0 = System.nanoTime()
+                    val placeable = measurable.measure(constraints)
+                    FrameTrace.record("mdBodyMeasure", System.nanoTime() - m0)
+                    layout(placeable.width, placeable.height) {
+                        placeable.place(0, 0)
+                    }
+                }
+                .drawWithContent {
+                    val d0 = System.nanoTime()
+                    drawContent()
+                    FrameTrace.record("mdBodyDraw", System.nanoTime() - d0)
                 }
                 .then(modifier),
         ) {
