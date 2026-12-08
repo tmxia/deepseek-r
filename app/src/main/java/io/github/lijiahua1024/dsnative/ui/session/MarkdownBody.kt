@@ -159,51 +159,6 @@ private val codeLineStyle = LineHeightStyle(
 )
 private val codeLeading = androidx.compose.ui.text.TextStyle(lineHeightStyle = codeLineStyle)
 
-// 只读诊断：代码块渲染实测（实际生效字号/行高/字重/字体族、行高与字身高度、逐字符字宽），
-// 选取前导空格最多的一行测量，用于判断运行期是否回退比例字体或被系统字号放大；不改任何渲染。
-private fun codeDiagTrace(
-    tag: String,
-    text: String,
-    lr: androidx.compose.ui.text.TextLayoutResult,
-    density: androidx.compose.ui.unit.Density,
-) {
-    if (lr.lineCount == 0 || text.isEmpty()) return
-    val st = lr.layoutInput.style
-    var bestLine = 0
-    var bestLead = 0
-    var bestLineText = ""
-    for (i in 0 until lr.lineCount) {
-        val s = lr.getLineStart(i).coerceIn(0, text.length)
-        val e = lr.getLineEnd(i).coerceIn(0, text.length)
-        val ln = text.substring(s, e)
-        val ld = ln.takeWhile { it == ' ' }.length
-        if (ld > bestLead) {
-            bestLead = ld
-            bestLine = i
-            bestLineText = ln
-        }
-    }
-    val s = lr.getLineStart(bestLine).coerceIn(0, text.length)
-    val lh = lr.getLineBottom(bestLine) - lr.getLineTop(bestLine)
-    fun adv(off: Int): Float = if (off in 0 until text.length) lr.getCursorRect(off).left else 0f
-    val advs = StringBuilder()
-    val n = minOf(bestLineText.length, 12)
-    for (k in 0 until n) {
-        val off = s + k
-        val cur = adv(off)
-        val prev = if (k > 0) adv(off - 1) else cur
-        if (k > 0) advs.append(',')
-        advs.append("%.1f".format(cur - prev))
-    }
-    DebugLog.log(
-        "codeDiag",
-        "$tag dens=${density.density} fs=${density.fontScale} " +
-            "size=${"%.1f".format(st.fontSize.value)}sp lh=${"%.1f".format(st.lineHeight.value)}sp " +
-            "w=${st.fontWeight} fam=${st.fontFamily} lines=${lr.lineCount} line=$bestLine " +
-            "lineH=${"%.1f".format(lh)} lead=$bestLead " +
-            "adv=[$advs] line0=${bestLineText.take(24)}",
-    )
-}
 private val CITE_BADGE_SHAPE = androidx.compose.foundation.shape.RoundedCornerShape(
     topStart = 6.dp, topEnd = 6.dp, bottomEnd = 6.dp, bottomStart = 0.dp)
 private val URI_SCHEME_RE = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
@@ -770,7 +725,7 @@ private fun RenderBlock(
                     val highlighted = remember(code, c.dark) { getHighlighted(code, c) }
                     Text(
                         highlighted,
-                        fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp,
+                        fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 17.sp,
                         style = codeLeading,
                         modifier = Modifier.fillMaxWidth()
                             .then(if (mScroll.maxValue > 0) Modifier.excludeFromDrawerGesture() else Modifier)
@@ -912,7 +867,7 @@ private fun RenderBlock(
                     if (hidePreview) {
                         Text(
                             Strings.get("codeGenerating"),
-                            fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp,
+                            fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 17.sp,
                             color = c.labelSecondary,
                             maxLines = 1,
                             modifier = Modifier
@@ -920,7 +875,6 @@ private fun RenderBlock(
                                 .padding(14.dp),
                         )
                     } else {
-                        val diagDensity = androidx.compose.ui.platform.LocalDensity.current
                         val useLazyCode = needsFold && !collapsed &&
                             codeLineCount > CODE_INLINE_LAZY_MIN_LINES
                         if (useLazyCode) {
@@ -931,15 +885,10 @@ private fun RenderBlock(
                         } else {
                             Text(
                                 highlightedCode,
-                                fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp,
+                                fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 17.sp,
                                 style = codeLeading,
                                 maxLines = if (needsFold && collapsed) 5 else Int.MAX_VALUE,
                                 overflow = TextOverflow.Clip,
-                                onTextLayout = { lr ->
-                                    FrameTrace.record("codeBlockLayout", 1L,
-                                        "lines=${lr.lineCount} chars=${highlightSource.length} fold=$needsFold collapsed=$collapsed lang=$lang")
-                                    codeDiagTrace("inline", highlightedCode.text, lr, diagDensity)
-                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(14.dp),
@@ -1698,9 +1647,9 @@ private fun InlineLazyCodeBlock(
     modifier: Modifier = Modifier,
 ) {
     val lineAnnot = remember(annotated) { annotated.splitCodeLines() }
-    val diagDensity = androidx.compose.ui.platform.LocalDensity.current
-    val maxH = with(diagDensity) {
-        (20.sp * CODE_INLINE_VISIBLE_LINES).toDp()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val maxH = with(density) {
+        (17.sp * CODE_INLINE_VISIBLE_LINES).toDp()
     }
     Box(modifier.heightIn(max = maxH)) {
         LazyColumn(Modifier.fillMaxWidth()) {
@@ -1709,12 +1658,11 @@ private fun InlineLazyCodeBlock(
                 Text(
                     if (row.text.isEmpty()) AnnotatedString(" ") else row,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 13.sp,
-                    lineHeight = 20.sp,
+                    fontSize = 11.sp,
+                    lineHeight = 17.sp,
                     style = codeLeading,
                     maxLines = 1,
                     overflow = TextOverflow.Clip,
-                    onTextLayout = { lr -> if (i == 0) codeDiagTrace("lazy", row.text, lr, diagDensity) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
                 )
             }
@@ -1765,7 +1713,7 @@ private fun CodeFullscreenPage(
                             Text(
                                 "${i + 1}",
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 13.sp, lineHeight = 20.sp,
+                                fontSize = 9.sp, lineHeight = 17.sp,
                                 color = c.labelTertiary,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.End,
                                 modifier = Modifier.widthIn(min = 24.dp),
@@ -1774,7 +1722,7 @@ private fun CodeFullscreenPage(
                             Text(
                                 if (rowAnnot.text.isEmpty()) AnnotatedString(" ") else rowAnnot,
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 13.sp, lineHeight = 20.sp,
+                                fontSize = 11.sp, lineHeight = 17.sp,
                                 style = codeLeading,
                                 modifier = Modifier.padding(start = 12.dp),
                             )
