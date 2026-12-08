@@ -1767,6 +1767,14 @@ private fun AssistantTextBlock(
     anchorPrefix: String,
     topPadding: Boolean,
 ) {
+    // 块级重组观测：与消息级 assistantRecomp / 正文 mdBodyRecomp 并列。函数体只有在
+    // Compose 未跳过本块时才进入，计数即该独立 Text 块被实际组合的次数；用于取证流式两次
+    // 重组周期里，前部未变的正文块是否被消息级重组带动。纯计时包裹，不改约束/摆放/绘制。
+    val recomp = remember { intArrayOf(0) }
+    recomp[0]++
+    FrameTrace.record("textBlock", 1L, "n=${recomp[0]}")
+    FrameTrace.recordRecomp("textBlock")
+    val recompT0 = System.nanoTime()
     // 超长正文按「段落边界 + 代码围栏」切段渲染：单段高度远低于 Compose 1.7 Constraints 的
     // 32766px 最小值上限，既不会崩也不会被裁掉，也不需要套内层滚动。普通长度正文只有一段，
     // 行为完全不变。block.text 入库时已由 Store/Archive 清洗，此处为幂等兜底；包 remember 避免
@@ -1785,6 +1793,7 @@ private fun AssistantTextBlock(
             anchorPrefix = anchorPrefix,
         )
     }
+    FrameTrace.record("textBlockMs", System.nanoTime() - recompT0)
 }
 
 internal fun clampMenuTopPx(
@@ -1837,6 +1846,13 @@ internal fun defaultThinkingExpanded(foldThinking: Boolean, hasResponse: Boolean
 
 @Composable
 fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplyStatus, hasResponse: Boolean, foldThinking: Boolean = true) {
+    // 块级重组观测：进入本函数即代表 Compose 未跳过该思考块，与 textBlock/assistant 计数并列，
+    // 取证消息级重组是否带动已稳定的思考块二次组合。纯计时包裹，不改交互与渲染。
+    val recomp = remember { intArrayOf(0) }
+    recomp[0]++
+    FrameTrace.record("thinkBlock", 1L, "n=${recomp[0]}")
+    FrameTrace.recordRecomp("thinkBlock")
+    val recompT0 = System.nanoTime()
     val c = DsTheme.colors
     // override 用 rememberSaveable 双布尔：流式中条目可能被 LazyColumn 回收/重排，
     // 普通 remember 会随之丢失，override 退回 null 后 expanded 又回到默认 true，
@@ -2064,6 +2080,7 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
         }
         Spacer(Modifier.height(areaPad))
     }
+    FrameTrace.record("thinkBlockMs", System.nanoTime() - recompT0)
 }
 
 /**
