@@ -1754,6 +1754,12 @@ fun AssistantView(
     }
 }
 
+/** 切段前缀增量缓存：记住上一份清洗后文本与其切段结果，供追加帧复用已闭合前段。 */
+private class ChunkShellCache(
+    var text: String = "",
+    var chunks: List<String> = emptyList()
+)
+
 /**
  * 独立的正文块渲染单元。未变的 Text 块保留原引用时，本 Composable 参数相等即可被跳过重组，
  * 不再随整条消息父层重走一遍 remember 取值与切段分发。
@@ -1781,6 +1787,7 @@ private fun AssistantTextBlock(
     // 每次重组对累积全文重复跑两遍正则。
     // 壳层拆分观测：strip / chunk 只在 remember 失配重算时打点，命中不记；与 textBlockMs、
     // mdBodyRecompMs 并列，把正文块组合成本拆成「清洗正则 / 切分 / 子树组合」三段定位去向。
+    val chunkCache = remember { ChunkShellCache() }
     val cleanText = remember(block.text) {
         val t0 = System.nanoTime()
         val r = stripProjectName(block.text)
@@ -1789,7 +1796,10 @@ private fun AssistantTextBlock(
     }
     val chunks = remember(cleanText) {
         val t0 = System.nanoTime()
-        val r = chunkMarkdownText(cleanText)
+        val prev = chunkCache
+        val r = chunkMarkdownTextIncremental(prev.chunks, prev.text, cleanText)
+        prev.text = cleanText
+        prev.chunks = r
         FrameTrace.record("chunkMs", System.nanoTime() - t0, "len=${cleanText.length}")
         r
     }
@@ -2211,4 +2221,32 @@ internal fun chunkMarkdownText(text: String, maxChars: Int = CHUNK_TARGET_CHARS)
     val rest = sb.toString().trim('\n')
     if (rest.isNotEmpty()) out.add(rest)
     return out.ifEmpty { listOf(text) }
+}
+
+/**
+ * 切段前缀增量缓存：流式正文是纯追加（text + delta），已切出的闭合段边界不受后续追加影响
+ * （下刀处围栏已闭合、表格已结束或溢出、长度阈值只增不减）。复用前 n-1 个稳定段，仅对
+ * 开放尾部（新文本中前段之后的剩余部分）重新切段。以下任一不满足即回退全量切段兜底：
+ * 新文本不是旧文本前缀、历史只有单段、复用段拼接不是新文本前缀。
+ * 与全量 [chunkMarkdownText] 输出口径一致，不改变切段边界与围栏/表格保护规则。
+ */
+internal fun chunkMarkdownTextIncremental(
+    prevChunks: List<String>,
+    prevText: String,
+    newText: String,
+    maxChars: Int = CHUNK_TARGET_CHARS
+): List<String> {
+    if (prevText.isEmpty() || newText.length < prevText.length ||
+        !newText.startsWith(prevText) || prevChunks.size <= 1
+    ) {
+        return chunkMarkdownText(newText, maxChars)
+    }
+    val stable = prevChunks.subList(0, prevChunks.size - 1)
+    val stableJoined = stable.joinToString("\n")
+    if (!newText.startsWith(stableJoined)) {
+        return chunkMarkdownText(newText, maxChars)
+    }
+    val tailInput = newText.substring(stableJoined.length).trimStart('\n')
+    val tailChunks = chunkMarkdownText(tailInput, maxChars)
+    return stable + tailChunks
 }
