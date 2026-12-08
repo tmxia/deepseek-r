@@ -1779,8 +1779,20 @@ private fun AssistantTextBlock(
     // 32766px 最小值上限，既不会崩也不会被裁掉，也不需要套内层滚动。普通长度正文只有一段，
     // 行为完全不变。block.text 入库时已由 Store/Archive 清洗，此处为幂等兜底；包 remember 避免
     // 每次重组对累积全文重复跑两遍正则。
-    val cleanText = remember(block.text) { stripProjectName(block.text) }
-    val chunks = remember(cleanText) { chunkMarkdownText(cleanText) }
+    // 壳层拆分观测：strip / chunk 只在 remember 失配重算时打点，命中不记；与 textBlockMs、
+    // mdBodyRecompMs 并列，把正文块组合成本拆成「清洗正则 / 切分 / 子树组合」三段定位去向。
+    val cleanText = remember(block.text) {
+        val t0 = System.nanoTime()
+        val r = stripProjectName(block.text)
+        FrameTrace.record("stripProjectNameMs", System.nanoTime() - t0, "len=${block.text.length}")
+        r
+    }
+    val chunks = remember(cleanText) {
+        val t0 = System.nanoTime()
+        val r = chunkMarkdownText(cleanText)
+        FrameTrace.record("chunkMs", System.nanoTime() - t0, "len=${cleanText.length}")
+        r
+    }
     chunks.forEachIndexed { index, chunk ->
         MarkdownBody(
             chunk,
