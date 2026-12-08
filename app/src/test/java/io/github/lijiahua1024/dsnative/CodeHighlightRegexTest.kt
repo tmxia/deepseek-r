@@ -47,6 +47,24 @@ class CodeHighlightRegexTest {
     }
 
     @Test
+    fun paramPrefixHashNotLineComment() {
+        // ${VAR#...} / ${VAR##...} 去前缀展开里的 # 紧跟变量名（或上一个 #），不是行注释；
+        // 旧 #[^\n]* 无守卫会把 # 之后整段吞成注释灰。
+        val code = "D=\${D#*/}\nDR=\${DR##*/}\ncommand -v uci"
+        val matches = CODE_TOKEN_RE.findAll(code).toList()
+        assertFalse(matches.any { it.value.startsWith("#") })
+        assertTrue(matches.any { it.value == "command" })
+    }
+
+    @Test
+    fun hashLineCommentStillMatched() {
+        // 行首/空白后的真正 # 注释仍要命中，守卫不能把合法注释一并排除。
+        val code = "x = 1  # trailing comment"
+        val matches = CODE_TOKEN_RE.findAll(code).toList()
+        assertTrue(matches.any { it.value.startsWith("#") })
+    }
+
+    @Test
     fun braceOrParenJoinedBlockCommentStillMatched() {
         // 大括号 / 圆括号衔接处的真实块注释仍要命中，守卫不能把 } ( 等衔接符一并排除。
         val code = "}\n/* after brace */\nfoo(/*inline*/) bar"
