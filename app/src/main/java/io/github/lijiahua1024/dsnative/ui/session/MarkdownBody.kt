@@ -152,6 +152,12 @@ private val dsLineStyle = LineHeightStyle(
     trim = LineHeightStyle.Trim.None,
 )
 private val cssLeading = androidx.compose.ui.text.TextStyle(lineHeightStyle = dsLineStyle)
+// 代码块行距对齐官方反编译：Alignment.Top + Trim.FirstLineTop（紧凑、首行顶部裁齐）
+private val codeLineStyle = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Top,
+    trim = LineHeightStyle.Trim.FirstLineTop,
+)
+private val codeLeading = androidx.compose.ui.text.TextStyle(lineHeightStyle = codeLineStyle)
 private val CITE_BADGE_SHAPE = androidx.compose.foundation.shape.RoundedCornerShape(
     topStart = 6.dp, topEnd = 6.dp, bottomEnd = 6.dp, bottomStart = 0.dp)
 private val URI_SCHEME_RE = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
@@ -719,7 +725,7 @@ private fun RenderBlock(
                     Text(
                         highlighted,
                         fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp,
-                        style = cssLeading,
+                        style = codeLeading,
                         modifier = Modifier.fillMaxWidth()
                             .then(if (mScroll.maxValue > 0) Modifier.excludeFromDrawerGesture() else Modifier)
                             .horizontalScroll(mScroll),
@@ -879,7 +885,7 @@ private fun RenderBlock(
                             Text(
                                 highlightedCode,
                                 fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp,
-                                style = cssLeading,
+                                style = codeLeading,
                                 maxLines = if (needsFold && collapsed) 5 else Int.MAX_VALUE,
                                 overflow = TextOverflow.Clip,
                                 onTextLayout = { lr ->
@@ -1656,7 +1662,7 @@ private fun InlineLazyCodeBlock(
                     fontFamily = FontFamily.Monospace,
                     fontSize = 13.sp,
                     lineHeight = 20.sp,
-                    style = cssLeading,
+                    style = codeLeading,
                     maxLines = 1,
                     overflow = TextOverflow.Clip,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
@@ -1719,7 +1725,7 @@ private fun CodeFullscreenPage(
                                 if (rowAnnot.text.isEmpty()) AnnotatedString(" ") else rowAnnot,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 13.sp, lineHeight = 20.sp,
-                                style = cssLeading,
+                                style = codeLeading,
                                 modifier = Modifier.padding(start = 12.dp),
                             )
                         }
