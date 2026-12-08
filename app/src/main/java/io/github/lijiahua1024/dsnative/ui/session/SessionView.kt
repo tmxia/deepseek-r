@@ -1778,7 +1778,9 @@ private fun AssistantTextBlock(
             chunk,
             Modifier.padding(top = if (index == 0 && topPadding) 5.dp else 0.dp),
             streaming = streaming,
-            fresh = fresh && index == 0,
+            // fresh 是「是否最新主动轮」的轮次标记，与切段序号无关：后续段仍属同一主动轮，
+            // 否则未达超长阈值的代码块会被当成历史轮默认折叠。段序只用于顶部内边距。
+            fresh = fresh,
             listState = listState,
             anchorPrefix = anchorPrefix,
         )
