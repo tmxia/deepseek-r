@@ -159,7 +159,7 @@ private val codeLineStyle = LineHeightStyle(
 )
 private val codeLeading = androidx.compose.ui.text.TextStyle(lineHeightStyle = codeLineStyle)
 
-// 只读诊断：代码块渲染实测（density/fontScale/字号px/行高px/空格与字母字宽），
+// 只读诊断：代码块渲染实测（实际生效字号/行高/字重/字体族、行高与字身高度、逐字符字宽），
 // 选取前导空格最多的一行测量，用于判断运行期是否回退比例字体或被系统字号放大；不改任何渲染。
 private fun codeDiagTrace(
     tag: String,
@@ -168,8 +168,7 @@ private fun codeDiagTrace(
     density: androidx.compose.ui.unit.Density,
 ) {
     if (lr.lineCount == 0 || text.isEmpty()) return
-    val f13 = with(density) { 13.sp.toPx() }
-    val f20 = with(density) { 20.sp.toPx() }
+    val st = lr.layoutInput.style
     var bestLine = 0
     var bestLead = 0
     var bestLineText = ""
@@ -187,15 +186,22 @@ private fun codeDiagTrace(
     val s = lr.getLineStart(bestLine).coerceIn(0, text.length)
     val lh = lr.getLineBottom(bestLine) - lr.getLineTop(bestLine)
     fun adv(off: Int): Float = if (off in 0 until text.length) lr.getCursorRect(off).left else 0f
-    val spaceAdv = if (bestLead >= 1) adv(s + bestLead) - adv(s) else 0f
-    val letterAdv = if (bestLead < bestLineText.length)
-        adv(s + bestLead + 1) - adv(s + bestLead) else 0f
+    val advs = StringBuilder()
+    val n = minOf(bestLineText.length, 12)
+    for (k in 0 until n) {
+        val off = s + k
+        val cur = adv(off)
+        val prev = if (k > 0) adv(off - 1) else cur
+        if (k > 0) advs.append(',')
+        advs.append("%.1f".format(cur - prev))
+    }
     DebugLog.log(
         "codeDiag",
-        "$tag dens=${density.density} fs=${density.fontScale} f13px=${"%.1f".format(f13)} " +
-            "f20px=${"%.1f".format(f20)} lines=${lr.lineCount} line=$bestLine lh=${"%.1f".format(lh)} " +
-            "lead=$bestLead spaceAdv=${"%.1f".format(spaceAdv)} letterAdv=${"%.1f".format(letterAdv)} " +
-            "line0=${bestLineText.take(24)}",
+        "$tag dens=${density.density} fs=${density.fontScale} " +
+            "size=${"%.1f".format(st.fontSize.value)}sp lh=${"%.1f".format(st.lineHeight.value)}sp " +
+            "w=${st.fontWeight} fam=${st.fontFamily} lines=${lr.lineCount} line=$bestLine " +
+            "lineH=${"%.1f".format(lh)} lead=$bestLead " +
+            "adv=[$advs] line0=${bestLineText.take(24)}",
     )
 }
 private val CITE_BADGE_SHAPE = androidx.compose.foundation.shape.RoundedCornerShape(

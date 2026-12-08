@@ -203,16 +203,57 @@ private fun collapseWhitespace(s: String): String {
     return sb.toString()
 }
 
+// 围栏代码块起始/闭合行：行首至多 3 个空格后跟连续 ≥3 个 ` 或 ~。
+private val FENCE_RE = Regex("^\\s{0,3}(`{3,}|~{3,})")
+
+private fun fenceChar(line: String): Char? =
+    FENCE_RE.matchAt(line, 0)?.groupValues?.get(1)?.firstOrNull()
+
+private fun isClosingFence(line: String, ch: Char): Boolean {
+    val m = FENCE_RE.matchEntire(line) ?: return false
+    if (m.groupValues[1].first() != ch) return false
+    // 闭合围栏不能带 info string：整行去掉序列与首尾空白后应为空。
+    return line.trim().removePrefix(m.groupValues[1]).isEmpty()
+}
+
+// 围栏外的普通段落：剔除工程名前缀并折叠连续空白。
+private fun cleanProse(line: String): String {
+    val s = if (line.contains("deepseek", ignoreCase = true)) {
+        PROJECT_NAME_RE.replace(line, "")
+    } else line
+    return collapseWhitespace(s)
+}
+
 /**
  * 生成结果里不应保留当前工程名署名/前缀（如标题行 "deepseek-r 全面架构…"）。
  * 渲染富文本与纯文本出口统一调用本函数剔除；兼容大小写、下划线/空格/各类连字符变体。
  * 后向断言要求 r 后不接字母数字，避免误伤 deepseek_read_url / deepseek_web_search 等内部标识；
  * token 后随的一个空格一并带走，避免标题/句中残留多余空白。
+ *
+ * 围栏代码块（``` / ~~~）内部原样保留：缩进空格、tab 与代码内容都不参与空白折叠和
+ * 工程名替换，否则 YAML/代码的多级缩进会被压成单个空格，层级塌陷。行内反引号片段不在豁免范围。
  */
 internal fun stripProjectName(raw: String): String {
-    // 工程名串以 deepseek 开头：不含该子串时跳过全局正则替换，避免对流式累积全文空扫。
-    val s = if (raw.contains("deepseek", ignoreCase = true)) {
-        PROJECT_NAME_RE.replace(raw, "")
-    } else raw
-    return collapseWhitespace(s)
+    val lines = raw.split('\n')
+    val sb = StringBuilder(raw.length)
+    var inFence = false
+    var fenceCh = '`'
+    for (idx in lines.indices) {
+        val line = lines[idx]
+        if (!inFence) {
+            val ch = fenceChar(line)
+            if (ch != null) {
+                inFence = true
+                fenceCh = ch
+                sb.append(line)
+            } else {
+                sb.append(cleanProse(line))
+            }
+        } else {
+            sb.append(line)
+            if (isClosingFence(line, fenceCh)) inFence = false
+        }
+        if (idx < lines.size - 1) sb.append('\n')
+    }
+    return sb.toString()
 }

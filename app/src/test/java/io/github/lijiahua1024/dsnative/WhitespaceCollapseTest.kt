@@ -41,4 +41,34 @@ class WhitespaceCollapseTest {
         assertEquals("x y", stripProjectName("x\t  y"))
         assertEquals("x y", stripProjectName("x \t\t y"))
     }
+
+    @Test
+    fun fencedCodeIndentsPreserved() {
+        val src = "```yaml\non:\n  watch:\n    types: started\n      deep: 6\n```"
+        assertEquals(src, stripProjectName(src))
+    }
+
+    @Test
+    fun proseOutsideFenceStillCollapsedCodeInsideKept() {
+        val src = "a  b\n```\n  x  y\n    z\n```"
+        assertEquals("a b\n```\n  x  y\n    z\n```", stripProjectName(src))
+    }
+
+    @Test
+    fun projectNameInsideFenceKept() {
+        val src = "```\ncd ~/deepseek-r\n```"
+        assertEquals(src, stripProjectName(src))
+    }
+
+    @Test
+    fun tildeFencePreserved() {
+        val src = "~~~\n  indented  code\n~~~"
+        assertEquals(src, stripProjectName(src))
+    }
+
+    @Test
+    fun openFenceKeepsRemainingLines() {
+        val src = "a  b\n```\n  watch:\n    types: started"
+        assertEquals("a b\n```\n  watch:\n    types: started", stripProjectName(src))
+    }
 }
