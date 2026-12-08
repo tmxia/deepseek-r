@@ -213,6 +213,9 @@ private const val MARKDOWN_CACHE_MAX_CHARS = 256 * 1024
 // 真特长代码阈值：远高于主折叠的 5 行。仅主动轮流式阶段超过此行数的代码才默认折叠，
 // 与 >5 行即可手动折叠的主折叠机制区分；未达阈值的主动轮代码一律展开。
 private const val LONG_CODE_FOLD_LINES = 100
+// 代码高亮移出主线程的字符阈值：超过该长度（展开态全量代码）才把正则扫描与
+// SpanStyle 组装放到后台协程，未就绪先用纯文本等宽兜底；小段维持同步计算，避免回填闪烁。
+private const val HIGHLIGHT_ASYNC_MIN_CHARS = 4000
 private val markdownChunkCache = object : android.util.LruCache<String, ParsedMarkdownChunk>(MARKDOWN_CACHE_MAX_CHARS) {
     override fun sizeOf(key: String, value: ParsedMarkdownChunk): Int =
         value.source.length.coerceAtLeast(1)
@@ -816,13 +819,38 @@ private fun RenderBlock(
                     }
 
 
-                    val highlightedCode = remember(highlightSource, c.dark, lang) {
-                        if (hidePreview) return@remember AnnotatedString("")
-                        val t0 = System.nanoTime()
-                        val h = getHighlighted(highlightSource, c, lang)
-                        FrameTrace.record("codeHighlight", System.nanoTime() - t0,
-                            "len=${highlightSource.length}")
-                        h
+                    // 大段代码（展开态全量）：正则扫描与 SpanStyle 组装移出主线程，后台协程算完
+                    // 回填，未就绪先用纯文本等宽兜底；小段维持同步计算，避免回填闪烁。
+                    val asyncLarge = highlightSource.length > HIGHLIGHT_ASYNC_MIN_CHARS
+                    var asyncHighlighted by remember(highlightSource, c.dark, lang) {
+                        mutableStateOf<AnnotatedString?>(null)
+                    }
+                    val syncHighlighted = remember(highlightSource, c.dark, lang) {
+                        if (hidePreview || asyncLarge) null
+                        else {
+                            val t0 = System.nanoTime()
+                            val h = getHighlighted(highlightSource, c, lang)
+                            FrameTrace.record("codeHighlight", System.nanoTime() - t0,
+                                "len=${highlightSource.length}")
+                            h
+                        }
+                    }
+                    LaunchedEffect(highlightSource, c.dark, lang) {
+                        if (hidePreview || !asyncLarge) return@LaunchedEffect
+                        val h = withContext(Dispatchers.Default) {
+                            val t0 = System.nanoTime()
+                            val res = getHighlighted(highlightSource, c, lang)
+                            FrameTrace.record("codeHighlight", System.nanoTime() - t0,
+                                "len=${highlightSource.length} bg=1")
+                            res
+                        }
+                        asyncHighlighted = h
+                    }
+                    val highlightedCode: AnnotatedString = when {
+                        hidePreview -> AnnotatedString("")
+                        syncHighlighted != null -> syncHighlighted
+                        asyncHighlighted != null -> asyncHighlighted!!
+                        else -> AnnotatedString(highlightSource)
                     }
                     if (hidePreview) {
                         Text(
