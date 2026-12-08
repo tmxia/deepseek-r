@@ -2216,7 +2216,7 @@ internal fun highlightCode(
     return when (lang.trim().lowercase()) {
         "yaml", "yml" -> highlightYaml(code, colors)
         "json" -> highlightJson(code, colors)
-        else -> highlightGeneric(code, colors)
+        else -> highlightByEngine(code, lang, colors) ?: highlightGeneric(code, colors)
     }
 }
 
