@@ -180,7 +180,28 @@ private val PROJECT_NAME_RE = Regex(
     RegexOption.IGNORE_CASE,
 )
 
-private val MULTISPACE_RE = Regex("[ \\t]{2,}")
+/**
+ * 与原正则 [ \t]{2,} → " " 等价的空白折叠：连续 2+ 空格/tab 折叠为单个空格，
+ * 单个空格或 tab 原样保留。手写 char 遍历避免 JVM 正则引擎对流式累积长文本逐帧替换的开销。
+ */
+private fun collapseWhitespace(s: String): String {
+    val sb = StringBuilder(s.length)
+    var i = 0
+    val n = s.length
+    while (i < n) {
+        val c = s[i]
+        if (c == ' ' || c == '\t') {
+            var j = i + 1
+            while (j < n && (s[j] == ' ' || s[j] == '\t')) j++
+            if (j - i >= 2) sb.append(' ') else sb.append(c)
+            i = j
+        } else {
+            sb.append(c)
+            i++
+        }
+    }
+    return sb.toString()
+}
 
 /**
  * 生成结果里不应保留当前工程名署名/前缀（如标题行 "deepseek-r 全面架构…"）。
@@ -189,10 +210,9 @@ private val MULTISPACE_RE = Regex("[ \\t]{2,}")
  * token 后随的一个空格一并带走，避免标题/句中残留多余空白。
  */
 internal fun stripProjectName(raw: String): String {
-    // 工程名串以 deepseek 开头：不含该子串时跳过全局正则替换，避免对流式累积全文空扫；
-    // 多空格压缩正则提为常量复用，避免每次调用重复编译。
+    // 工程名串以 deepseek 开头：不含该子串时跳过全局正则替换，避免对流式累积全文空扫。
     val s = if (raw.contains("deepseek", ignoreCase = true)) {
         PROJECT_NAME_RE.replace(raw, "")
     } else raw
-    return MULTISPACE_RE.replace(s, " ")
+    return collapseWhitespace(s)
 }

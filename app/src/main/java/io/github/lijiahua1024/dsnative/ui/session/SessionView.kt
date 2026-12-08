@@ -2239,14 +2239,17 @@ internal fun chunkMarkdownTextIncremental(
     if (prevText.isEmpty() || newText.length < prevText.length ||
         !newText.startsWith(prevText) || prevChunks.size <= 1
     ) {
+        FrameTrace.recordRecomp("chunkFull")
         return chunkMarkdownText(newText, maxChars)
     }
     val stable = prevChunks.subList(0, prevChunks.size - 1)
     val stableJoined = stable.joinToString("\n")
     if (!newText.startsWith(stableJoined)) {
+        FrameTrace.recordRecomp("chunkFull")
         return chunkMarkdownText(newText, maxChars)
     }
     val tailInput = newText.substring(stableJoined.length).trimStart('\n')
     val tailChunks = chunkMarkdownText(tailInput, maxChars)
+    FrameTrace.recordRecomp("chunkIncr")
     return stable + tailChunks
 }
