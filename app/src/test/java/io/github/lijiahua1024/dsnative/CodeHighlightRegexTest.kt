@@ -124,4 +124,28 @@ class CodeHighlightRegexTest {
         assertTrue(matches.any { it.value == "for" })
         assertTrue(matches.any { it.value.startsWith("\"") })
     }
+
+    @Test
+    fun globStarSlashStarIsNotBlockComment() {
+        // 真机截图（容器管理 shell）：[[ "$image_name" == */* || "$image_name" == *:* ]]
+        // 里 glob `*/*` 的 /* 前衔接的是星号 `*`，旧守卫未排除 `*`，会被误判成块注释起点，
+        // 非贪婪一路吞到脚本后续，中段命令/变量/字符串全成注释灰。
+        val code = "local image_name=\$(echo \"\$command\" | awk '{print \$NF}')\n" +
+            "if [ -n \"\$image_name\" ] && [[ \"\$image_name\" == */* ||\n" +
+            "\"\$image_name\" == *:* ]]; then\n" +
+            "auto_import_image \"\$image_name\"\n" +
+            "fi\n" +
+            "if docker ps -a --format \"{{.Names}}\" | grep -q\n" +
+            "\"^\$container_name$\"); then\n" +
+            "echo \"启动容器: \$container_name\""
+        val matches = CODE_TOKEN_RE.findAll(code).toList()
+        assertFalse(matches.any { it.value.startsWith("/*") })
+        assertFalse(matches.any { it.value.startsWith("//") })
+        assertFalse(matches.any { it.value.startsWith("#") })
+        assertTrue(matches.any { it.value == "if" })
+        assertTrue(matches.any { it.value == "auto_import_image" })
+        assertTrue(matches.any { it.value == "docker" })
+        assertTrue(matches.any { it.value == "grep" })
+        assertTrue(matches.any { it.value.startsWith("\"") })
+    }
 }
