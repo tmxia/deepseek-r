@@ -495,7 +495,7 @@ fun SourcesSummary(sources: List<Source>, onClick: () -> Unit) {
             .padding(top = 16.dp)
             .clip(RoundedCornerShape(100.dp))
             .background(c.bgBase)
-            .border(1.dp, c.borderL2, RoundedCornerShape(100.dp))
+            .border(1.dp, if (c.dark) c.borderL3 else androidx.compose.ui.graphics.Color(0x2B000000), RoundedCornerShape(100.dp))
             .clickable(onClick = onClick)
             .padding(start = 14.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
