@@ -116,6 +116,39 @@ class BranchEditTest {
         assertTrue("旧 a2 不应在可见链", "a2" !in visible)
     }
 
+    /** 编辑中间轮时，旧提问及其后整条旧子树必须从 messages 物理移除（不可切回），
+     *  而不只是退出可见链。 */
+    @Test
+    fun `edit middle turn physically removes old subtree from messages`() {
+        val threeTurn = Session(
+            id = "s", title = "", createdAt = 0, updatedAt = 0,
+            messages = listOf(
+                u("u1", child = "a1"),
+                a("a1", child = "u2", parent = "u1"),
+                u("u2", child = "a2", parent = "a1"),
+                a("a2", child = "u3", parent = "u2"),
+                u("u3", child = "a3", parent = "a2"),
+                a("a3", parent = "u3"),
+            ),
+            rootMessageId = "u1",
+        )
+        // 复刻 editMessage：先裁掉 u2 整棵子树，再挂新提问 + 新回答。
+        val pruneIds = collectSubtreeIds(threeTurn.messages, "u2")
+        val pruned = threeTurn.copy(messages = threeTurn.messages.filter { it.id !in pruneIds })
+        val edited = appendBranch(
+            pruned, "a1",
+            listOf(u("u2n", parent = "a1", child = "a2n"), a("a2n", parent = "u2n")),
+        )
+        val visible = visibleMessages(edited).map { it.id }
+        assertEquals(listOf("u1", "a1", "u2n", "a2n"), visible)
+        val remaining = edited.messages.map { it.id }.toSet()
+        listOf("u2", "a2", "u3", "a3").forEach {
+            assertTrue("旧子树 $it 必须物理移除", it !in remaining)
+        }
+        // 前文不得被误删
+        listOf("u1", "a1").forEach { assertTrue("前文 $it 应保留", it in remaining) }
+    }
+
     @Test
     fun `branch tree survives JSON round trip keeping selected chain`() {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; classDiscriminator = "type" }

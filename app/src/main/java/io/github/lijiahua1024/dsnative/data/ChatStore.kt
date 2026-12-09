@@ -351,6 +351,19 @@ internal fun appendBranch(session: Session, parentId: String?, newMessages: List
     )
 }
 
+/** 收集 [rootId] 及其全部后代消息 id（沿 parentId 向下遍历），用于编辑重提时彻底裁掉旧子树。 */
+internal fun collectSubtreeIds(messages: List<Message>, rootId: String): Set<String> {
+    val byParent = messages.groupBy { it.parentId }
+    val stack = ArrayDeque<String>().apply { add(rootId) }
+    val collected = HashSet<String>()
+    while (stack.isNotEmpty()) {
+        val cur = stack.removeLast()
+        if (!collected.add(cur)) continue
+        byParent[cur].orEmpty().forEach { stack.add(it.id) }
+    }
+    return collected
+}
+
 internal fun selectVersion(session: Session, messageId: String): Session {
     val normalized = session.normalized()
     val message = normalized.messages.find { it.id == messageId } ?: return normalized
@@ -1315,7 +1328,7 @@ class ChatStore(
         return out
     }
 
-    /** 编辑一条 user 消息并重新生成其回答（产生新版本分支）。 */
+    /** 编辑一条 user 消息并重新生成其回答：被编辑轮及其之后整条旧子树彻底裁掉（不可切回旧版本）。 */
     fun editMessage(
         sessionId: String,
         messageId: String,
@@ -1345,7 +1358,14 @@ class ChatStore(
         _outgoingReplyId.value = reply.id
         scope.launch {
             updateSession(sessionId) {
-                val next = appendBranch(it, original.parentId, listOf(question, reply))
+                // 彻底裁掉被编辑轮及其之后整条旧子树（不可切回旧版本）：
+                // 旧提问、旧回答及后续所有轮次从会话移除，只保留前文 + 新提问 + 新回答。
+                val pruneIds = collectSubtreeIds(it.messages, original.id)
+                val pruned = it.copy(
+                    messages = it.messages.filter { m -> m.id !in pruneIds },
+                    contextCheckpoints = it.contextCheckpoints.filter { cp -> cp.replyId !in pruneIds },
+                )
+                val next = appendBranch(pruned, original.parentId, listOf(question, reply))
                 // 取证：记录挂分支后选中链与全量树拓扑，便于真机复核旧问答是否残留可见链。
                 val chain = visibleMessages(next).joinToString(" > ") { m ->
                     val role = if (m is Message.User) "U" else "A"
