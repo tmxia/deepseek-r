@@ -294,7 +294,7 @@ fun DrawerFrame(
         fun settleTo(target: Float) {
             val t = target.coerceIn(0f, 1f)
             val start = progress
-            DebugLog.log("drawer", "settleTo $t (start=$start)")
+            DebugLog.logDebug("drawer", "settleTo $t (start=$start)")
             settleJob?.cancel()
             if (kotlin.math.abs(t - start) < 0.001f) { progress = t; return }
             settleJob = settleScope.launch {
@@ -359,7 +359,7 @@ fun DrawerFrame(
                     val canScrollVertically = !curFreePan || g.startedOpen
                     if (canScrollVertically && dy >= slopPx && dy > horizontal) {
                         g.cancelled = true
-                        DebugLog.log("drawer", "reject h=${horizontal.toInt()} dy=${dy.toInt()}")
+                        DebugLog.logDebug("drawer", "reject h=${horizontal.toInt()} dy=${dy.toInt()}")
                         return
                     }
                     if (horizontal <= slopPx || (canScrollVertically && horizontal < dy)) return
@@ -372,7 +372,7 @@ fun DrawerFrame(
                     if (!g.armed) {
                         g.armed = true
                         DrawerGestureBus.setConsuming(true)
-                        DebugLog.log("drawer", "drag start x=${x.toInt()} startedOpen=${g.startedOpen}")
+                        DebugLog.logDebug("drawer", "drag start x=${x.toInt()} startedOpen=${g.startedOpen}")
                     }
                 }
                 val distance = kotlin.math.sign(dx) * max(0f, horizontal - slopPx)
@@ -382,7 +382,7 @@ fun DrawerFrame(
             }
             DrawerGestureBus.handler = handler@{ ev ->
                 if (ev.actionMasked != android.view.MotionEvent.ACTION_MOVE) {
-                    DebugLog.log("drawer", "action=${ev.actionMasked} x=${ev.x.toInt()} y=${ev.y.toInt()} nav=$nav blocked=${DrawerGestureBus.isBlocked()}")
+                    DebugLog.logDebug("drawer", "action=${ev.actionMasked} x=${ev.x.toInt()} y=${ev.y.toInt()} nav=$nav blocked=${DrawerGestureBus.isBlocked()}")
                 }
                 if (nav != NavState.Chat || DrawerGestureBus.isBlocked()) {
                     val active = g
@@ -426,7 +426,7 @@ fun DrawerFrame(
                                     flick -> velocity > 0
                                     else -> cur.current >= 0.5f
                                 }
-                                DebugLog.log("drawer", "up current=${"%.2f".format(cur.current)} start=${"%.2f".format(cur.start)} cancelled=${cur.cancelled} span=${"%.2f".format(dragSpan)} flick=$flick vel=${"%.2f".format(velocity)} open=$open")
+                                DebugLog.logDebug("drawer", "up current=${"%.2f".format(cur.current)} start=${"%.2f".format(cur.start)} cancelled=${cur.cancelled} span=${"%.2f".format(dragSpan)} flick=$flick vel=${"%.2f".format(velocity)} open=$open")
                                 settleTo(if (open) 1f else 0f)
                             }
                             DrawerGestureBus.setConsuming(false)
@@ -434,7 +434,7 @@ fun DrawerFrame(
                         }
                     }
                     android.view.MotionEvent.ACTION_CANCEL -> {
-                        DebugLog.log("drawer", "cancel start=${"%.2f".format(cur.start)} current=${"%.2f".format(cur.current)}")
+                        DebugLog.logDebug("drawer", "cancel start=${"%.2f".format(cur.start)} current=${"%.2f".format(cur.current)}")
                         if (cur.start >= 0f) settleTo(if (cur.startedOpen) 1f else 0f)
                         DrawerGestureBus.setConsuming(false)
                         g = null

@@ -31,6 +31,15 @@ object DebugLog {
         PerfMonitor.note(tag)
     }
 
+    /**
+     * 排查 / 观测类打点：仅在调试模式开启时记录。未开调试直接不落队、不喂帧况统计，
+     * 避免高频渲染手势打点挤占崩溃上下文窗口。异常拒绝、生命周期、帧况快照等常态线索仍走 [log]。
+     */
+    fun logDebug(tag: String, message: String) {
+        if (!enabled) return
+        log(tag, message)
+    }
+
     /** 最近 [max] 条，供崩溃报告附带上下文。 */
     fun recent(max: Int = CRASH_KEEP): List<String> {
         val all = entries.toList()

@@ -160,7 +160,7 @@ fun SessionView(
         foldController.save("version", anchor)
         versionSwitchPending = true
         versionSwitchLock = true
-        DebugLog.log("versionSwitch", "before anchor=(${anchor.first},${anchor.second}) " +
+        DebugLog.logDebug("versionSwitch", "before anchor=(${anchor.first},${anchor.second}) " +
             "total=${listState.layoutInfo.totalItemsCount} " +
             "vis=${listState.layoutInfo.visibleItemsInfo.firstOrNull()?.index}.." +
             "${listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index}")
@@ -584,13 +584,13 @@ fun SessionView(
                 if (restoreSeq == 0) return@LaunchedEffect
                 val key = restoreKey ?: return@LaunchedEffect
                 val a = bubbleAnchors[key]
-                DebugLog.log("foldAnchor", "session restore key=$key anchor=$a " +
+                DebugLog.logDebug("foldAnchor", "session restore key=$key anchor=$a " +
                     "cur=(${listState.firstVisibleItemIndex},${listState.firstVisibleItemScrollOffset})")
                 a?.let { (idx, off) -> listState.restorePreExpandAnchor(idx, off) }
                 bubbleAnchors.remove(key)
                 if (key == "version") {
                     versionSwitchLock = false
-                    DebugLog.log("versionSwitch", "restore done " +
+                    DebugLog.logDebug("versionSwitch", "restore done " +
                         "cur=(${listState.firstVisibleItemIndex},${listState.firstVisibleItemScrollOffset})")
                 }
             }
@@ -681,7 +681,7 @@ fun SessionView(
                             // 用户在历史轮手动展开/收起折叠区属于非增长且不在底部，
                             // 不强制拽回底部；视口交由折叠锚点还原与列表自然锚定处理，
                             // 否则收起后整块会被跳到底部，锚点还原协程也随条目滚出屏被中断。
-                            DebugLog.log("versionSwitch", "follow bottom nearBottom=$nearBottom grew=$grew " +
+                            DebugLog.logDebug("versionSwitch", "follow bottom nearBottom=$nearBottom grew=$grew " +
                                 "size=$size growth=$growth lock=$versionSwitchLock")
                             listState.scrollToItem(total - 1, Int.MAX_VALUE)
                         }
@@ -694,7 +694,7 @@ fun SessionView(
                 // 用户主动切换回复版本：锚点已在切换前存入还原协程，这里跳过回底，
                 // 视口保持在切换处，由还原协程把列表落回切换前位置。
                 if (versionSwitchPending) {
-                    DebugLog.log("versionSwitch", "lastId effect: pending skip bottom")
+                    DebugLog.logDebug("versionSwitch", "lastId effect: pending skip bottom")
                     versionSwitchPending = false
                     bottomPositioned = true
                     return@LaunchedEffect
@@ -1217,11 +1217,11 @@ fun UserBubble(
                                         val expanding = collapsed
                                         if (expanding) {
                                             anchorMap[msg.id] = curIdx to curOff
-                                            DebugLog.log("foldAnchor", "bubble expand idx=$itemIndex " +
+                                            DebugLog.logDebug("foldAnchor", "bubble expand idx=$itemIndex " +
                                                 "recordAnchor=($curIdx,$curOff) " +
                                                 "vis=${vis.firstOrNull()?.index}..${vis.lastOrNull()?.index}")
                                         } else {
-                                            DebugLog.log("foldAnchor", "bubble collapse idx=$itemIndex " +
+                                            DebugLog.logDebug("foldAnchor", "bubble collapse idx=$itemIndex " +
                                                 "anchor=${anchorMap[msg.id]} cur=($curIdx,$curOff) " +
                                                 "vis=${vis.firstOrNull()?.index}..${vis.lastOrNull()?.index}")
                                             foldController?.requestRestore(msg.id)
@@ -1543,9 +1543,9 @@ fun AssistantView(
                 is ReplyBlock.Tool -> "tool$i"
                 else -> "?$i"
             }
-            DebugLog.log("tailDiag", "msg ${msg.id.take(8)} raw=${msg.blocks.size} " +
+            DebugLog.logDebug("tailDiag", "msg ${msg.id.take(8)} raw=${msg.blocks.size} " +
                 msg.blocks.mapIndexed(::summ).joinToString(" | "))
-            DebugLog.log("tailDiag", "msg ${msg.id.take(8)} merged=${renderBlocks.size} " +
+            DebugLog.logDebug("tailDiag", "msg ${msg.id.take(8)} merged=${renderBlocks.size} " +
                 renderBlocks.mapIndexed(::summ).joinToString(" | "))
         }
         // 官方口径：检索/浏览步骤不在正文、也不在思考展开区显示；来源统一由正文末尾的

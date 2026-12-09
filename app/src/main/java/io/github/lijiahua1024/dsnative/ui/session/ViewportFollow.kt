@@ -26,9 +26,9 @@ import io.github.lijiahua1024.dsnative.data.DebugLog
 suspend fun LazyListState.restorePreExpandAnchor(anchorIndex: Int, anchorOffset: Int) {
     withFrameNanos { }
     withFrameNanos { }
-    DebugLog.log("foldAnchor", "restore target=($anchorIndex,$anchorOffset) " +
+    DebugLog.logDebug("foldAnchor", "restore target=($anchorIndex,$anchorOffset) " +
         "before=(${firstVisibleItemIndex},${firstVisibleItemScrollOffset})")
     scrollToItem(anchorIndex, anchorOffset)
     withFrameNanos { }
-    DebugLog.log("foldAnchor", "restore after=(${firstVisibleItemIndex},${firstVisibleItemScrollOffset})")
+    DebugLog.logDebug("foldAnchor", "restore after=(${firstVisibleItemIndex},${firstVisibleItemScrollOffset})")
 }

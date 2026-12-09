@@ -584,7 +584,7 @@ fun MarkdownBody(
                 else -> b.javaClass.simpleName
             }
         }
-        DebugLog.log("tailDiag", "body len=${text.length} rawTail=${rawTail.length} tail=${rawTail.takeLast(50).replace('\n', ' ')} blocks=$desc")
+        DebugLog.logDebug("tailDiag", "body len=${text.length} rawTail=${rawTail.length} tail=${rawTail.takeLast(50).replace('\n', ' ')} blocks=$desc")
     }
     
     
@@ -928,9 +928,9 @@ private fun RenderBlock(
                                     val curOff = blockListState?.firstVisibleItemScrollOffset ?: 0
                                     if (wasCollapsed) {
                                         foldController?.save(blockKey, curIdx to curOff)
-                                        DebugLog.log("foldAnchor", "code expand key=$blockKey recordAnchor=($curIdx,$curOff)")
+                                        DebugLog.logDebug("foldAnchor", "code expand key=$blockKey recordAnchor=($curIdx,$curOff)")
                                     } else {
-                                        DebugLog.log("foldAnchor", "code collapse key=$blockKey anchor=${foldController?.peek(blockKey)} cur=($curIdx,$curOff)")
+                                        DebugLog.logDebug("foldAnchor", "code collapse key=$blockKey anchor=${foldController?.peek(blockKey)} cur=($curIdx,$curOff)")
                                         foldController?.requestRestore(blockKey)
                                     }
                                     collapsed = !collapsed
