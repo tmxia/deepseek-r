@@ -77,4 +77,21 @@ class CodeHighlightEngineTest {
         assertEquals("echo \$x", ann!!.text)
         assertEquals(Color(0xFF444444), colorAt(ann, "echo"))
     }
+
+    @Test
+    fun versionSuffixAndCommonAliasesResolveToEngine() {
+        val cases = mapOf(
+            "python3" to "def f(n):\n    return n\n",
+            "php8" to "<?php echo 1;\n",
+            "js" to "var x = 1\n",
+            "sh" to "echo hi\n",
+            "zsh" to "ls -la\n",
+            "jsx" to "const a = 1\n",
+        )
+        for ((tag, code) in cases) {
+            val ann = highlightByEngine(code, tag, testColors())
+            assertNotNull("engine miss for $tag", ann)
+            assertEquals(code, ann!!.text)
+        }
+    }
 }

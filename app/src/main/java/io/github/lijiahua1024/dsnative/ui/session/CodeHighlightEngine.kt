@@ -62,7 +62,12 @@ private val ALIAS_MAP: Map<String, String> = mapOf(
     "html" to "xml",
     "xhtml" to "xml",
     "shell" to "bash",
+    "shellscript" to "bash",
     "bashscript" to "bash",
+    "sh" to "bash",
+    "zsh" to "bash",
+    "js" to "javascript",
+    "jsx" to "javascript",
     "objective-c" to "objectivec",
     "objc" to "objectivec",
     "c#" to "cs",
@@ -71,9 +76,18 @@ private val ALIAS_MAP: Map<String, String> = mapOf(
     "toml" to "ini",
 )
 
+// 尾部版本号后缀：python3/python2、php7/php8 等归一到不带版本的主名。
+private val VERSION_SUFFIX_RE = Regex("\\d+$")
+
 private fun normalizeLang(lang: String): String {
     val key = lang.trim().lowercase()
-    return ALIAS_MAP[key] ?: key
+    ALIAS_MAP[key]?.let { return it }
+    val stripped = VERSION_SUFFIX_RE.replace(key, "")
+    if (stripped.isNotEmpty() && stripped != key) {
+        ALIAS_MAP[stripped]?.let { return it }
+        return stripped
+    }
+    return key
 }
 
 // hljs token 类名 → 现有 Atom One 九色色板；未收录类别回落正文色。
