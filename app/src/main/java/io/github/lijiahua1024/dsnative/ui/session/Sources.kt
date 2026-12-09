@@ -435,13 +435,13 @@ fun SiteLogo(
             loaded = SiteIconCache.load(iconUrl)
         }
     }
+    val inner = size - 2.dp
     Box(
         modifier
             .size(size)
             .clip(CircleShape)
-            .background(c.markdownCitation)
-            // 叠压簇里每枚圆外圈压一圈胶囊底色环，分隔相邻头像；单枚时与底色同色不可见。
-            .border(1.dp, c.bgBase, CircleShape),
+            // 官方 SiteIcon：外层容器留 1dp 胶囊底色环，内层图标居中；容器本身不加灰描边。
+            .background(c.bgBase),
         contentAlignment = Alignment.Center,
     ) {
         if (loaded != null) {
@@ -449,11 +449,11 @@ fun SiteLogo(
                 bitmap = loaded!!,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.size(inner).clip(CircleShape),
             )
         } else {
             Icon(painterResource(R.drawable.ic_link), null,
-                tint = c.labelTertiary, modifier = Modifier.size(size * 0.7f))
+                tint = c.labelTertiary, modifier = Modifier.size(12.dp))
         }
     }
 }
@@ -500,7 +500,7 @@ fun SourcesSummary(sources: List<Source>, onClick: () -> Unit) {
             .padding(start = 14.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SiteThumbnails(sources, size = 16.dp, overlap = 5.dp)
+        SiteThumbnails(sources, size = 18.dp, overlap = 5.dp)
         Spacer(Modifier.width(6.dp))
         Text(
             Strings.get(if (sources.size == 1) "messageSearchSummary" else "messageSearchSummaries")
