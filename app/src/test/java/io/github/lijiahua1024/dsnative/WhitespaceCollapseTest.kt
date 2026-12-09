@@ -19,7 +19,7 @@ class WhitespaceCollapseTest {
     fun spaceAndTabRunCollapsed() = assertEquals("a b", stripProjectName("a \t b"))
 
     @Test
-    fun leadingSpacesCollapsed() = assertEquals(" abc", stripProjectName("   abc"))
+    fun leadingSpacesKept() = assertEquals("   abc", stripProjectName("   abc"))
 
     @Test
     fun trailingSpacesCollapsed() = assertEquals("abc ", stripProjectName("abc   "))

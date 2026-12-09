@@ -203,8 +203,8 @@ private fun collapseWhitespace(s: String): String {
     return sb.toString()
 }
 
-// 围栏代码块起始/闭合行：行首至多 3 个空格后跟连续 ≥3 个 ` 或 ~。
-private val FENCE_RE = Regex("^\\s{0,3}(`{3,}|~{3,})")
+// 围栏代码块起始/闭合行：行首至多 12 个空格后跟连续 ≥3 个 ` 或 ~（兼容嵌套列表内带缩进的围栏）。
+private val FENCE_RE = Regex("^\\s{0,12}(`{3,}|~{3,})")
 
 private fun fenceChar(line: String): Char? =
     FENCE_RE.matchAt(line, 0)?.groupValues?.get(1)?.firstOrNull()
@@ -218,10 +218,14 @@ private fun isClosingFence(line: String, ch: Char): Boolean {
 
 // 围栏外的普通段落：剔除工程名前缀并折叠连续空白。
 private fun cleanProse(line: String): String {
-    val s = if (line.contains("deepseek", ignoreCase = true)) {
+    val replaced = if (line.contains("deepseek", ignoreCase = true)) {
         PROJECT_NAME_RE.replace(line, "")
     } else line
-    return collapseWhitespace(s)
+    // 行首前导空白原样保留：代码围栏若跨文本块 / 围栏行缩进超限而未被状态机识别进围栏，
+    // 代码行会落到本 prose 路径；此时保留行首缩进，避免多级代码层级被压成一档。
+    // 仅对行内（首个非空白字符之后）的连续空白做折叠。
+    val head = replaced.takeWhile { it == ' ' || it == '\t' }
+    return head + collapseWhitespace(replaced.removePrefix(head))
 }
 
 /**

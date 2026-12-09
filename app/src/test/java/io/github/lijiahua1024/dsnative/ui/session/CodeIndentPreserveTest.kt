@@ -159,4 +159,33 @@ COPY . /app""",
         check(lit.contains("\n\twatch:")) { "tab indent lost: $lit" }
         check(lit.contains("\n\t\ttypes:")) { "double tab lost: $lit" }
     }
+
+    private fun leadingList(s: String) = s.split('\n').map { leadingSpaces(it) }
+
+    // 代码块跨多个文本块时，各块独立清洗、后半块不带开启围栏；行首缩进不得被压成一档。
+    @Test
+    fun indentKeptWhenFenceSpansTextBlocks() {
+        val b1 = "```yaml\non:\n  watch:\n    types: started"
+        val b2 = "\n  workflow_dispatch:\n    inputs:\n      replace_existing:\n        description: 'x'\n        required: false\n```"
+        val joined = stripProjectName(b1) + stripProjectName(b2)
+        val out = leadingList(joined)
+        val expect = listOf(0, 0, 2, 4, 2, 4, 6, 8, 8, 0)
+        check(out == expect) { "split blocks leading out=$out expect=$expect\n$joined" }
+    }
+
+    // 无围栏头的代码片段落到 prose 路径，行首缩进仍须保留。
+    @Test
+    fun bareCodeLinesKeepLeadingIndent() {
+        val code = "  workflow_dispatch:\n    inputs:\n      replace_existing:\n        description: 'x'"
+        val out = leadingList(stripProjectName(code))
+        check(out == listOf(2, 4, 6, 8)) { "bare lines leading out=$out" }
+    }
+
+    // 围栏行前 4 空格缩进应被识别为围栏，代码行缩进保留。
+    @Test
+    fun indentedFenceRecognized() {
+        val md = "    ```yaml\non:\n  watch:\n    types: started\n    ```"
+        val out = leadingList(stripProjectName(md))
+        check(out == listOf(4, 0, 2, 4, 4)) { "indented fence leading out=$out" }
+    }
 }
