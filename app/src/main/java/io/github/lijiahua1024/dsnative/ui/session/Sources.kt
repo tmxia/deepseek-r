@@ -495,12 +495,12 @@ fun SourcesSummary(sources: List<Source>, onClick: () -> Unit) {
             .padding(top = 16.dp)
             .clip(RoundedCornerShape(100.dp))
             .background(c.bgBase)
-            .border(1.dp, c.borderL2, RoundedCornerShape(100.dp))
+            .border(1.dp, c.borderL1, RoundedCornerShape(100.dp))
             .clickable(onClick = onClick)
             .padding(start = 14.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SiteThumbnails(sources, size = 18.dp, overlap = 5.dp)
+        SiteThumbnails(sources, size = 18.dp, overlap = 6.dp)
         Spacer(Modifier.width(6.dp))
         Text(
             Strings.get(if (sources.size == 1) "messageSearchSummary" else "messageSearchSummaries")
