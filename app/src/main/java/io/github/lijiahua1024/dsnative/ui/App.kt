@@ -264,6 +264,9 @@ fun DrawerFrame(
         val widthPx = constraints.maxWidth.toFloat()
         val drawerWidthPx = with(density) { min(widthPx * 0.80f, 360.dp.toPx()) }
         val edgePx = with(density) { min(drawerWidthPx + 9.dp.toPx(), widthPx - 63.dp.toPx()) }
+        // 抽屉关闭态下，仅屏幕左边缘这一窄条起手唤出侧边栏；边缘外的横向拖拽归内容自身滚动。
+        // 可横滚内容（宽图表 / 公式 / 代码 / 表格）虽登记为抽屉排除区，但边缘窄条内仍让位抽屉。
+        val edgeTouchPx = with(density) { 24.dp.toPx() }
         var progress by remember { mutableFloatStateOf(0f) }
         val drawerVisible by remember { derivedStateOf { progress > 0f } }
         val drawerPastHalf by remember { derivedStateOf { progress > 0.5f } }
@@ -394,7 +397,12 @@ fun DrawerFrame(
                 var cur = g
                 if (cur == null) {
                     if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
-                        if (DrawerGestureBus.inExcludedZone(ev.x, ev.y)) return@handler
+                        // 排除区（可横滚的宽图表 / 公式 / 代码 / 表格）：抽屉关闭时，仅边缘窄条内起手
+                        // 仍由抽屉接管，边缘外才让位给内容自身横滚；抽屉打开后右滑关闭不受排除限制。
+                        val excluded = DrawerGestureBus.inExcludedZone(ev.x, ev.y)
+                        val closedAtRest = progress < 0.999f
+                        val onEdge = ev.x <= edgeTouchPx
+                        if (drawerSkipContentGesture(excluded, closedAtRest, onEdge)) return@handler
                         cur = Gesture()
                         g = cur
                         DrawerGestureBus.trace.clear()
@@ -543,6 +551,15 @@ class ScrollTracker(val name: String) : androidx.compose.ui.input.nestedscroll.N
 }
 
 
+
+/**
+ * 抽屉手势是否让位给内容自身滚动：
+ * 仅当命中排除区（可横滚的宽图表 / 公式 / 代码 / 表格）、抽屉处于关闭态、且起手不在
+ * 屏幕左边缘窄条内时，才放弃抽屉手势交内容横滚；边缘内起手或抽屉打开后右滑关闭，
+ * 仍由抽屉手势接管。抽成纯函数便于在 JVM 单测里固化判定矩阵。
+ */
+internal fun drawerSkipContentGesture(excluded: Boolean, closedAtRest: Boolean, onEdge: Boolean): Boolean =
+    excluded && closedAtRest && !onEdge
 
 object DrawerGestureBus {
     var handler: ((android.view.MotionEvent) -> Unit)? = null
