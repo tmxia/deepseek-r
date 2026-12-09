@@ -79,6 +79,18 @@ import java.util.concurrent.ConcurrentHashMap
 
 private const val STREAM_FLUSH_INTERVAL_MS = 100L
 
+// 流式生成期间把渐进快照落盘的节流周期：期间被杀/崩溃不至于丢掉已生成正文。
+// 取值远大于 UI 刷新节奏，避免逐帧全量序列化写盘。
+private const val STREAM_PERSIST_INTERVAL_MS = 2000L
+
+/** 流式期是否到达一次节流落盘：有已生成内容且距上次落盘超过周期才落，空回复不重复写盘。 */
+internal fun shouldPersistStreamSnapshot(
+    now: Long,
+    lastPersist: Long,
+    hasContent: Boolean,
+    intervalMs: Long,
+): Boolean = hasContent && now - lastPersist > intervalMs
+
 
 
 
@@ -569,6 +581,18 @@ class ChatStore(
             } catch (_: Throwable) {
                 
             }
+        }
+    }
+
+    /**
+     * 生命周期退出时同步兜底：把内存里所有会话快照落盘，不依赖异步协程。
+     * onStop/onDestroy 后进程可能立即被杀，异步写盘来不及完成，这里同步写一遍，
+     * 避免结束态或流式渐进内容丢失。逐条加写锁，单条失败不影响其余会话。
+     */
+    fun persistAllBlocking() {
+        val snapshots = try { _sessionCache.value.values.toList() } catch (_: Throwable) { return }
+        snapshots.forEach { session ->
+            try { writeSessionSync(session) } catch (_: Throwable) {}
         }
     }
 
@@ -1289,11 +1313,13 @@ class ChatStore(
         _streaming.value = _streaming.value + sessionId
         val flushMutex = Mutex()
         var lastFlush = 0L
+        var lastPersist = 0L
         try {
             val reminder = prefix?.latestReminder ?: latestReminderText(Strings.isZh())
             reply = reply.copy(latestReminder = reminder)
             updateReplySync(sessionId, reply)
             persist(sessionId)
+            lastPersist = System.currentTimeMillis()
 
             val key = settings.apiKey.value ?: ""
             val activeModel = initial.model ?: settings.currentModel
@@ -1494,6 +1520,12 @@ class ChatStore(
                             if (now - lastFlush > STREAM_FLUSH_INTERVAL_MS) {
                                 lastFlush = now
                                 flushMutex.withLock { updateReply(sessionId, reply) }
+                            }
+                            // 流式期按节流周期把已生成快照落盘：中途被杀/崩溃可从磁盘恢复已生成正文，
+                            // 不至于磁盘上只剩「提问 + 空占位」；空回复不重复写盘。
+                            if (shouldPersistStreamSnapshot(now, lastPersist, reply.blocks.isNotEmpty(), STREAM_PERSIST_INTERVAL_MS)) {
+                                lastPersist = now
+                                persist(sessionId)
                             }
                         }
                     } finally {

@@ -139,6 +139,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        // 退到后台/即将销毁前同步兜底落盘：异步 persist 来不及完成时，结束态与流式渐进内容不丢。
+        if (::chatStore.isInitialized) chatStore.persistAllBlocking()
         if (!isChangingConfigurations &&
             io.github.lijiahua1024.dsnative.ui.input.VoiceInput.status.value ==
             io.github.lijiahua1024.dsnative.ui.input.VoiceInput.Status.RECORDING
