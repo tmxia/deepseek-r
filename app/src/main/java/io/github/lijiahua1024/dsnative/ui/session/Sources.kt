@@ -457,17 +457,17 @@ fun SiteLogo(
 
 
 @Composable
-private fun SiteThumbnails(sources: List<Source>) {
-    Row(Modifier.padding(start = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        sources.take(4).forEachIndexed { i, source ->
-            val overlap = if (i == 0) 0.dp else (-3).dp
-            SiteLogo(
-                size = 14.dp,
-                modifier = Modifier
-                    .offset(x = overlap)
-                    .border(1.dp, DsTheme.colors.bgBase, CircleShape),
-                url = source.siteIcon,
-            )
+private fun SiteThumbnails(
+    sources: List<Source>,
+    size: androidx.compose.ui.unit.Dp = 14.dp,
+    spacing: androidx.compose.ui.unit.Dp = 0.dp,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(spacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        sources.take(4).forEachIndexed { _, source ->
+            SiteLogo(size = size, url = source.siteIcon)
         }
     }
 }
@@ -476,25 +476,24 @@ private fun SiteThumbnails(sources: List<Source>) {
 @Composable
 fun SourcesSummary(sources: List<Source>, onClick: () -> Unit) {
     val c = DsTheme.colors
-    val pillBorder = if (c.dark) androidx.compose.ui.graphics.Color(0xFF3A3B3E)
-        else androidx.compose.ui.graphics.Color(0xFFE7E7E7)
     Row(
         Modifier
             .padding(top = 16.dp)
-            .border(1.dp, pillBorder, RoundedCornerShape(100.dp))
             .clip(RoundedCornerShape(100.dp))
             .background(c.bgBase)
+            .border(1.dp, c.borderL2, RoundedCornerShape(100.dp))
             .clickable(onClick = onClick)
-            .padding(start = 12.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+            .padding(start = 14.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SiteThumbnails(sources)
-        Spacer(Modifier.width(4.dp))
+        SiteThumbnails(sources, size = 16.dp, spacing = 6.dp)
+        Spacer(Modifier.width(6.dp))
         Text(
             Strings.get(if (sources.size == 1) "messageSearchSummary" else "messageSearchSummaries")
                 .replace("{count}", sources.size.toString()),
-            fontSize = 13.sp,
-            color = c.labelTertiary,
+            fontSize = 15.sp,
+            lineHeight = 24.sp,
+            color = c.searchSummaryText,
         )
     }
 }
