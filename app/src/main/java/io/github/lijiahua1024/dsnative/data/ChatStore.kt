@@ -1,6 +1,7 @@
 package io.github.lijiahua1024.dsnative.data
 
 import android.content.Context
+import com.tencent.mmkv.MMKV
 import io.github.lijiahua1024.dsnative.api.ApiError
 import io.github.lijiahua1024.dsnative.api.ApiErrorKind
 import io.github.lijiahua1024.dsnative.api.BuiltMessageRequest
@@ -66,6 +67,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -90,6 +93,25 @@ internal fun shouldPersistStreamSnapshot(
     hasContent: Boolean,
     intervalMs: Long,
 ): Boolean = hasContent && now - lastPersist > intervalMs
+
+/** 未发送新会话草稿的 sessionId 为 null，持久化时用该占位键落地。 */
+internal const val NEW_DRAFT_KEY = "__new__"
+private const val KEY_DRAFT_TEXTS = "draft-texts"
+private const val KEY_DRAFT_ATTACHMENTS = "draft-attachments"
+internal fun draftStorageKey(sessionId: String?): String = sessionId ?: NEW_DRAFT_KEY
+internal fun draftSessionId(storageKey: String): String? =
+    if (storageKey == NEW_DRAFT_KEY) null else storageKey
+
+/** 草稿入存储：null 会话键转占位键，丢掉空文本。纯函数便于单测。 */
+internal fun draftTextsToStorage(texts: Map<String?, String>): Map<String, String> =
+    texts.mapKeys { draftStorageKey(it.key) }.filterValues { it.isNotEmpty() }
+
+/** 草稿出存储：占位键还原为 null 会话。纯函数便于单测。 */
+internal fun draftTextsFromStorage(items: Map<String, String>): Map<String?, String> =
+    items.mapKeys { draftSessionId(it.key) }
+
+@Serializable
+internal data class SavedDraftAttachments(val items: Map<String, List<DraftAttachment>>)
 
 
 
@@ -462,6 +484,7 @@ class ChatStore(
     private val chatDir = File(context.filesDir, "chat").apply { mkdirs() }
     private val attachesDir = File(context.filesDir, "attaches").apply { mkdirs() }
     private val legacyCacheAttachesDir = File(context.cacheDir, "attaches")
+    private val draftKv: MMKV = MMKV.mmkvWithID("drafts")!!
     private val mutex = Mutex()
 
     private val _ready = MutableStateFlow(false)
@@ -555,6 +578,7 @@ class ChatStore(
             val pinned = settings.pinnedSessions.value.filter { it in validIds }
             if (pinned != settings.pinnedSessions.value) settings.setPinnedSessions(pinned)
             recovered.keys.forEach { persist(it) }
+            restoreDrafts()
             _ready.value = true
         }
     }
@@ -594,6 +618,48 @@ class ChatStore(
         snapshots.forEach { session ->
             try { writeSessionSync(session) } catch (_: Throwable) {}
         }
+        persistDraftsBlocking()
+    }
+
+    /**
+     * 草稿文本与附件元数据落盘：整体覆盖写 MMKV，发送/删会话清掉的旧草稿随之移除。
+     * 附件本体仍保留在 attaches 目录，这里只存引用元数据。序列化失败不影响会话落盘。
+     */
+    private fun persistDraftsBlocking() {
+        try {
+            val texts = draftTextsToStorage(_drafts.value)
+            val atts = _draftAttachments.value
+                .mapKeys { draftStorageKey(it.key) }
+                .filterValues { it.isNotEmpty() }
+            draftKv.clear()
+            if (texts.isNotEmpty()) {
+                draftKv.encode(KEY_DRAFT_TEXTS, json.encodeToString(texts))
+            } else {
+                draftKv.remove(KEY_DRAFT_TEXTS)
+            }
+            if (atts.isNotEmpty()) {
+                draftKv.encode(KEY_DRAFT_ATTACHMENTS, json.encodeToString(SavedDraftAttachments(atts)))
+            } else {
+                draftKv.remove(KEY_DRAFT_ATTACHMENTS)
+            }
+        } catch (_: Throwable) {}
+    }
+
+    /** 启动时从 MMKV 回填草稿；解析容错为空，不阻塞会话加载。 */
+    private fun restoreDrafts() {
+        try {
+            val rawTexts = draftKv.decodeString(KEY_DRAFT_TEXTS, null)
+            if (!rawTexts.isNullOrEmpty()) {
+                val stored = json.decodeFromString<Map<String, String>>(rawTexts)
+                _drafts.value = draftTextsFromStorage(stored)
+            }
+            val rawAtts = draftKv.decodeString(KEY_DRAFT_ATTACHMENTS, null)
+            if (!rawAtts.isNullOrEmpty()) {
+                val saved = json.decodeFromString<SavedDraftAttachments>(rawAtts)
+                _draftAttachments.value = saved.items
+                    .mapKeys { draftSessionId(it.key) }
+            }
+        } catch (_: Throwable) {}
     }
 
     private suspend fun updateSession(id: String, update: (Session) -> Session) {

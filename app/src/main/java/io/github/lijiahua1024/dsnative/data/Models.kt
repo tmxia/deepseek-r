@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 
 
 @Immutable
+@Serializable
 data class DraftAttachment(
     val id: String,
     val name: String,
