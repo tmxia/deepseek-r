@@ -33,6 +33,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -438,7 +439,9 @@ fun SiteLogo(
         modifier
             .size(size)
             .clip(CircleShape)
-            .background(c.markdownCitation),
+            .background(c.markdownCitation)
+            // 叠压簇里每枚圆外圈压一圈胶囊底色环，分隔相邻头像；单枚时与底色同色不可见。
+            .border(1.dp, c.bgBase, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         if (loaded != null) {
@@ -460,14 +463,21 @@ fun SiteLogo(
 private fun SiteThumbnails(
     sources: List<Source>,
     size: androidx.compose.ui.unit.Dp = 14.dp,
-    spacing: androidx.compose.ui.unit.Dp = 0.dp,
+    overlap: androidx.compose.ui.unit.Dp = 4.dp,
 ) {
+    val list = sources.take(4)
     Row(
-        horizontalArrangement = Arrangement.spacedBy(spacing),
+        // 负间距让相邻圆形相互叠压（官方头像簇为左压右的重叠排列，非并排留缝）。
+        horizontalArrangement = Arrangement.spacedBy(-overlap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        sources.take(4).forEachIndexed { _, source ->
-            SiteLogo(size = size, url = source.siteIcon)
+        list.forEachIndexed { index, source ->
+            SiteLogo(
+                size = size,
+                url = source.siteIcon,
+                // Row 默认后绘制在上层；这里让先出现（左侧）的头像层级更高，压住右侧邻圆。
+                modifier = Modifier.zIndex((list.size - index).toFloat()),
+            )
         }
     }
 }
@@ -486,7 +496,7 @@ fun SourcesSummary(sources: List<Source>, onClick: () -> Unit) {
             .padding(start = 14.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SiteThumbnails(sources, size = 16.dp, spacing = 6.dp)
+        SiteThumbnails(sources, size = 16.dp, overlap = 5.dp)
         Spacer(Modifier.width(6.dp))
         Text(
             Strings.get(if (sources.size == 1) "messageSearchSummary" else "messageSearchSummaries")
