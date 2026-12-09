@@ -228,6 +228,19 @@ private const val HIGHLIGHT_ASYNC_MIN_CHARS = 4000
 // measure/draw；行数不超过可视行数的短代码仍走单个 Text，避免懒列表组件开销。
 private const val CODE_INLINE_LAZY_MIN_LINES = 21
 private const val CODE_INLINE_VISIBLE_LINES = 20
+
+/**
+ * 代码块默认折叠口径（与具体语言、高亮引擎无关，只按轮次 / 状态 / 行数判定）：
+ * - 主动轮 [fresh]：仅「流式生成中 [streaming] 且行数超过超长阈值 [longCode]」才默认折叠；
+ *   已结束的回复、或未达超长阈值的主动轮代码一律展开，不被强制收起。
+ * - 历史轮：维持既有默认折叠减负口径。
+ * 抽成纯函数便于在 JVM 单测里固化判定矩阵，避免各渲染入口各写一份条件造成回退。
+ */
+internal fun defaultCodeBlockCollapsed(
+    fresh: Boolean,
+    streaming: Boolean,
+    longCode: Boolean,
+): Boolean = if (fresh) streaming && longCode else true
 private val markdownChunkCache = object : android.util.LruCache<String, ParsedMarkdownChunk>(MARKDOWN_CACHE_MAX_CHARS) {
     override fun sizeOf(key: String, value: ParsedMarkdownChunk): Int =
         value.source.length.coerceAtLeast(1)
@@ -799,9 +812,10 @@ private fun RenderBlock(
                 // 真特长代码：仅主动轮流式阶段超过此行数的代码才默认折叠；未达阈值的主动轮
                 // 代码一律展开，不被强制收起。历史轮维持既有默认折叠减负口径。
                 val isLongCode = codeLineCount > LONG_CODE_FOLD_LINES
-                val initialCollapsed = when {
-                    fresh -> streaming && isLongCode
-                    else -> true
+                val initialCollapsed = defaultCodeBlockCollapsed(fresh, streaming, isLongCode)
+                if (DebugLog.enabled) {
+                    DebugLog.log("codeFold", "lines=$codeLineCount fresh=$fresh streaming=$streaming " +
+                        "long=$isLongCode collapsed=$initialCollapsed key=$blockPath")
                 }
                 var collapsed by remember { mutableStateOf(initialCollapsed) }
                 val blockListState = LocalListState.current
