@@ -1,5 +1,6 @@
 package io.github.lijiahua1024.dsnative.data
 
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -60,6 +61,32 @@ class BranchEditTest {
         assertTrue("旧 a2 不应在可见链", "a2" !in visible)
     }
 
+    /** 三轮会话：编辑中间轮 u2，其后整条旧子树（旧 a2 及第三轮 u3/a3）都应退出可见链。 */
+    @Test
+    fun `edit middle prunes entire old subtree after the edited turn`() {
+        val threeTurn = Session(
+            id = "s", title = "", createdAt = 0, updatedAt = 0,
+            messages = listOf(
+                u("u1", child = "a1"),
+                a("a1", child = "u2", parent = "u1"),
+                u("u2", child = "a2", parent = "a1"),
+                a("a2", child = "u3", parent = "u2"),
+                u("u3", child = "a3", parent = "a2"),
+                a("a3", parent = "u3"),
+            ),
+            rootMessageId = "u1",
+        )
+        val edited = appendBranch(
+            threeTurn, "a1",
+            listOf(u("u2n", parent = "a1", child = "a2n"), a("a2n", parent = "u2n")),
+        )
+        val visible = visibleMessages(edited).map { it.id }
+        assertEquals(listOf("u1", "a1", "u2n", "a2n"), visible)
+        listOf("u2", "a2", "u3", "a3").forEach {
+            assertTrue("旧子树 $it 不应在可见链", it !in visible)
+        }
+    }
+
     /** 未规范化的旧线性会话（rootMessageId=null、parentId/child 未回填）编辑中间轮：
      *  父节点应按规范化后的链定位到 a1，保留前文 u1/a1，旧 u2/a2 退出可见链。 */
     @Test
@@ -87,5 +114,27 @@ class BranchEditTest {
         assertEquals(listOf("u1", "a1", "u2n", "a2n"), visible)
         assertTrue("旧 u2 不应在可见链", "u2" !in visible)
         assertTrue("旧 a2 不应在可见链", "a2" !in visible)
+    }
+
+    @Test
+    fun `branch tree survives JSON round trip keeping selected chain`() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; classDiscriminator = "type" }
+        val branch = Session(
+            id = "s", title = "", createdAt = 0, updatedAt = 0,
+            messages = listOf(
+                u("u1", child = "a1"),
+                a("a1", child = "u2", parent = "u1"),
+                u("u2", child = "a2p", parent = "a1"),
+                a("a2", parent = "u2"),
+                a("a2p", parent = "u2"),
+            ),
+            rootMessageId = "u1",
+        )
+        val restored = json.decodeFromString(
+            Session.serializer(), json.encodeToString(Session.serializer(), branch),
+        )
+        val visible = visibleMessages(restored).map { it.id }
+        assertEquals(listOf("u1", "a1", "u2", "a2p"), visible)
+        assertTrue("旧回答 a2 不应在可见链", "a2" !in visible)
     }
 }

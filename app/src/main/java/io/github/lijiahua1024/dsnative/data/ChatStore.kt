@@ -295,7 +295,13 @@ fun visibleMessages(session: Session): List<Message> {
         id = message.selectedChildId
     }
     
-    if (path.isEmpty() && session.rootMessageId == null) return session.messages
+    if (path.isEmpty() && session.rootMessageId == null) {
+        // 选链退化到全量消息的唯一出口：rootMessageId 缺失且沿链取不到任何节点。
+        // 真机若出现新旧同显，此处日志可确认是否退化为全量 messages 回退。
+        DebugLog.log("visibleFallback", "sid=${session.id} total=${session.messages.size} " +
+            "heads=${session.messages.takeLast(4).joinToString(",") { it.id.takeLast(4) }}")
+        return session.messages
+    }
     return path
 }
 
@@ -1340,12 +1346,20 @@ class ChatStore(
         scope.launch {
             updateSession(sessionId) {
                 val next = appendBranch(it, original.parentId, listOf(question, reply))
-                // 取证：记录挂分支后选中链的 id 序列，便于真机复核旧问答是否残留可见链。
+                // 取证：记录挂分支后选中链与全量树拓扑，便于真机复核旧问答是否残留可见链。
                 val chain = visibleMessages(next).joinToString(" > ") { m ->
                     val role = if (m is Message.User) "U" else "A"
                     role + m.id.takeLast(4)
                 }
-                DebugLog.log("branchEdit", "sid=$sessionId root=${next.rootMessageId} total=${next.messages.size} chain=$chain")
+                val topo = next.messages.joinToString(", ") { m ->
+                    val role = if (m is Message.User) "U" else "A"
+                    val p = m.parentId?.takeLast(4) ?: "-"
+                    val c = m.selectedChildId?.takeLast(4) ?: "-"
+                    "$role${m.id.takeLast(4)}:$p>$c"
+                }
+                DebugLog.log("branchEdit", "sid=$sessionId root=${next.rootMessageId?.takeLast(4)} " +
+                    "total=${next.messages.size} chain=$chain")
+                DebugLog.log("branchEdit", "topo=[$topo]")
                 next
             }
             persist(sessionId)
