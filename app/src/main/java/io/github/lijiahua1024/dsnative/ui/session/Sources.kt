@@ -466,17 +466,21 @@ private fun SiteThumbnails(
     overlap: androidx.compose.ui.unit.Dp = 4.dp,
 ) {
     val list = sources.take(4)
-    Row(
-        // 负间距让相邻圆形相互叠压（官方头像簇为左压右的重叠排列，非并排留缝）。
-        horizontalArrangement = Arrangement.spacedBy(-overlap),
-        verticalAlignment = Alignment.CenterVertically,
+    // 相邻圆心步距 = 直径 - 重叠量；簇按此定宽，避免依赖 Row 负间距的摆放语义。
+    val step = size - overlap
+    val clusterWidth = size + step * (list.size - 1).toFloat()
+    Box(
+        Modifier.width(clusterWidth),
+        contentAlignment = Alignment.CenterStart,
     ) {
         list.forEachIndexed { index, source ->
             SiteLogo(
                 size = size,
                 url = source.siteIcon,
-                // Row 默认后绘制在上层；这里让先出现（左侧）的头像层级更高，压住右侧邻圆。
-                modifier = Modifier.zIndex((list.size - index).toFloat()),
+                modifier = Modifier
+                    // Row/Box 默认后绘制在上层；让先出现（左侧）的头像层级更高，压住右侧邻圆。
+                    .zIndex((list.size - index).toFloat())
+                    .offset(x = step * index.toFloat()),
             )
         }
     }
