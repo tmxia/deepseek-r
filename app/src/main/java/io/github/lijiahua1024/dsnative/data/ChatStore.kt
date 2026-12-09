@@ -321,7 +321,7 @@ internal fun Session.normalized(): Session {
     )
 }
 
-private fun appendBranch(session: Session, parentId: String?, newMessages: List<Message>): Session {
+internal fun appendBranch(session: Session, parentId: String?, newMessages: List<Message>): Session {
     val normalized = session.normalized()
     val first = newMessages.first()
     val appended = newMessages.mapIndexed { index, message ->
@@ -345,7 +345,7 @@ private fun appendBranch(session: Session, parentId: String?, newMessages: List<
     )
 }
 
-private fun selectVersion(session: Session, messageId: String): Session {
+internal fun selectVersion(session: Session, messageId: String): Session {
     val normalized = session.normalized()
     val message = normalized.messages.find { it.id == messageId } ?: return normalized
     val visible = visibleMessages(normalized)
@@ -1318,7 +1318,10 @@ class ChatStore(
     ) {
         if (_importingHistory.value || streamJobs.containsKey(sessionId)) return
         val session = _sessionCache.value[sessionId] ?: return
-        val path = visibleMessages(session)
+        // 先规范化再取可见链：旧线性树（rootMessageId=null、parentId 未回填）上，
+        // 未规范化消息的 parentId 为 null，直接拿去挂分支会把中间轮误判成根、裁掉前文。
+        val normalized = session.normalized()
+        val path = visibleMessages(normalized)
         val index = path.indexOfFirst { it.id == messageId }
         val original = path.getOrNull(index) as? Message.User ?: return
         // files = nextFiles ?? previous.files；未改动沿用原附件，仅当文本与附件皆空时拒绝。
@@ -1335,7 +1338,16 @@ class ChatStore(
         val reply = createReply()
         _outgoingReplyId.value = reply.id
         scope.launch {
-            updateSession(sessionId) { appendBranch(it, original.parentId, listOf(question, reply)) }
+            updateSession(sessionId) {
+                val next = appendBranch(it, original.parentId, listOf(question, reply))
+                // 取证：记录挂分支后选中链的 id 序列，便于真机复核旧问答是否残留可见链。
+                val chain = visibleMessages(next).joinToString(" > ") { m ->
+                    val role = if (m is Message.User) "U" else "A"
+                    role + m.id.takeLast(4)
+                }
+                DebugLog.log("branchEdit", "sid=$sessionId root=${next.rootMessageId} total=${next.messages.size} chain=$chain")
+                next
+            }
             persist(sessionId)
         }
         streamJobs[sessionId] = scope.launch(Dispatchers.IO) { streamReply(sessionId, reply, history, question) }
