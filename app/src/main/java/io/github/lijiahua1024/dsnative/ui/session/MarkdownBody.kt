@@ -10,7 +10,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -224,10 +223,9 @@ private const val LONG_CODE_FOLD_LINES = 100
 // 代码高亮移出主线程的字符阈值：超过该长度（展开态全量代码）才把正则扫描与
 // SpanStyle 组装放到后台协程，未就绪先用纯文本等宽兜底；小段维持同步计算，避免回填闪烁。
 private const val HIGHLIGHT_ASYNC_MIN_CHARS = 4000
-// 内嵌展开态代码块懒承载：超过该行数的代码在限高容器内用懒列表按行渲染，离屏行不
-// measure/draw；行数不超过可视行数的短代码仍走单个 Text，避免懒列表组件开销。
-private const val CODE_INLINE_LAZY_MIN_LINES = 21
-private const val CODE_INLINE_VISIBLE_LINES = 20
+// 展开态代码块逐行承载阈值：超过该行数的代码按行拆成独立 Text 在普通 Column 内全量铺开；
+// 未达阈值的短代码仍走单个 Text，避免逐行组件开销。展开态不限高、不嵌套滚动。
+private const val CODE_COLUMN_MIN_LINES = 21
 
 // 解析防爆兜底（对齐官方 markdown_top_level_node_limit 默认 2500）：解析后遍历全树计数，
 // 节点总数或嵌套深度超阈值时，放弃块级 AST、整段降级为纯文本段落，避免极端嵌套 / 巨型
@@ -945,10 +943,10 @@ private fun RenderBlock(
                                 .padding(14.dp),
                         )
                     } else {
-                        val useLazyCode = needsFold && !collapsed &&
-                            codeLineCount > CODE_INLINE_LAZY_MIN_LINES
-                        if (useLazyCode) {
-                            InlineLazyCodeBlock(
+                        val useCodeColumn = needsFold && !collapsed &&
+                            codeLineCount > CODE_COLUMN_MIN_LINES
+                        if (useCodeColumn) {
+                            InlineCodeColumn(
                                 highlightedCode,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -1707,35 +1705,28 @@ internal fun AnnotatedString.splitCodeLines(): List<AnnotatedString> {
 }
 
 /**
- * 内嵌展开态超长代码：限高容器内用懒列表按行承载，离屏行不参与 measure/draw，
- * 避免整段上千行撑出 7 万 px 树高。行字号/行高/裁剪口径与原单个 Text 一致；
- * 着色由 AnnotatedString 的 span 携带，纯文本兜底行走默认内容色。全量查看仍走全屏入口。
+ * 展开态超长代码：按行切成独立 Text 在普通 Column 内全量铺开，不限高、不嵌套滚动，
+ * 对齐官方 CodeBlockText 的逐行 Column 承载口径；外层消息流 LazyColumn 负责条目级虚拟化。
+ * 着色由 AnnotatedString 的 span 携带，纯文本兜底行走默认内容色。
  */
 @Composable
-private fun InlineLazyCodeBlock(
+private fun InlineCodeColumn(
     annotated: AnnotatedString,
     modifier: Modifier = Modifier,
 ) {
     val lineAnnot = remember(annotated) { annotated.splitCodeLines() }
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val maxH = with(density) {
-        (17.sp * CODE_INLINE_VISIBLE_LINES).toDp()
-    }
-    Box(modifier.heightIn(max = maxH)) {
-        LazyColumn(Modifier.fillMaxWidth()) {
-            items(lineAnnot.size) { i ->
-                val row = lineAnnot[i]
-                Text(
-                    if (row.text.isEmpty()) AnnotatedString(" ") else row,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    lineHeight = 17.sp,
-                    style = codeLeading,
-                    maxLines = 1,
-                    overflow = TextOverflow.Clip,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-                )
-            }
+    Column(modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+        lineAnnot.forEach { row ->
+            Text(
+                if (row.text.isEmpty()) AnnotatedString(" ") else row,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                lineHeight = 17.sp,
+                style = codeLeading,
+                maxLines = 1,
+                overflow = TextOverflow.Clip,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+            )
         }
     }
 }
