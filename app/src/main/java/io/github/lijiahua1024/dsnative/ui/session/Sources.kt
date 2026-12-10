@@ -523,6 +523,9 @@ private fun SiteThumbnails(
 @Composable
 fun SourcesSummary(sources: List<Source>, onClick: () -> Unit) {
     val c = DsTheme.colors
+    // 官方 alphaIndicationClickable：按压以整体透明度反馈（summary 档位 0.45），不挂 ripple 灰波纹。
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
     Row(
         Modifier
             .padding(top = 16.dp)
@@ -531,7 +534,8 @@ fun SourcesSummary(sources: List<Source>, onClick: () -> Unit) {
             // 真机剖面：官方与我方描边最深处灰度均≈212（#D4D4D4）；1.dp 在真机密度下会被放大成连续 4px
             // 粗实线而显得突兀，故线宽收窄到 0.5.dp 贴近真机 1px 轮廓；颜色再压淡一档（浅色黑 α0x1A / 深色白 α0x12）。
             .border(0.5.dp, c.searchSummaryBorder, RoundedCornerShape(100.dp))
-            .clickable(onClick = onClick)
+            .alpha(DsTheme.pressAlpha(pressed, 0.45f))
+            .clickable(interactionSource = src, indication = null, onClick = onClick)
             .padding(start = 14.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
