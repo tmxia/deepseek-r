@@ -351,6 +351,9 @@ fun DrawerFrame(
                 while (g.samples.size > 1 && t - g.samples.first().second > 60) g.samples.removeFirst()
             }
             fun evalMove(g: Gesture, x: Float, y: Float, t: Long) {
+                // 竖向滚动取消是终态：后续 MOVE 历史点不再重复 record 入队 / 方向判定 / 写进度。
+                // UP 时 start 仍为 -1f，走 startedOpen 默认决策、不读速度，短路不改变结果。
+                if (g.cancelled) return
                 record(g, x, t)
                 val dx = x - g.downX
                 val horizontal = abs(dx)
