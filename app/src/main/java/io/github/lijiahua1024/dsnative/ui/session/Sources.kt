@@ -210,6 +210,24 @@ fun searchSources(blocks: List<ReplyBlock>): List<Source> {
 }
 
 
+// 相邻同类正文折叠进 out：非模板 Text 与上一块非模板 Text 合并文本与引用，其余原样追加。
+private fun foldAdjacentText(blocks: List<ReplyBlock>, out: ArrayList<ReplyBlock>): ArrayList<ReplyBlock> {
+    for (b in blocks) {
+        val last = out.lastOrNull()
+        if (b is ReplyBlock.Text && last is ReplyBlock.Text &&
+            !last.isTemplate && !b.isTemplate
+        ) {
+            out[out.size - 1] = last.copy(
+                text = last.text + b.text,
+                citations = last.citations + b.citations,
+            )
+        } else {
+            out.add(b)
+        }
+    }
+    return out
+}
+
 fun withCitationMarkers(blocks: List<ReplyBlock>, sources: List<Source>): List<ReplyBlock> {
     if (sources.isEmpty()) return blocks
     val indexOf = HashMap<String, Int>()
@@ -227,21 +245,25 @@ fun withCitationMarkers(blocks: List<ReplyBlock>, sources: List<Source>): List<R
 // text content_block；渲染时若逐块独立解析，表格后段失去表头 / 分隔行会退化成裸露
 // | 竖线段落。与历史归档把相邻 RESPONSE 合并成单段的口径保持一致，渲染前先把相邻
 // 非模板 Text 块拼回一块；Thinking / Tool / 模板块作为分界不参与合并。
-fun mergeAdjacentText(blocks: List<ReplyBlock>): List<ReplyBlock> {
-    val out = ArrayList<ReplyBlock>()
-    for (b in blocks) {
-        val last = out.lastOrNull()
-        if (b is ReplyBlock.Text && last is ReplyBlock.Text &&
-            !last.isTemplate && !b.isTemplate
-        ) {
-            out[out.size - 1] = last.copy(
-                text = last.text + b.text,
-                citations = last.citations + b.citations,
-            )
-        } else {
-            out.add(b)
-        }
-    }
+fun mergeAdjacentText(blocks: List<ReplyBlock>): List<ReplyBlock> =
+    foldAdjacentText(blocks, ArrayList())
+
+/**
+ * 增量版相邻正文合并：仅当 [blocks] 以 [prevBlocks] 为等值前缀时，复用上一轮折叠结果
+ * [prevOut]，只对新增尾部继续折叠；前缀被改写 / 缩短 / 重排时回退全量合并，保证输出与
+ * [mergeAdjacentText] 逐块相等。不触碰围栏状态与来源注册表。
+ */
+internal fun mergeAdjacentTextIncremental(
+    prevOut: List<ReplyBlock>,
+    prevBlocks: List<ReplyBlock>,
+    blocks: List<ReplyBlock>,
+): List<ReplyBlock> {
+    val isPrefix = prevBlocks.isNotEmpty() &&
+        blocks.size >= prevBlocks.size &&
+        blocks.subList(0, prevBlocks.size).zip(prevBlocks).all { (a, b) -> a == b }
+    if (!isPrefix) return mergeAdjacentText(blocks)
+    val out = ArrayList(prevOut)
+    foldAdjacentText(blocks.subList(prevBlocks.size, blocks.size), out)
     return out
 }
 

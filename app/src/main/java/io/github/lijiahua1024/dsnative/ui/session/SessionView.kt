@@ -1564,9 +1564,13 @@ fun AssistantView(
             ),
     ) {
     CompositionLocalProvider(LocalSources provides sources) {
-        val renderBlocks = remember(msg.blocks, sources) {
+        val mergeCache = remember { MergeShellCache() }
+        val merged = mergeAdjacentTextIncremental(mergeCache.merged, mergeCache.blocks, msg.blocks)
+        mergeCache.blocks = msg.blocks
+        mergeCache.merged = merged
+        val renderBlocks = remember(merged, sources) {
             val t0 = System.nanoTime()
-            val r = withCitationMarkers(mergeAdjacentText(msg.blocks), sources)
+            val r = withCitationMarkers(merged, sources)
             FrameTrace.record("renderBlocks", System.nanoTime() - t0)
             r
         }
@@ -1798,6 +1802,12 @@ fun AssistantView(
 private class ChunkShellCache(
     var text: String = "",
     var chunks: List<String> = emptyList()
+)
+
+/** 相邻正文合并前缀增量缓存：记住上一份原始块列表与其折叠结果，供追加帧复用前段。 */
+private class MergeShellCache(
+    var blocks: List<ReplyBlock> = emptyList(),
+    var merged: List<ReplyBlock> = emptyList()
 )
 
 /**
