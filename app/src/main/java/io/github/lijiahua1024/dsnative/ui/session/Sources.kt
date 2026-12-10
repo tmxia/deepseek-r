@@ -763,7 +763,7 @@ fun SearchSourcesPanel(sources: List<Source>, numbered: Boolean, onClose: () -> 
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(Strings.get("searchResult"), fontSize = 16.75.sp, lineHeight = 24.sp,
+                Text(Strings.get("searchResult"), fontSize = 15.75.sp, lineHeight = 22.sp,
                     fontWeight = FontWeight.SemiBold, color = c.labelPrimary)
                 Box(
                     Modifier
@@ -827,7 +827,7 @@ private fun SourceItem(source: Source, numbered: Boolean, single: Boolean) {
             Spacer(Modifier.width(10.36.dp))
             // ref .meta: siteName/date flex-shrink, .number { margin-left: auto }
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Text(source.siteName, fontSize = 14.sp, lineHeight = 20.sp,
+                Text(source.siteName, fontSize = 13.sp, lineHeight = 18.sp,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 0.10.sp,
                     color = c.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -835,7 +835,7 @@ private fun SourceItem(source: Source, numbered: Boolean, single: Boolean) {
                 val date = formatSourceDate(source.publishedAt)
                 if (date.isNotEmpty()) {
                     Spacer(Modifier.width(10.36.dp))
-                    Text(date, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.10.sp, color = c.searchResultDate,
+                    Text(date, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.10.sp, color = c.searchResultDate,
                         maxLines = 1)
                 }
             }
@@ -848,19 +848,19 @@ private fun SourceItem(source: Source, numbered: Boolean, single: Boolean) {
                         .background(c.interactiveBgHover, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(source.index.toString(), fontSize = 12.sp, lineHeight = 18.sp,
+                    Text(source.index.toString(), fontSize = 11.sp, lineHeight = 16.sp,
                         color = c.searchResultNumber, fontFamily = FontFamily.Monospace)
                 }
             }
         }
         source.title?.let {
-            Text(it, fontSize = 17.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium,
+            Text(it, fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium,
                 letterSpacing = 0.10.sp, color = c.labelPrimary,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 12.dp))
         }
         source.snippet?.let {
-            Text(it, fontSize = 15.sp, lineHeight = 22.sp, letterSpacing = 0.10.sp, color = c.searchResultSnippet,
+            Text(it, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.10.sp, color = c.searchResultSnippet,
                 maxLines = if (single) 4 else 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 5.dp))
         }
