@@ -79,6 +79,7 @@ data class DsColors(
     val buttonGhostActiveHover: Color,
     
     val markdownCitation: Color,
+    val avatarBg: Color,
     val markdownCodeBlockBanner: Color,
     val markdownCodeBlock: Color,
     val markdownInlineCode: Color,
@@ -142,6 +143,7 @@ val LightColors = DsColors(
     buttonGhostActiveBorder = Color(0xFFB7C8FE),
     buttonGhostActiveHover = Color(0xFFE4EDFD),
     markdownCitation = Color(0xFFEBEEF2),
+    avatarBg = Color(0xFFF5F5F5),
     markdownCodeBlockBanner = Color(0xFFFAFAFA),
     markdownCodeBlock = Color(0xFFFAFAFA),
     markdownInlineCode = Color(0xFFEBEEF2),
@@ -201,6 +203,7 @@ val DarkColors = DsColors(
     buttonGhostActiveBorder = Color(0xFF33436B),
     buttonGhostActiveHover = Color(0xFF34415B),
     markdownCitation = Color(0xFF353638),
+    avatarBg = Color(0xFF333333),
     markdownCodeBlockBanner = Color(0xFF2C2C2E),
     markdownCodeBlock = Color(0xFF1B1B1C),
     markdownInlineCode = Color(0xFF2C2C2E),

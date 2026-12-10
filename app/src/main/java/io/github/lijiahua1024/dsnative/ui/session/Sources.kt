@@ -435,27 +435,32 @@ fun SiteLogo(
             loaded = SiteIconCache.load(iconUrl)
         }
     }
+    // 官方 SiteIcon 双层：外层 18dp 白环底盘（hq3.c=#FFF），内层 16dp 浅灰底盘（hq3.a=#F5F5F5），
+    // logo 居中压在内层浅灰底盘上；外层白环与内层浅灰形成可见圈差，避免图标贴到轮廓。
     val inner = size - 2.dp
     Box(
         modifier
             .size(size)
             .clip(CircleShape)
-            // 官方 SiteIcon：外层容器留 1dp 胶囊底色环，内层图标居中；容器本身不加灰描边。
             .background(c.bgBase),
         contentAlignment = Alignment.Center,
     ) {
-        if (loaded != null) {
-            Image(
-                bitmap = loaded!!,
-                contentDescription = null,
-                // 官方头像走 Coil 默认缩放（Fit 居中），logo 按比例缩在内层底盘上、四周露底盘色；
-                // 不用 Crop 拉伸铺满，避免把外层白环底盘挤成 1dp 细线。
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(inner).clip(CircleShape),
-            )
-        } else {
-            Icon(painterResource(R.drawable.ic_link), null,
-                tint = c.labelTertiary, modifier = Modifier.size(12.dp))
+        Box(
+            Modifier.size(inner).clip(CircleShape).background(c.avatarBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (loaded != null) {
+                Image(
+                    bitmap = loaded!!,
+                    contentDescription = null,
+                    // 官方头像走 Coil 默认缩放（Fit 居中），logo 按比例缩在内层底盘上；
+                    // 不用 Crop 拉伸铺满，避免把外层白环底盘挤成细线。
+                    contentScale = ContentScale.Fit,
+                )
+            } else {
+                Icon(painterResource(R.drawable.ic_link), null,
+                    tint = c.labelTertiary, modifier = Modifier.size(12.dp))
+            }
         }
     }
 }
