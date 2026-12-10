@@ -223,8 +223,9 @@ private const val LONG_CODE_FOLD_LINES = 100
 // 代码高亮移出主线程的字符阈值：超过该长度（展开态全量代码）才把正则扫描与
 // SpanStyle 组装放到后台协程，未就绪先用纯文本等宽兜底；小段维持同步计算，避免回填闪烁。
 private const val HIGHLIGHT_ASYNC_MIN_CHARS = 4000
-// 展开态代码块逐行承载阈值：超过该行数的代码按行拆成独立 Text 在普通 Column 内全量铺开；
-// 未达阈值的短代码仍走单个 Text，避免逐行组件开销。展开态不限高、不嵌套滚动。
+// 展开态代码块整段单 Paragraph 承载的行数阈值：超过该行数的展开代码用单个 Text 整段
+// 排版（softWrap=false 不折行），避免按行拆成多个独立 Text 的 N 倍组合/测量开销；
+// 未达阈值的短代码维持原有单 Text 分支。展开态不限高、不嵌套滚动。
 private const val CODE_COLUMN_MIN_LINES = 21
 
 // 解析防爆兜底（对齐官方 markdown_top_level_node_limit 默认 2500）：解析后遍历全树计数，
@@ -943,12 +944,21 @@ private fun RenderBlock(
                                 .padding(14.dp),
                         )
                     } else {
-                        val useCodeColumn = needsFold && !collapsed &&
-                            codeLineCount > CODE_COLUMN_MIN_LINES
-                        if (useCodeColumn) {
-                            InlineCodeColumn(
+                        if (needsFold && !collapsed && codeLineCount > CODE_COLUMN_MIN_LINES) {
+                            // 展开长代码：整段作为单个 Paragraph 承载，避免按行拆成 N 个独立
+                            // Text 带来的 N 倍组合/测量开销（条目回收重建时是掉帧主因）。
+                            // softWrap=false + Clip 复刻原逐行 maxLines=1 的不折行裁切行为；
+                            // \n 仍强制分行，字号/行高/字体/着色/前导空格与逐行分支一致。
+                            Text(
                                 highlightedCode,
-                                modifier = Modifier.fillMaxWidth(),
+                                fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 17.sp,
+                                style = codeLeading,
+                                softWrap = false,
+                                maxLines = Int.MAX_VALUE,
+                                overflow = TextOverflow.Clip,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
                             )
                         } else {
                             Text(
@@ -1702,33 +1712,6 @@ internal fun AnnotatedString.splitCodeLines(): List<AnnotatedString> {
     }
     out.add(sliceCodeRange(start, t.length))
     return out
-}
-
-/**
- * 展开态超长代码：按行切成独立 Text 在普通 Column 内全量铺开，不限高、不嵌套滚动，
- * 对齐官方 CodeBlockText 的逐行 Column 承载口径；外层消息流 LazyColumn 负责条目级虚拟化。
- * 着色由 AnnotatedString 的 span 携带，纯文本兜底行走默认内容色。
- */
-@Composable
-private fun InlineCodeColumn(
-    annotated: AnnotatedString,
-    modifier: Modifier = Modifier,
-) {
-    val lineAnnot = remember(annotated) { annotated.splitCodeLines() }
-    Column(modifier.fillMaxWidth().padding(vertical = 14.dp)) {
-        lineAnnot.forEach { row ->
-            Text(
-                if (row.text.isEmpty()) AnnotatedString(" ") else row,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
-                lineHeight = 17.sp,
-                style = codeLeading,
-                maxLines = 1,
-                overflow = TextOverflow.Clip,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-            )
-        }
-    }
 }
 
 @Composable
