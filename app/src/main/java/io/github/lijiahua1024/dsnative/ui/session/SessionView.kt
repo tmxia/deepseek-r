@@ -1570,7 +1570,7 @@ fun AssistantView(
             FrameTrace.record("renderBlocks", System.nanoTime() - t0)
             r
         }
-        if (msg.status != ReplyStatus.STREAMING) {
+        if (msg.status != ReplyStatus.STREAMING && DebugLog.enabled) {
             fun summ(i: Int, b: ReplyBlock): String = when (b) {
                 is ReplyBlock.Text -> "t$i(len=${b.text.length},cite=${b.citations.size},tpl=${b.isTemplate},h=${b.text.take(25)},tail=${b.text.takeLast(25)})"
                 is ReplyBlock.Thinking -> "think$i"
