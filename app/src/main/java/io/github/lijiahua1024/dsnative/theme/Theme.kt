@@ -169,7 +169,7 @@ val LightColors = DsColors(
     thinkingDot = Color(0xFFA2A4A6),
     thinkingLine = Color(0xFFE5E5E5),
     searchSummaryText = Color(0xFF545557),
-    searchSummaryBorder = Color(0x2B000000),
+    searchSummaryBorder = Color(0x1A000000),
 )
 
 val DarkColors = DsColors(
@@ -230,7 +230,7 @@ val DarkColors = DsColors(
     thinkingDot = Color(0xFF81858C),
     thinkingLine = Color(0xFF43454A),
     searchSummaryText = Color(0xFFE5E5E5),
-    searchSummaryBorder = Color(0x1AFFFFFF),
+    searchSummaryBorder = Color(0x12FFFFFF),
 )
 
 val LocalDsColors = androidx.compose.runtime.staticCompositionLocalOf { LightColors }

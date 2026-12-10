@@ -504,9 +504,8 @@ fun SourcesSummary(sources: List<Source>, onClick: () -> Unit) {
             .padding(top = 16.dp)
             .clip(RoundedCornerShape(100.dp))
             .background(c.bgBase)
-            // 真机剖面：官方与我方描边最深处灰度均≈212（#D4D4D4，浅色黑 α0x2B / 深色白 α0x1A），颜色槽吻合；
-            // 但官方水平段顶边仅 1 物理像素细线，1.dp 在真机密度下会被放大成连续 4px 粗实线而显得突兀，
-            // 故线宽收窄到 0.5.dp 贴近真机 1px 轮廓。
+            // 真机剖面：官方与我方描边最深处灰度均≈212（#D4D4D4）；1.dp 在真机密度下会被放大成连续 4px
+            // 粗实线而显得突兀，故线宽收窄到 0.5.dp 贴近真机 1px 轮廓；颜色再压淡一档（浅色黑 α0x1A / 深色白 α0x12）。
             .border(0.5.dp, c.searchSummaryBorder, RoundedCornerShape(100.dp))
             .clickable(onClick = onClick)
             .padding(start = 14.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
