@@ -426,6 +426,8 @@ fun SiteLogo(
     size: androidx.compose.ui.unit.Dp,
     modifier: Modifier = Modifier,
     url: String? = null,
+    // 消息流簇为双层（外白环 hq3.c + 内灰盘 hq3.a）；搜索面板条目官方为单层灰盘 hq3.a 铺满，无外白环。
+    singleLayer: Boolean = false,
 ) {
     val c = DsTheme.colors
     val iconUrl = url?.trim()?.takeIf { it.isNotEmpty() }
@@ -435,9 +437,21 @@ fun SiteLogo(
             loaded = SiteIconCache.load(iconUrl)
         }
     }
+    val inner = size - 2.dp
+    if (singleLayer) {
+        Box(
+            modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(c.avatarBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            SiteLogoContent(c, loaded)
+        }
+        return
+    }
     // 官方 SiteIcon 双层：外层 18dp 白环底盘（hq3.c=#FFF），内层 16dp 浅灰底盘（hq3.a=#F5F5F5），
     // logo 居中压在内层浅灰底盘上；外层白环与内层浅灰形成可见圈差，避免图标贴到轮廓。
-    val inner = size - 2.dp
     Box(
         modifier
             .size(size)
@@ -449,21 +463,29 @@ fun SiteLogo(
             Modifier.size(inner).clip(CircleShape).background(c.avatarBg),
             contentAlignment = Alignment.Center,
         ) {
-            if (loaded != null) {
-                Image(
-                    bitmap = loaded!!,
-                    contentDescription = null,
-                    // 官方头像走 Coil 默认缩放（Fit 居中），logo 按比例缩在内层底盘上；
-                    // 不用 Crop 拉伸铺满，避免把外层白环底盘挤成细线。
-                    contentScale = ContentScale.Fit,
-                )
-            } else {
-                // 官方占位图标 tint = kq3.a.e = iq3.e = l38.l = #8E9094（深浅主题同色）；
-                // 消息流簇、面板条目、步骤行小簇复用同一 SiteIcon，占位色一致。
-                Icon(painterResource(R.drawable.ic_link), null,
-                    tint = c.searchResultSnippet, modifier = Modifier.size(12.dp))
-            }
+            SiteLogoContent(c, loaded)
         }
+    }
+}
+
+@Composable
+private fun SiteLogoContent(
+    c: io.github.lijiahua1024.dsnative.theme.DsColors,
+    loaded: ImageBitmap?,
+) {
+    if (loaded != null) {
+        Image(
+            bitmap = loaded!!,
+            contentDescription = null,
+            // 官方头像走 Coil 默认缩放（Fit 居中），logo 按比例缩在底盘上；
+            // 不用 Crop 拉伸铺满，避免把底盘环挤成细线。
+            contentScale = ContentScale.Fit,
+        )
+    } else {
+        // 官方占位图标 tint = kq3.a.e = iq3.e = l38.l = #8E9094（深浅主题同色）；
+        // 消息流簇、面板条目、步骤行小簇复用同一 SiteIcon，占位色一致。
+        Icon(painterResource(R.drawable.ic_link), null,
+            tint = c.searchResultSnippet, modifier = Modifier.size(12.dp))
     }
 }
 
@@ -799,7 +821,7 @@ private fun SourceItem(source: Source, numbered: Boolean, single: Boolean) {
         } catch (_: Exception) {}
     }) {
         Row(Modifier.fillMaxWidth().height(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            SiteLogo(20.dp, url = source.siteIcon)
+            SiteLogo(20.dp, url = source.siteIcon, singleLayer = true)
             Spacer(Modifier.width(10.36.dp))
             // ref .meta: siteName/date flex-shrink, .number { margin-left: auto }
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -819,8 +841,8 @@ private fun SourceItem(source: Source, numbered: Boolean, single: Boolean) {
             if (numbered) {
                 Box(
                     Modifier
-                        .size(20.dp)
-                        .border(1.dp, c.borderL2, CircleShape)
+                        .size(18.dp)
+                        .border(0.5.dp, c.borderL2, CircleShape)
                         .background(c.interactiveBgHover, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
