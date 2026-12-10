@@ -458,8 +458,10 @@ fun SiteLogo(
                     contentScale = ContentScale.Fit,
                 )
             } else {
+                // 官方占位图标 tint = kq3.a.e = iq3.e = l38.l = #8E9094（深浅主题同色）；
+                // 消息流簇、面板条目、步骤行小簇复用同一 SiteIcon，占位色一致。
                 Icon(painterResource(R.drawable.ic_link), null,
-                    tint = c.labelTertiary, modifier = Modifier.size(12.dp))
+                    tint = c.searchResultSnippet, modifier = Modifier.size(12.dp))
             }
         }
     }
