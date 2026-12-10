@@ -495,7 +495,7 @@ fun SourcesSummary(sources: List<Source>, onClick: () -> Unit) {
             .padding(top = 16.dp)
             .clip(RoundedCornerShape(100.dp))
             .background(c.bgBase)
-            .border(1.dp, c.borderL3, RoundedCornerShape(100.dp))
+            // 官方 AssistantSearchSummary 的 border 宽度为 0：不画可见描边，浅灰边界来自底色对比与头像白环。
             .clickable(onClick = onClick)
             .padding(start = 14.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
