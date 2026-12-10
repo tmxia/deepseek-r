@@ -448,7 +448,9 @@ fun SiteLogo(
             Image(
                 bitmap = loaded!!,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                // 官方头像走 Coil 默认缩放（Fit 居中），logo 按比例缩在内层底盘上、四周露底盘色；
+                // 不用 Crop 拉伸铺满，避免把外层白环底盘挤成 1dp 细线。
+                contentScale = ContentScale.Fit,
                 modifier = Modifier.size(inner).clip(CircleShape),
             )
         } else {
