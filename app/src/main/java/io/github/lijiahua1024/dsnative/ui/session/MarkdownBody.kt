@@ -229,6 +229,16 @@ private const val HIGHLIGHT_ASYNC_MIN_CHARS = 4000
 private const val CODE_INLINE_LAZY_MIN_LINES = 21
 private const val CODE_INLINE_VISIBLE_LINES = 20
 
+// 解析防爆兜底（对齐官方 markdown_top_level_node_limit 默认 2500）：解析后遍历全树计数，
+// 节点总数或嵌套深度超阈值时，放弃块级 AST、整段降级为纯文本段落，避免极端嵌套 / 巨型
+// 输入拖垮布局或递归爆栈。正常消息节点数远低于阈值，渲染逐像素不变。
+internal const val MARKDOWN_NODE_LIMIT = 2500
+internal const val MARKDOWN_DEPTH_LIMIT = 64
+
+/** 节点数 / 深度是否越过防爆阈值，需要降级纯文本。纯函数，便于单测固化边界矩阵。 */
+internal fun markdownNeedsFallback(nodeCount: Int, depth: Int): Boolean =
+    nodeCount > MARKDOWN_NODE_LIMIT || depth > MARKDOWN_DEPTH_LIMIT
+
 /**
  * 代码块默认折叠口径（与具体语言、高亮引擎无关，只按轮次 / 状态 / 行数判定）：
  * - 主动轮 [fresh]：仅「流式生成中 [streaming] 且行数超过超长阈值 [longCode]」才默认折叠；
@@ -331,6 +341,45 @@ internal fun tryBuildOpenFenceChunk(raw: String): ParsedMarkdownChunk? {
     return ParsedMarkdownChunk(raw, emptyMap(), listOf(block))
 }
 
+/**
+ * 迭代遍历整棵 AST，返回 (节点总数, 最大嵌套深度)。用栈而非递归，避免本身就是
+ * 深层嵌套的极端输入在计数阶段触发栈溢出。
+ */
+internal fun countMarkdownNodes(root: Node): Pair<Int, Int> {
+    var total = 0
+    var maxDepth = 0
+    val stack = ArrayDeque<Pair<Node, Int>>()
+    var child = root.firstChild
+    while (child != null) {
+        stack.add(child to 1)
+        child = child.next
+    }
+    while (stack.isNotEmpty()) {
+        val (node, depth) = stack.removeFirst()
+        total++
+        if (depth > maxDepth) maxDepth = depth
+        var c = node.firstChild
+        while (c != null) {
+            stack.add(c to depth + 1)
+            c = c.next
+        }
+    }
+    return total to maxDepth
+}
+
+/**
+ * 防爆降级：不解析块级结构，整段作为单个纯文本段落返回；保留原文与换行，内容不丢。
+ * 仅在节点数 / 深度超阈值的极端输入上使用，正常消息不走此路径。
+ */
+internal fun plainTextFallbackChunk(
+    raw: String,
+    tokens: Map<Int, ExtractedMathToken>,
+): ParsedMarkdownChunk {
+    val para = Paragraph()
+    para.appendChild(CText(raw))
+    return ParsedMarkdownChunk(raw, tokens, listOf(para))
+}
+
 private fun getParsedMarkdownChunk(rawChunk: String, streaming: Boolean): ParsedMarkdownChunk {
     synchronized(markdownChunkCache) {
         markdownChunkCache.get(rawChunk)?.let {
@@ -373,11 +422,18 @@ private fun getParsedMarkdownChunk(rawChunk: String, streaming: Boolean): Parsed
         blocks.add(cur)
         cur = cur.next
     }
-    return ParsedMarkdownChunk(rawChunk, prep.tokens, blocks).also { parsed ->
+    val (nodeCount, depth) = countMarkdownNodes(doc)
+    val parsed = if (markdownNeedsFallback(nodeCount, depth)) {
+        FrameTrace.record("mdGuardFallback", 1L, "nodes=$nodeCount depth=$depth")
+        plainTextFallbackChunk(rawChunk, prep.tokens)
+    } else {
+        ParsedMarkdownChunk(rawChunk, prep.tokens, blocks)
+    }
+    return parsed.also { p ->
         synchronized(markdownChunkCache) {
-            markdownChunkCache.put(rawChunk, parsed)
+            markdownChunkCache.put(rawChunk, p)
         }
-        lastChunk = rawChunk to parsed
+        lastChunk = rawChunk to p
     }
 }
 
