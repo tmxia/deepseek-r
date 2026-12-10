@@ -973,22 +973,32 @@ private fun SiderRow(s: SessionSummary, active: Boolean, selectionMode: Boolean,
         }
     }
     if (menuOpen) {
-        
-        
-        
+        // 锚定到被长按条目实际窗口矩形：水平右对齐条目右缘（沿用原 TopEnd 意图），
+        // 垂直默认条目下方，下方容纳不下时翻到条目上方；不按全屏宽硬算偏移，避免菜单飘出抽屉。
         val density = androidx.compose.ui.platform.LocalDensity.current
-        val vw = androidx.compose.ui.platform.LocalView.current.width.let {
-            if (it > 0) it / density.density else 360f
+        val menuProvider = remember(density) {
+            object : androidx.compose.ui.window.PopupPositionProvider {
+                override fun calculatePosition(
+                    anchorBounds: androidx.compose.ui.unit.IntRect,
+                    windowSize: androidx.compose.ui.unit.IntSize,
+                    layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+                    popupContentSize: androidx.compose.ui.unit.IntSize,
+                ): androidx.compose.ui.unit.IntOffset {
+                    val menuW = popupContentSize.width
+                    val menuH = popupContentSize.height
+                    val x = (anchorBounds.right - menuW)
+                        .coerceIn(0, (windowSize.width - menuW).coerceAtLeast(0))
+                    val below = anchorBounds.bottom
+                    val above = anchorBounds.top - menuH
+                    val y = if (below + menuH <= windowSize.height) below else above
+                    val yy = y.coerceIn(0, (windowSize.height - menuH).coerceAtLeast(0))
+                    return androidx.compose.ui.unit.IntOffset(x, yy)
+                }
+            }
         }
-        val edge = kotlin.math.min(vw - 68.4f, 380f)
-        val offX = with(density) { (vw - 8f - (edge - 24f)).dp.roundToPx() }
-        val offY = with(density) { 40.dp.roundToPx() } 
         androidx.compose.ui.window.Popup(
-            alignment = Alignment.TopEnd,
-            offset = androidx.compose.ui.unit.IntOffset(offX, offY),
+            popupPositionProvider = menuProvider,
             onDismissRequest = onMenuDismiss,
-            
-            
             properties = androidx.compose.ui.window.PopupProperties(focusable = true),
         ) {
             
