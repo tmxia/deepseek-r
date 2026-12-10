@@ -71,4 +71,31 @@ class WhitespaceCollapseTest {
         val src = "a  b\n```\n  watch:\n    types: started"
         assertEquals("a b\n```\n  watch:\n    types: started", stripProjectName(src))
     }
+
+    @Test
+    fun emptyStringUntouched() {
+        assertEquals("", stripProjectName(""))
+    }
+
+    @Test
+    fun trailingNewlineKept() {
+        assertEquals("a b\n", stripProjectName("a  b\n"))
+    }
+
+    @Test
+    fun consecutiveBlankLinesKept() {
+        assertEquals("a\n\nb", stripProjectName("a\n\nb"))
+    }
+
+    @Test
+    fun carriageReturnPreserved() {
+        // 分隔只认 '\n'，'\r' 不是分隔符，必须原样留在行内。
+        assertEquals("a\r\nb", stripProjectName("a\r\nb"))
+    }
+
+    @Test
+    fun multiLineFencedBodyPreserved() {
+        val src = "```\n  x  y\n    z\n  w  q\n```"
+        assertEquals(src, stripProjectName(src))
+    }
 }

@@ -239,12 +239,15 @@ private fun cleanProse(line: String): String {
  * 工程名替换，否则 YAML/代码的多级缩进会被压成单个空格，层级塌陷。行内反引号片段不在豁免范围。
  */
 internal fun stripProjectName(raw: String): String {
-    val lines = raw.split('\n')
     val sb = StringBuilder(raw.length)
     var inFence = false
     var fenceCh = '`'
-    for (idx in lines.indices) {
-        val line = lines[idx]
+    // 惰性按 '\n' 索引逐行处理：避免 split 一次性建成整份行列表数组；分隔仍只认 '\n'，
+    // '\r' 等其它字符原样保留，围栏开闭、行首缩进与空行口径与原 split 实现逐行一致。
+    var start = 0
+    while (true) {
+        val nl = raw.indexOf('\n', start)
+        val line = if (nl < 0) raw.substring(start) else raw.substring(start, nl)
         if (!inFence) {
             val ch = fenceChar(line)
             if (ch != null) {
@@ -258,7 +261,9 @@ internal fun stripProjectName(raw: String): String {
             sb.append(line)
             if (isClosingFence(line, fenceCh)) inFence = false
         }
-        if (idx < lines.size - 1) sb.append('\n')
+        if (nl < 0) break
+        sb.append('\n')
+        start = nl + 1
     }
     return sb.toString()
 }
