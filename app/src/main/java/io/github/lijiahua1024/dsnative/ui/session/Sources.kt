@@ -822,7 +822,7 @@ private fun SourceItem(source: Source, numbered: Boolean, single: Boolean) {
         } catch (_: Exception) {}
     }) {
         Row(Modifier.fillMaxWidth().height(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            SiteLogo(20.dp, url = source.siteIcon, singleLayer = true)
+            SiteLogo(18.dp, url = source.siteIcon, singleLayer = true)
             Spacer(Modifier.width(10.36.dp))
             // ref .meta: siteName/date flex-shrink, .number { margin-left: auto }
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
