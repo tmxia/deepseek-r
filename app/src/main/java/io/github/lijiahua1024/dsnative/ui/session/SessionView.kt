@@ -1767,11 +1767,17 @@ fun AssistantView(
                 // ref .continueButton：outlined s（h32 pill 1px l2 border 14/22 w400），margin-left:auto
                 if (isLast && chatStore.canContinueReply(msg)) {
                     Spacer(Modifier.width(8.dp))
+                    // 官方 toggleable 按压口径：整体 alpha 0.45、indication=null，不挂灰 ripple。
+                    val contSrc = remember { MutableInteractionSource() }
+                    val contPressed by contSrc.collectIsPressedAsState()
                     Row(
                         Modifier.height(32.dp).widthIn(min = 58.dp)
                             .clip(RoundedCornerShape(50))
                             .border(1.dp, c.borderL2, RoundedCornerShape(50))
-                            .clickable { chatStore.continueReply(sessionId, msg.id) }
+                            .alpha(DsTheme.pressAlpha(contPressed, 0.45f))
+                            .clickable(interactionSource = contSrc, indication = null) {
+                                chatStore.continueReply(sessionId, msg.id)
+                            }
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
