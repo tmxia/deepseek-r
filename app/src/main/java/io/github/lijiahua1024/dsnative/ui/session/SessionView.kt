@@ -254,7 +254,7 @@ fun SessionView(
             ) {
                 Icon(
                     painterResource(if (autoRead || reading) R.drawable.ic_sound else R.drawable.ic_sound_muted),
-                    Strings.get("autoRead"), tint = c.labelPrimary, modifier = Modifier.size(24.dp))
+                    Strings.get("autoRead"), tint = c.labelPrimary, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(4.dp))
             Box(
@@ -269,7 +269,7 @@ fun SessionView(
                 ),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(R.drawable.ic_new_chat), Strings.get("newChat"), tint = c.labelPrimary, modifier = Modifier.size(24.dp))
+                Icon(painterResource(R.drawable.ic_new_chat), Strings.get("newChat"), tint = c.labelPrimary, modifier = Modifier.size(20.dp))
             }
         }
 
