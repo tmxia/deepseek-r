@@ -1350,7 +1350,10 @@ class ChatStore(
         )
         val reply = createReply()
         _outgoingReplyId.value = reply.id
-        scope.launch {
+        // 同 sendMessage / regenerateReply：先把新提问 + 新回答落树并落盘，再启动流式回复。
+        // 落树与流若拆成两个并行协程，流的首帧回写可能早于 append 找不到消息而成 no-op，
+        // 且视口锚定读到的首帧是尚未挂载新回复的中间态，编辑重提后会留在被裁的旧内容处。
+        streamJobs[sessionId] = scope.launch {
             updateSession(sessionId) {
                 // 彻底裁掉被编辑轮及其之后整条旧子树（不可切回旧版本）：
                 // 旧提问、旧回答及后续所有轮次从会话移除，只保留前文 + 新提问 + 新回答。
@@ -1359,12 +1362,11 @@ class ChatStore(
                     messages = it.messages.filter { m -> m.id !in pruneIds },
                     contextCheckpoints = it.contextCheckpoints.filter { cp -> cp.replyId !in pruneIds },
                 )
-                val next = appendBranch(pruned, original.parentId, listOf(question, reply))
-                next
+                appendBranch(pruned, original.parentId, listOf(question, reply))
             }
             persist(sessionId)
+            withContext(Dispatchers.IO) { streamReply(sessionId, reply, history, question) }
         }
-        streamJobs[sessionId] = scope.launch(Dispatchers.IO) { streamReply(sessionId, reply, history, question) }
     }
 
     // ---------- 流式回复 ----------

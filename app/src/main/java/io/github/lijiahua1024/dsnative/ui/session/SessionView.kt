@@ -706,6 +706,8 @@ fun SessionView(
                 // 进入 / 切换历史会话时末条是历史回复，id 不匹配，走回底分支。
                 val isOutgoing = visible.lastOrNull()?.id != null &&
                     visible.lastOrNull()?.id == outgoingReplyId
+                DebugLog.logDebug("anchor", "lastId=${visible.lastOrNull()?.id} outgoing=$outgoingReplyId " +
+                    "isOutgoing=$isOutgoing vis=${curVisible.size} shown=${msgs.size} windowStart=$windowStart")
                 if (isOutgoing && msgs.isNotEmpty()) {
                     // 主动发送 / 重生成：进入 Follow，思考窗随内容增长上滚、最新思考停在
                     // 可视区底部附近；一旦本轮开始输出正文答案，跟随协程先把正文开头带入可读
@@ -721,7 +723,12 @@ fun SessionView(
                         lastUserIdx >= 0 && questionShownIdx in msgs.indices -> questionShownIdx
                         else -> -1
                     }
+                    DebugLog.logDebug("anchor", "outgoing anchor target=$targetIdx replyShown=$replyShownIdx topExtra=$topExtra")
                     if (targetIdx >= 0) {
+                        // 中部裁剪重排后目标条目下标 / 测量可能尚未就绪，先等两帧布局落定再定位，
+                        // 否则 scrollToItem 落在旧下标上，视口停在被裁掉的旧内容处。
+                        withFrameNanos { }
+                        withFrameNanos { }
                         // 初始把思考条目放到视口中下部：顶部留出约三分之一高度给上方提问气泡；
                         // 后续思考增长由粘性跟随把思考窗底部带到可视区底部。
                         val viewportH = listState.layoutInfo.viewportSize.height
@@ -731,6 +738,7 @@ fun SessionView(
                     // 定位完成后解除首帧透明遮罩，否则列表保持 alpha=0 整屏空白。
                     bottomPositioned = true
                 } else {
+                    DebugLog.logDebug("anchor", "else bottom msgs=${msgs.size} topExtra=$topExtra")
                     // 进入 / 切换历史会话：回到底部并恢复 Follow；此前 Held 接管状态不再卡住。
                     viewportMode = ViewportMode.Follow
                     if (msgs.isNotEmpty()) {
