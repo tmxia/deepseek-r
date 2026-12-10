@@ -817,13 +817,13 @@ private fun SourceItem(source: Source, numbered: Boolean, single: Boolean) {
             }
         }
         source.title?.let {
-            Text(it, fontSize = 17.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium,
+            Text(it, fontSize = 17.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium,
                 letterSpacing = 0.10.sp, color = c.labelPrimary,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 12.dp))
         }
         source.snippet?.let {
-            Text(it, fontSize = 15.sp, lineHeight = 23.sp, letterSpacing = 0.10.sp, color = c.searchResultSnippet,
+            Text(it, fontSize = 15.sp, lineHeight = 22.sp, letterSpacing = 0.10.sp, color = c.searchResultSnippet,
                 maxLines = if (single) 4 else 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 5.dp))
         }
