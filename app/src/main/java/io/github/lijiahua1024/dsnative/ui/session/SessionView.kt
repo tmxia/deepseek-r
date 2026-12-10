@@ -239,7 +239,7 @@ fun SessionView(
             val readStatus by io.github.lijiahua1024.dsnative.data.ReadAloud.status.collectAsState()
             val reading = readStatus != io.github.lijiahua1024.dsnative.data.ReadAloud.Status.IDLE
             Box(
-                Modifier.size(48.dp).toggleable(
+                Modifier.size(width = 40.dp, height = 44.dp).toggleable(
                     value = autoRead,
                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                     indication = null,
@@ -254,11 +254,11 @@ fun SessionView(
             ) {
                 Icon(
                     painterResource(if (autoRead || reading) R.drawable.ic_sound else R.drawable.ic_sound_muted),
-                    Strings.get("autoRead"), tint = c.labelPrimary, modifier = Modifier.size(20.dp))
+                    Strings.get("autoRead"), tint = c.labelPrimary, modifier = Modifier.size(24.dp))
             }
             Spacer(Modifier.width(4.dp))
             Box(
-                Modifier.size(48.dp).clickable(
+                Modifier.size(width = 40.dp, height = 44.dp).clickable(
                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                     indication = null,
                     onClick = {
@@ -269,7 +269,7 @@ fun SessionView(
                 ),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(R.drawable.ic_new_chat), Strings.get("newChat"), tint = c.labelPrimary, modifier = Modifier.size(20.dp))
+                Icon(painterResource(R.drawable.ic_new_chat), Strings.get("newChat"), tint = c.labelPrimary, modifier = Modifier.size(24.dp))
             }
         }
 
