@@ -110,6 +110,21 @@ internal fun thinkArrowGap(title: String): androidx.compose.ui.unit.Dp {
     else THINK_ARROW_GAP
 }
 
+/**
+ * 消息树拓扑指纹：只取决定列表结构的字段（rootMessageId / id / parentId / selectedChildId），
+ * 不含正文、思考、blocks、状态等流式期每帧变化的内容。结构未变时，可见列表与兄弟映射
+ * 复用旧实例，避免随每帧新 Session 引用整组重算、带动未变历史气泡被唤醒重组。
+ */
+internal fun sessionTopoFingerprint(rootMessageId: String?, msgs: List<Message>?): String {
+    if (msgs.isNullOrEmpty()) return rootMessageId ?: ""
+    val sb = StringBuilder(rootMessageId ?: "")
+    for (m in msgs) {
+        sb.append('\n').append(m.id).append('|')
+            .append(m.parentId).append('|').append(m.selectedChildId)
+    }
+    return sb.toString()
+}
+
 @Composable
 fun SessionView(
     settings: SettingsStore,
@@ -258,6 +273,11 @@ fun SessionView(
             }
         }
 
+        val msgs = session?.messages
+        // 结构指纹：兄弟映射只含不可变 id，拓扑不变时复用旧 Map/List 实例，使未变历史气泡
+        // 拿到稳定的兄弟引用。可见列表保留随 session 的对象引用——流式增长那条消息对象每轮
+        // 换新，不能按拓扑复用旧 List，否则会残留旧对象导致正文不刷新。
+        val topoFp = sessionTopoFingerprint(session?.rootMessageId, msgs)
         val visible = remember(session) { session?.let { visibleMessages(it) } ?: emptyList() }
         val curVisible by rememberUpdatedState(visible)
         // 长会话分段加载：默认只挂载最近 HISTORY_PAGE_SIZE 条，往上游到顶部再补一批。
@@ -267,10 +287,10 @@ fun SessionView(
         val windowStart = historyWindowStart(visible.size, loadedCount)
         val shown = if (windowStart == 0) visible else visible.subList(windowStart, visible.size)
         val curShown by rememberUpdatedState(shown)
-        val siblingIdsByParent = remember(session?.messages) {
-            val msgs = session?.messages ?: return@remember emptyMap()
+        val siblingIdsByParent = remember(topoFp) {
+            val list = msgs ?: return@remember emptyMap()
             val map = HashMap<String?, MutableList<String>>()
-            for (m in msgs) {
+            for (m in list) {
                 map.getOrPut(m.parentId) { ArrayList(2) }.add(m.id)
             }
             map
