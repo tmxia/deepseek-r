@@ -228,17 +228,46 @@ private fun foldAdjacentText(blocks: List<ReplyBlock>, out: ArrayList<ReplyBlock
     return out
 }
 
+private fun markCitationBlock(b: ReplyBlock, indexOf: Map<String, Int>): ReplyBlock {
+    if (b is ReplyBlock.Text && b.citations.isNotEmpty()) {
+        val marks = b.citations.mapNotNull { indexOf[it.url] }.distinct().sorted()
+            .joinToString("") { "[citation:$it]" }
+        if (marks.isEmpty()) return b
+        return b.copy(text = b.text.trimEnd() + marks)
+    }
+    return b
+}
+
 fun withCitationMarkers(blocks: List<ReplyBlock>, sources: List<Source>): List<ReplyBlock> {
     if (sources.isEmpty()) return blocks
     val indexOf = HashMap<String, Int>()
     for (s in sources) indexOf[s.url] = s.index
-    return blocks.map { b ->
-        if (b is ReplyBlock.Text && b.citations.isNotEmpty()) {
-            val marks = b.citations.mapNotNull { indexOf[it.url] }.distinct().sorted()
-                .joinToString("") { "[citation:$it]" }
-            if (marks.isEmpty()) b else b.copy(text = b.text.trimEnd() + marks)
-        } else b
+    return blocks.map { markCitationBlock(it, indexOf) }
+}
+
+/**
+ * 增量版角标标记：仅当 [blocks] 以 [prevBlocks] 为等值前缀时，复用上一轮带标记的
+ * [prevOut] 前缀块，只对新增尾部补标记；前缀被改写 / 缩短 / 重排时回退全量标记。
+ * 源编号为追加式、已有 url 序号稳定（见 StreamShellPrefixTest），故前缀块沿用上次标记。
+ */
+internal fun withCitationMarkersIncremental(
+    prevOut: List<ReplyBlock>,
+    prevBlocks: List<ReplyBlock>,
+    blocks: List<ReplyBlock>,
+    sources: List<Source>,
+): List<ReplyBlock> {
+    val canReuse = prevBlocks.isNotEmpty() &&
+        blocks.size >= prevBlocks.size &&
+        prevOut.size >= prevBlocks.size &&
+        blocks.subList(0, prevBlocks.size).zip(prevBlocks).all { (a, b) -> a == b }
+    if (!canReuse) return withCitationMarkers(blocks, sources)
+    val indexOf = HashMap<String, Int>()
+    for (s in sources) indexOf[s.url] = s.index
+    val out = ArrayList(prevOut.subList(0, prevBlocks.size))
+    for (b in blocks.subList(prevBlocks.size, blocks.size)) {
+        out.add(markCitationBlock(b, indexOf))
     }
+    return out
 }
 
 // 相邻同类正文块合并：服务端流式可能把一段回复（含跨块的表格 / 列表）拆成多个

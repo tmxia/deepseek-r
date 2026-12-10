@@ -1568,9 +1568,12 @@ fun AssistantView(
         val merged = mergeAdjacentTextIncremental(mergeCache.merged, mergeCache.blocks, msg.blocks)
         mergeCache.blocks = msg.blocks
         mergeCache.merged = merged
-        val renderBlocks = remember(merged, sources) {
+        val markerCache = remember { MarkerShellCache() }
+        val renderBlocks = run {
             val t0 = System.nanoTime()
-            val r = withCitationMarkers(merged, sources)
+            val r = withCitationMarkersIncremental(markerCache.out, markerCache.blocks, merged, sources)
+            markerCache.blocks = merged
+            markerCache.out = r
             FrameTrace.record("renderBlocks", System.nanoTime() - t0)
             r
         }
@@ -1808,6 +1811,12 @@ private class ChunkShellCache(
 private class MergeShellCache(
     var blocks: List<ReplyBlock> = emptyList(),
     var merged: List<ReplyBlock> = emptyList()
+)
+
+/** 角标标记前缀增量缓存：记住上一份折叠块列表与其带标记结果，供追加帧复用前段。 */
+private class MarkerShellCache(
+    var blocks: List<ReplyBlock> = emptyList(),
+    var out: List<ReplyBlock> = emptyList()
 )
 
 /**
