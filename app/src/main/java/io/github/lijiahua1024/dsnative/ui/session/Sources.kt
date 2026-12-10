@@ -477,6 +477,8 @@ private fun SiteLogoContent(
         Image(
             bitmap = loaded!!,
             contentDescription = null,
+            // Image 必须先撑满底盘再等比缩放；否则按位图原始像素尺寸渲染，logo 会被底盘衬得偏小。
+            modifier = Modifier.fillMaxSize(),
             // 官方头像走 Coil 默认缩放（Fit 居中），logo 按比例缩在底盘上；
             // 不用 Crop 拉伸铺满，避免把底盘环挤成细线。
             contentScale = ContentScale.Fit,
