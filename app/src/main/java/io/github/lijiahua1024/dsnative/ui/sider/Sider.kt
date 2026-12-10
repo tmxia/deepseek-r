@@ -22,6 +22,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import io.github.lijiahua1024.dsnative.theme.dsPainterResource as painterResource
@@ -870,9 +874,16 @@ private fun SiderRow(s: SessionSummary, active: Boolean, selectionMode: Boolean,
                      onRename: () -> Unit = {}, onRole: () -> Unit = {}, onPin: () -> Unit = {},
                      onMultiSelect: () -> Unit = {}, onDelete: () -> Unit = {}) {
     val c = DsTheme.colors
-    Box {
-    
-    
+    // 条目自身的窗口矩形：LazyColumn 内 Popup 的自动 anchorBounds 会回退到列表面板容器，
+    // 导致菜单 y 落到顶部、不跟手；这里实测条目矩形，菜单 provider 直接用它定位。
+    val anchorRect = remember { mutableStateOf<IntRect?>(null) }
+    Box(
+        Modifier.onGloballyPositioned {
+            anchorRect.value = it.boundsInWindow().roundToIntRect()
+        }
+    ) {
+
+
     val pressSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by pressSrc.collectIsPressedAsState()
     Row(
@@ -984,12 +995,14 @@ private fun SiderRow(s: SessionSummary, active: Boolean, selectionMode: Boolean,
                     layoutDirection: androidx.compose.ui.unit.LayoutDirection,
                     popupContentSize: androidx.compose.ui.unit.IntSize,
                 ): androidx.compose.ui.unit.IntOffset {
+                    // 优先用条目实测窗口矩形；尚未回调时回退自动 anchor。
+                    val anchor = anchorRect.value ?: anchorBounds
                     val menuW = popupContentSize.width
                     val menuH = popupContentSize.height
-                    val x = (anchorBounds.right - menuW)
+                    val x = (anchor.right - menuW)
                         .coerceIn(0, (windowSize.width - menuW).coerceAtLeast(0))
-                    val below = anchorBounds.bottom
-                    val above = anchorBounds.top - menuH
+                    val below = anchor.bottom
+                    val above = anchor.top - menuH
                     val y = if (below + menuH <= windowSize.height) below else above
                     val yy = y.coerceIn(0, (windowSize.height - menuH).coerceAtLeast(0))
                     return androidx.compose.ui.unit.IntOffset(x, yy)
