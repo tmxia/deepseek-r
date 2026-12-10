@@ -1542,6 +1542,7 @@ fun AssistantView(
                 io.github.lijiahua1024.dsnative.data.FrameTrace.recordHeight(
                     "assistant", it.height, "msg=${msg.id.take(8)} blocks=${msg.blocks.size}")
             }
+            .retainHeightWhileStreaming(msg.status == ReplyStatus.STREAMING)
             .fillMaxWidth()
             .padding(start = 24.dp, end = 19.dp)
             .then(
