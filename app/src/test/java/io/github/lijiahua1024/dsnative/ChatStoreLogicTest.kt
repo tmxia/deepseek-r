@@ -11,6 +11,7 @@ import io.github.lijiahua1024.dsnative.data.groupSessions
 import io.github.lijiahua1024.dsnative.data.orphanAttachmentPaths
 import io.github.lijiahua1024.dsnative.data.replyText
 import io.github.lijiahua1024.dsnative.data.toAssistantMessageParam
+import io.github.lijiahua1024.dsnative.data.visibleMessageIds
 import io.github.lijiahua1024.dsnative.data.visibleMessages
 import io.github.lijiahua1024.dsnative.ui.input.NormalizedCrop
 import io.github.lijiahua1024.dsnative.ui.session.clampMenuTopPx
@@ -63,6 +64,31 @@ class VisibleMessagesTest {
         val s = Session(id = "s", title = "", createdAt = 0, updatedAt = 0,
             messages = sel, rootMessageId = "u1")
         assertEquals(listOf("u1", "a2"), visibleMessages(s).map { it.id })
+    }
+
+    @Test
+    fun visibleMessageIdsMatchesVisibleMessages() {
+        val msgs = listOf(
+            user("u1", child = "a1"),
+            assistant("a1", parent = "u1"),
+            assistant("a2", parent = "u1"),
+        )
+        val sel = msgs.map { if (it.id == "u1") user("u1", child = "a2") else it }
+        val s = Session(id = "s", title = "", createdAt = 0, updatedAt = 0,
+            messages = sel, rootMessageId = "u1")
+        assertEquals(visibleMessages(s).map { it.id }, visibleMessageIds(s))
+    }
+
+    @Test
+    fun visibleMessageIdsFlatOrderForRootlessSession() {
+        val msgs = listOf(user("a"), assistant("b"), user("c"))
+        val s = Session(id = "s", title = "", createdAt = 0, updatedAt = 0, messages = msgs)
+        assertEquals(listOf("a", "b", "c"), visibleMessageIds(s))
+    }
+
+    @Test
+    fun visibleMessageIdsEmptyForEmptySession() {
+        assertTrue(visibleMessageIds(Session(id = "s", title = "", createdAt = 0, updatedAt = 0)).isEmpty())
     }
 }
 

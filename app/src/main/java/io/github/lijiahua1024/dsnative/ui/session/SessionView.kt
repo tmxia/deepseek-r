@@ -67,7 +67,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import io.github.lijiahua1024.dsnative.data.visibleMessages
+import io.github.lijiahua1024.dsnative.data.visibleMessageIds
 import io.github.lijiahua1024.dsnative.theme.DsTheme
 import io.github.lijiahua1024.dsnative.theme.Strings
 import io.github.lijiahua1024.dsnative.theme.softShadow
@@ -275,10 +275,15 @@ fun SessionView(
 
         val msgs = session?.messages
         // 结构指纹：兄弟映射只含不可变 id，拓扑不变时复用旧 Map/List 实例，使未变历史气泡
-        // 拿到稳定的兄弟引用。可见列表保留随 session 的对象引用——流式增长那条消息对象每轮
-        // 换新，不能按拓扑复用旧 List，否则会残留旧对象导致正文不刷新。
+        // 拿到稳定的兄弟引用。可见路径 id 序列同样按指纹记忆；消息对象仍从最新 messages 解析，
+        // 不复用旧 List——流式增长那条消息对象每轮换新，复用旧引用会导致正文不刷新。
         val topoFp = sessionTopoFingerprint(session?.rootMessageId, msgs)
-        val visible = remember(session) { session?.let { visibleMessages(it) } ?: emptyList() }
+        val visibleIds = remember(topoFp) { session?.let { visibleMessageIds(it) } ?: emptyList() }
+        val visible = remember(visibleIds, msgs) {
+            val list = msgs ?: return@remember emptyList()
+            val byId = list.associateBy { it.id }
+            visibleIds.mapNotNull { byId[it] }
+        }
         val curVisible by rememberUpdatedState(visible)
         // 长会话分段加载：默认只挂载最近 HISTORY_PAGE_SIZE 条，往上游到顶部再补一批。
         // 此前是全量塞进 LazyColumn——虽然只组合可视区，但上千条消息对象连同它们的派生状态
