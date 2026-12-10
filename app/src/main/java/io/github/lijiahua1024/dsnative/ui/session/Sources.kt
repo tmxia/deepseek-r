@@ -500,7 +500,9 @@ fun SourcesSummary(sources: List<Source>, onClick: () -> Unit) {
             .padding(start = 14.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SiteThumbnails(sources, size = 18.dp, overlap = 6.dp)
+        // 官方头像簇为左枚压右枚的层叠圆簇：按真机同密度像素剖面反推圆心步距≈8.7dp（叠压≈9.3dp），
+        // 取 overlap=9dp；外层 18dp 白环、内层 16dp 图标，环宽 1dp/边。
+        SiteThumbnails(sources, size = 18.dp, overlap = 9.dp)
         Spacer(Modifier.width(6.dp))
         Text(
             Strings.get(if (sources.size == 1) "messageSearchSummary" else "messageSearchSummaries")
