@@ -504,7 +504,9 @@ fun SourcesSummary(sources: List<Source>, onClick: () -> Unit) {
             .padding(top = 16.dp)
             .clip(RoundedCornerShape(100.dp))
             .background(c.bgBase)
-            // 官方 AssistantSearchSummary 的 border 宽度为 0：不画可见描边，浅灰边界来自底色对比与头像白环。
+            // 真机官方胶囊为白底 + 一圈 1dp 极淡 pill 描边（弧边像素灰度≈212，浅色黑 α0x2B / 深色白 α0x1A）。
+            // dex 字节码里 border 宽度字段被 R8 折叠成 0f，与真机可见描边冲突，此处以真机像素剖面为准。
+            .border(1.dp, c.searchSummaryBorder, RoundedCornerShape(100.dp))
             .clickable(onClick = onClick)
             .padding(start = 14.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
