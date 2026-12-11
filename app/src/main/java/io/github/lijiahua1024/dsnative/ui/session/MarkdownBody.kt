@@ -229,6 +229,9 @@ private const val HIGHLIGHT_ASYNC_MIN_CHARS = 4000
 private const val CODE_INLINE_LAZY_MIN_LINES = 51
 private const val CODE_INLINE_VISIBLE_LINES = 50
 
+/** 代码块展开层级：折叠预览 → 限高 50 行 → 全部显示。 */
+private enum class CodeExpand { Collapsed, Partial, All }
+
 // 解析防爆兜底（对齐官方 markdown_top_level_node_limit 默认 2500）：解析后遍历全树计数，
 // 节点总数或嵌套深度超阈值时，放弃块级 AST、整段降级为纯文本段落，避免极端嵌套 / 巨型
 // 输入拖垮布局或递归爆栈。正常消息节点数远低于阈值，渲染逐像素不变。
@@ -814,6 +817,55 @@ private fun RenderBlock(
                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
                     .background(c.markdownCodeBlock, androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
             ) {
+                val trimmedCode = remember(literal) { literal.trimEnd('\n') }
+
+                // 行数按换行符计数即可，避免折叠态每帧对整段 30KB 代码 split 建数组；
+                // 空串与原 split 行为一致计为 1 行。
+                val codeLineCount = remember(trimmedCode) {
+                    val trimmed = trimmedCode.trim()
+                    if (trimmed.isEmpty()) 1 else trimmed.count { it == '\n' } + 1
+                }
+                val needsFold = !static && codeLineCount > 5
+                // 真特长代码：仅主动轮流式阶段超过此行数的代码才默认折叠；未达阈值的主动轮
+                // 代码一律展开，不被强制收起。历史轮维持既有默认折叠减负口径。
+                val isLongCode = codeLineCount > LONG_CODE_FOLD_LINES
+                val initialCollapsed = defaultCodeBlockCollapsed(fresh, streaming, isLongCode)
+                if (DebugLog.enabled) {
+                    DebugLog.log("codeFold", "lines=$codeLineCount fresh=$fresh streaming=$streaming " +
+                        "long=$isLongCode collapsed=$initialCollapsed key=$blockPath")
+                }
+                var expandState by remember {
+                    mutableStateOf(if (initialCollapsed) CodeExpand.Collapsed else CodeExpand.All)
+                }
+                val collapsed = expandState == CodeExpand.Collapsed
+                val blockListState = LocalListState.current
+                val foldController = LocalFoldAnchor.current
+                val foldScope = LocalFoldScope.current
+                // 锚点 key 用渲染树内的稳定路径下标：重组/回收后同一块路径不变，展开记下的锚点
+                // 收起时能按同一 key 取回；锚点存储与还原协程由会话级常驻作用域承担。
+                val blockKey = foldScope?.let { "${it.prefix}#$blockPath" } ?: "code"
+                val applyExpand: (CodeExpand) -> Unit = { next ->
+                    val curIdx = blockListState?.firstVisibleItemIndex ?: 0
+                    val curOff = blockListState?.firstVisibleItemScrollOffset ?: 0
+                    if (next != CodeExpand.Collapsed) {
+                        foldController?.save(blockKey, curIdx to curOff)
+                        DebugLog.logDebug("foldAnchor", "code expand key=$blockKey recordAnchor=($curIdx,$curOff)")
+                    } else {
+                        DebugLog.logDebug("foldAnchor", "code collapse key=$blockKey anchor=${foldController?.peek(blockKey)} cur=($curIdx,$curOff)")
+                        foldController?.requestRestore(blockKey)
+                    }
+                    expandState = next
+                }
+                // 底部主按钮按层级循环：折叠 → 50 行 → 全部显示 → 收起。
+                val cycleExpand: () -> Unit = {
+                    applyExpand(when (expandState) {
+                        CodeExpand.Collapsed -> CodeExpand.Partial
+                        CodeExpand.Partial -> CodeExpand.All
+                        CodeExpand.All -> CodeExpand.Collapsed
+                    })
+                }
+                // 顶部快捷入口：任意展开层级直接收起回折叠预览。
+                val collapseNow: () -> Unit = { applyExpand(CodeExpand.Collapsed) }
 
                 Row(
                     Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 6.dp),
@@ -824,6 +876,15 @@ private fun RenderBlock(
                         color = c.labelTertiary,
                         modifier = Modifier.padding(start = 8.dp))
                     Spacer(Modifier.weight(1f))
+
+                    if (needsFold && !collapsed) {
+                        CodeFoldToggleButton(
+                            label = Strings.get("collapseCode"),
+                            arrowDown = false,
+                            c = c,
+                            onClick = collapseNow,
+                        )
+                    }
 
                     if (!static) {
                         val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -856,33 +917,7 @@ private fun RenderBlock(
                     }
                 }
                 Box(Modifier.fillMaxWidth().height(0.5.dp).background(if (c.dark) c.borderL2 else Color(0xFFEBEBEB)))
-                val trimmedCode = remember(literal) { literal.trimEnd('\n') }
-                
-                // 行数按换行符计数即可，避免折叠态每帧对整段 30KB 代码 split 建数组；
-                // 空串与原 split 行为一致计为 1 行。
-                val codeLineCount = remember(trimmedCode) {
-                    val trimmed = trimmedCode.trim()
-                    if (trimmed.isEmpty()) 1 else trimmed.count { it == '\n' } + 1
-                }
-                val needsFold = !static && codeLineCount > 5
-                // 真特长代码：仅主动轮流式阶段超过此行数的代码才默认折叠；未达阈值的主动轮
-                // 代码一律展开，不被强制收起。历史轮维持既有默认折叠减负口径。
-                val isLongCode = codeLineCount > LONG_CODE_FOLD_LINES
-                val initialCollapsed = defaultCodeBlockCollapsed(fresh, streaming, isLongCode)
-                if (DebugLog.enabled) {
-                    DebugLog.log("codeFold", "lines=$codeLineCount fresh=$fresh streaming=$streaming " +
-                        "long=$isLongCode collapsed=$initialCollapsed key=$blockPath")
-                }
-                var collapsed by remember { mutableStateOf(initialCollapsed) }
-                val blockListState = LocalListState.current
-                val foldController = LocalFoldAnchor.current
-                val foldScope = LocalFoldScope.current
-                // 锚点 key 用渲染树内的稳定路径下标：重组/回收后同一块路径不变，展开记下的锚点
-                // 收起时能按同一 key 取回；锚点存储与还原协程由会话级常驻作用域承担。
-                val blockKey = foldScope?.let { "${it.prefix}#$blockPath" } ?: "code"
-                
-                
-                
+
                 Box(
                     Modifier.fillMaxWidth()
                         .background(c.markdownCodeBlockBanner)
@@ -945,7 +980,7 @@ private fun RenderBlock(
                                 .padding(14.dp),
                         )
                     } else {
-                        val useLazyCode = needsFold && !collapsed &&
+                        val useLazyCode = needsFold && expandState == CodeExpand.Partial &&
                             codeLineCount > CODE_INLINE_LAZY_MIN_LINES
                         if (useLazyCode) {
                             InlineLazyCodeBlock(
@@ -973,34 +1008,17 @@ private fun RenderBlock(
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
-                            Modifier
-                                .shadow(1.5.dp, androidx.compose.foundation.shape.RoundedCornerShape(50))
-                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-                                .background(c.buttonElevatedFill)
-                                .clickable {
-                                    val wasCollapsed = collapsed
-                                    val curIdx = blockListState?.firstVisibleItemIndex ?: 0
-                                    val curOff = blockListState?.firstVisibleItemScrollOffset ?: 0
-                                    if (wasCollapsed) {
-                                        foldController?.save(blockKey, curIdx to curOff)
-                                        DebugLog.logDebug("foldAnchor", "code expand key=$blockKey recordAnchor=($curIdx,$curOff)")
-                                    } else {
-                                        DebugLog.logDebug("foldAnchor", "code collapse key=$blockKey anchor=${foldController?.peek(blockKey)} cur=($curIdx,$curOff)")
-                                        foldController?.requestRestore(blockKey)
-                                    }
-                                    collapsed = !collapsed
-                                }
-                                .padding(horizontal = 4.dp, vertical = 1.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            androidx.compose.material3.Icon(
-                                androidx.compose.ui.res.painterResource(
-                                    io.github.lijiahua1024.dsnative.R.drawable.ic_chevron_down_14),
-                                null, tint = c.labelSecondary,
-                                modifier = Modifier.size(17.dp).rotate(if (collapsed) 0f else 180f),
-                            )
+                        val (bottomLabel, bottomArrowDown) = when (expandState) {
+                            CodeExpand.Collapsed -> Strings.get("expandCode") to true
+                            CodeExpand.Partial -> Strings.get("expandCodeAll") to true
+                            CodeExpand.All -> Strings.get("collapseCode") to false
                         }
+                        CodeFoldToggleButton(
+                            label = bottomLabel,
+                            arrowDown = bottomArrowDown,
+                            c = c,
+                            onClick = cycleExpand,
+                        )
                     }
                 }
             }
@@ -1704,6 +1722,43 @@ internal fun AnnotatedString.splitCodeLines(): List<AnnotatedString> {
     }
     out.add(sliceCodeRange(start, t.length))
     return out
+}
+
+/**
+ * 代码块折叠/收起小胶囊按钮：[arrowDown] 为 true 时箭头朝下（继续展开），
+ * false 时朝上（收起）。头部快捷收起入口与底部层级循环入口共用同一胶囊样式。
+ */
+@Composable
+private fun CodeFoldToggleButton(
+    label: String,
+    arrowDown: Boolean,
+    c: io.github.lijiahua1024.dsnative.theme.DsColors,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .shadow(1.5.dp, androidx.compose.foundation.shape.RoundedCornerShape(50))
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+            .background(c.buttonElevatedFill)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            label,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            color = c.labelSecondary,
+        )
+        Spacer(Modifier.width(3.dp))
+        androidx.compose.material3.Icon(
+            androidx.compose.ui.res.painterResource(
+                io.github.lijiahua1024.dsnative.R.drawable.ic_chevron_down_14),
+            null, tint = c.labelSecondary,
+            modifier = Modifier.size(15.dp).rotate(if (arrowDown) 0f else 180f),
+        )
+    }
 }
 
 /**

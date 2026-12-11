@@ -108,6 +108,7 @@ object Strings {
             "copied" -> pick("已复制", "Copied")
             "expandCode" -> pick("展开代码", "Expand code")
             "collapseCode" -> pick("收起代码", "Collapse code")
+            "expandCodeAll" -> pick("全部显示", "Show all")
             "expandBlock" -> pick("展开", "Expand")
             "collapseBlock" -> pick("收起", "Collapse")
             "copyFailed" -> pick("复制失败，请长按或选中文本后复制", "Copy failed")
