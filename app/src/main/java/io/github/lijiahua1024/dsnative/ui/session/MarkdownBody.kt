@@ -879,7 +879,6 @@ private fun RenderBlock(
 
                     if (needsFold && !collapsed) {
                         CodeFoldToggleButton(
-                            label = Strings.get("collapseCode"),
                             arrowDown = false,
                             c = c,
                             onClick = collapseNow,
@@ -1008,13 +1007,8 @@ private fun RenderBlock(
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val (bottomLabel, bottomArrowDown) = when (expandState) {
-                            CodeExpand.Collapsed -> Strings.get("expandCode") to true
-                            CodeExpand.Partial -> Strings.get("expandCodeAll") to true
-                            CodeExpand.All -> Strings.get("collapseCode") to false
-                        }
+                        val bottomArrowDown = expandState != CodeExpand.All
                         CodeFoldToggleButton(
-                            label = bottomLabel,
                             arrowDown = bottomArrowDown,
                             c = c,
                             onClick = cycleExpand,
@@ -1726,37 +1720,28 @@ internal fun AnnotatedString.splitCodeLines(): List<AnnotatedString> {
 
 /**
  * 代码块折叠/收起小胶囊按钮：[arrowDown] 为 true 时箭头朝下（继续展开），
- * false 时朝上（收起）。头部快捷收起入口与底部层级循环入口共用同一胶囊样式。
+ * false 时朝上（收起）。头部快捷收起入口与底部层级循环入口共用同一纯图标样式。
  */
 @Composable
 private fun CodeFoldToggleButton(
-    label: String,
     arrowDown: Boolean,
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
     onClick: () -> Unit,
 ) {
-    Row(
+    Box(
         Modifier
             .shadow(1.5.dp, androidx.compose.foundation.shape.RoundedCornerShape(50))
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
             .background(c.buttonElevatedFill)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+            .padding(horizontal = 4.dp, vertical = 1.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            label,
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
-            color = c.labelSecondary,
-        )
-        Spacer(Modifier.width(3.dp))
         androidx.compose.material3.Icon(
             androidx.compose.ui.res.painterResource(
                 io.github.lijiahua1024.dsnative.R.drawable.ic_chevron_down_14),
             null, tint = c.labelSecondary,
-            modifier = Modifier.size(15.dp).rotate(if (arrowDown) 0f else 180f),
+            modifier = Modifier.size(17.dp).rotate(if (arrowDown) 0f else 180f),
         )
     }
 }
