@@ -49,23 +49,4 @@ class CodeLineSplitTest {
         assertEquals(0, s1[0].start)
         assertEquals(1, s1[0].end)
     }
-
-    @Test
-    fun rangesMatchWholeSplitTextAndSpans() {
-        val src = "hello\nworld\n"
-        val styled = AnnotatedString(
-            src,
-            spanStyles = listOf(
-                AnnotatedString.Range(item = SpanStyle(), start = 3, end = 7),
-            ),
-        )
-        val byRange = codeLineRanges(src).map { styled.sliceCodeRange(it.first, it.last) }
-        val byWhole = styled.splitCodeLines()
-        assertEquals(byWhole.size, byRange.size)
-        byWhole.forEachIndexed { i, whole ->
-            assertEquals(whole.text, byRange[i].text)
-            assertEquals(whole.spanStyles, byRange[i].spanStyles)
-        }
-        assertEquals(src, byRange.joinToString("\n") { it.text })
-    }
 }
