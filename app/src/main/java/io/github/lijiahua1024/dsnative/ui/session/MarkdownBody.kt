@@ -875,11 +875,21 @@ private fun RenderBlock(
                     Spacer(Modifier.weight(1f))
 
                     if (needsFold && !collapsed) {
-                        CodeFoldToggleButton(
-                            arrowDown = false,
-                            c = c,
+                        // 头部折叠入口与复制/全屏按钮同款：线性 14dp 图标、34dp 点击区，
+                        // 无底衬胶囊；预览区底部的展开胶囊仍走 CodeFoldToggleButton 原样。
+                        val foldTint = if (c.dark) c.labelSecondary else Color(0xFF7B7F85)
+                        androidx.compose.material3.IconButton(
                             onClick = toggleFold,
-                        )
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            androidx.compose.material3.Icon(
+                                androidx.compose.ui.res.painterResource(
+                                    io.github.lijiahua1024.dsnative.R.drawable.ic_chevron_down_14),
+                                null,
+                                tint = foldTint,
+                                modifier = Modifier.size(14.dp).rotate(180f),
+                            )
+                        }
                     }
 
                     if (!static) {
