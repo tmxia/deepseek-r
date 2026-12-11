@@ -1547,13 +1547,10 @@ fun AssistantView(
     }
     val openSources = LocalOpenSources.current
     val hasFinishedReply = remember(msg) {
+        // 判空等价于「存在非空正文块」：复用块级扫描，避免为取 isNotEmpty() 拼接整条全文
+        // String 再跑 stripProjectName 逐行扫描（长消息组合期一次 25KB 拼接 + 分配，GC 源之一）。
         (msg.status == ReplyStatus.DONE || msg.status == ReplyStatus.STOPPED) &&
-            run {
-                val t0 = System.nanoTime()
-                val ok = replyText(msg).isNotEmpty()
-                FrameTrace.record("replyText", System.nanoTime() - t0)
-                ok
-            }
+            msg.blocks.any { it is ReplyBlock.Text && it.text.isNotBlank() }
     }
     val coordsRef = remember { CoordsRef() }
     // 消息级测量透传包装：内部各块分片套 Guard，整条消息按固有高度完整渲染，不做高度封顶。
