@@ -51,8 +51,8 @@ object PerfMonitor {
                 if (ms > maxMs) maxMs = ms
                 if (ms > JANK_24_MS) jank24++
                 if (ms > JANK_32_MS) jank32++
-                // 每帧取走段增量并清空：掉帧帧据此做单帧段归属；普通帧清空避免累积到下一帧。
-                val segs = FrameTrace.drainFrame()
+                // 按帧时间窗归属段打点并消费旧条目；掉帧帧据此做单帧段归属。
+                val segs = FrameTrace.segmentsInWindow(lastFrameNanos, frameNanos)
                 val used = usedMem()
                 val memDelta = used - lastUsedMem
                 if (ms > JANK_32_MS) {
@@ -60,7 +60,7 @@ object PerfMonitor {
                 }
                 lastUsedMem = used
             } else {
-                FrameTrace.drainFrame()
+                FrameTrace.segmentsInWindow(lastFrameNanos, frameNanos)
             }
         } else {
             lastUsedMem = usedMem()
@@ -71,17 +71,14 @@ object PerfMonitor {
 
     private fun reportJankFrame(
         ms: Double,
-        segs: Map<String, Pair<Int, Long>>,
+        segs: Map<String, Double>,
         memDelta: Long,
     ) {
-        val segTotal = segs.values.sumOf { it.second } / 1_000_000.0
+        val segTotal = segs.values.sum()
         val top = segs.entries
-            .sortedByDescending { it.value.second }
+            .sortedByDescending { it.value }
             .take(6)
-            .joinToString(",") { (k, v) ->
-                val vms = v.second / 1_000_000.0
-                "$k=${fmt(vms)}" + if (v.first > 1) "(x${v.first})" else ""
-            }
+            .joinToString(",") { (k, v) -> "$k=${fmt(v)}" }
         // 已用堆骤降（>256KB）旁证本帧发生过 GC 回收；段合计远小于帧间隔且堆持平，
         // 则缺口在未被包裹的 Compose 内部子树 measure / 首次组合。
         val gc = if (memDelta < -256L * 1024L) " gc=1" else ""

@@ -14,10 +14,12 @@ object FrameTrace {
 
     private val acc = ConcurrentHashMap<String, Acc>()
 
-    // 帧级增量：与窗口累计(acc)并列，每帧由 PerfMonitor drain 一次。用于把单个 >32ms
-    // 掉帧拆到「组合 / 测量 / 绘制」各段，而不是 5s 窗口的均值/峰值；未被包裹的段
-    // （Compose 内部子树 / GC 停顿）仍不出现，缺口即可旁证为这两类。
-    private val frameAcc = ConcurrentHashMap<String, Acc>()
+    // 帧级段打点：每条带 System.nanoTime 时间戳入队，由 PerfMonitor 按帧时间窗归属。
+    // 不清空累计表(acc)；这里单独存时序，避免「打点在帧编排阶段写入、却被下一帧普通回调
+    // drain 清空」导致掉帧帧 segs=0 的误判。旧条目在查询时顺带回收。
+    private class FrameEntry(val at: Long, val nanos: Long)
+    private val frameAcc =
+        ConcurrentHashMap<String, java.util.concurrent.ConcurrentLinkedQueue<FrameEntry>>()
 
     // 高度分解打点：测量期读取子树实际高度(px)，按节点累计次数与峰值高度，用于长会话
     // 复抓时定位是哪一类块撑高到逼近/超过 Compose Constraints 的 32767px 上限。
@@ -52,21 +54,30 @@ object FrameTrace {
             a.totalNanos += nanos
             if (nanos > a.maxNanos) a.maxNanos = nanos
         }
+        val q = frameAcc.getOrPut(node) { java.util.concurrent.ConcurrentLinkedQueue() }
+        q.add(FrameEntry(System.nanoTime(), nanos))
+        // 兜底回收：单段队列过长时丢掉最旧条目，防止调试长会话下队列堆积。
+        while (q.size > 64) q.poll()
         if (extra.isNotEmpty()) DebugLog.log("trace", "$node $extra")
     }
 
-    /** 取并清空自上一帧以来各段「次数 / 累计纳秒」，供 PerfMonitor 在掉帧帧做段归属。 */
-    fun drainFrame(): Map<String, Pair<Int, Long>> {
+    /**
+     * 归属时间窗 [startNanos, endNanos) 内的段纳秒并消费这些条目；返回 段名 → 毫秒。
+     * 时间基与 Choreographer frameNanos 一致（uptimeNanos）。窗条外的旧条目一并移除。
+     */
+    fun segmentsInWindow(startNanos: Long, endNanos: Long): Map<String, Double> {
         if (frameAcc.isEmpty()) return emptyMap()
-        val out = LinkedHashMap<String, Pair<Int, Long>>()
-        for ((k, a) in frameAcc) {
-            val snap = synchronized(a) {
-                val r = a.count to a.totalNanos
-                a.count = 0
-                a.totalNanos = 0L
-                r
+        val out = LinkedHashMap<String, Double>()
+        for ((k, q) in frameAcc) {
+            var total = 0L
+            val it = q.iterator()
+            while (it.hasNext()) {
+                val e = it.next()
+                if (e.at >= endNanos) break
+                if (e.at >= startNanos) total += e.nanos
+                it.remove()
             }
-            out[k] = snap
+            if (total > 0L) out[k] = total / 1_000_000.0
         }
         return out
     }
