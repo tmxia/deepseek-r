@@ -20,6 +20,12 @@ import androidx.core.widget.TextViewCompat
  *
  * 文本同步采用「外部值比对」防回环：watcher 回写时与最新外部值比对，不一致才上抛；
  * update 回填时 setText 后光标落到末尾。
+ *
+ * 注意：inputType 只在 factory（View 尚未 attach、IMM 未连接）设置一次。绝不能在
+ * update 阶段调用 [EditText.setInputType]——它会触发 restartInput 重建输入连接并向上
+ * focusSearch 穿过 Compose 焦点树，而此刻处于 AndroidView update / 帧回调、pending
+ * composition 尚未 apply、layout 非 idle，会抛出「pending composition has not been
+ * applied」「layout state is not idle before measure starts」运行时崩溃。
  */
 @Composable
 internal fun NativeEditField(
@@ -57,6 +63,7 @@ internal fun NativeEditField(
                 setMaxLines(maxLines)
                 minLines = 1
                 isVerticalScrollBarEnabled = false
+                inputType = resolveInputType(autoCorrect, capitalization)
                 val watcher = object : android.text.TextWatcher {
                     override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -87,19 +94,25 @@ internal fun NativeEditField(
             edit.setHintTextColor(hintColor.toArgb())
             edit.setHint(hint)
             edit.maxLines = maxLines
-            var inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            if (autoCorrect) {
-                inputType = inputType or android.text.InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
-            }
-            inputType = inputType or when (capitalization) {
-                KeyboardCapitalization.Sentences -> android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                KeyboardCapitalization.Words -> android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
-                KeyboardCapitalization.Characters -> android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
-                KeyboardCapitalization.None -> 0
-                else -> 0
-            }
-            edit.inputType = inputType
         },
     )
+}
+
+private fun resolveInputType(
+    autoCorrect: Boolean,
+    capitalization: KeyboardCapitalization,
+): Int {
+    var inputType = android.text.InputType.TYPE_CLASS_TEXT or
+        android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+    if (autoCorrect) {
+        inputType = inputType or android.text.InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
+    }
+    val capFlag = when (capitalization) {
+        KeyboardCapitalization.Sentences -> android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        KeyboardCapitalization.Words -> android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        KeyboardCapitalization.Characters -> android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+        KeyboardCapitalization.None -> 0
+        else -> 0
+    }
+    return inputType or capFlag
 }
