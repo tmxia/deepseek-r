@@ -14,6 +14,11 @@ object FrameTrace {
 
     private val acc = ConcurrentHashMap<String, Acc>()
 
+    // 帧级增量：与窗口累计(acc)并列，每帧由 PerfMonitor drain 一次。用于把单个 >32ms
+    // 掉帧拆到「组合 / 测量 / 绘制」各段，而不是 5s 窗口的均值/峰值；未被包裹的段
+    // （Compose 内部子树 / GC 停顿）仍不出现，缺口即可旁证为这两类。
+    private val frameAcc = ConcurrentHashMap<String, Acc>()
+
     // 高度分解打点：测量期读取子树实际高度(px)，按节点累计次数与峰值高度，用于长会话
     // 复抓时定位是哪一类块撑高到逼近/超过 Compose Constraints 的 32767px 上限。
     private class HeightAcc(var count: Int = 0, var maxPx: Int = 0)
@@ -48,6 +53,22 @@ object FrameTrace {
             if (nanos > a.maxNanos) a.maxNanos = nanos
         }
         if (extra.isNotEmpty()) DebugLog.log("trace", "$node $extra")
+    }
+
+    /** 取并清空自上一帧以来各段「次数 / 累计纳秒」，供 PerfMonitor 在掉帧帧做段归属。 */
+    fun drainFrame(): Map<String, Pair<Int, Long>> {
+        if (frameAcc.isEmpty()) return emptyMap()
+        val out = LinkedHashMap<String, Pair<Int, Long>>()
+        for ((k, a) in frameAcc) {
+            val snap = synchronized(a) {
+                val r = a.count to a.totalNanos
+                a.count = 0
+                a.totalNanos = 0L
+                r
+            }
+            out[k] = snap
+        }
+        return out
     }
 
     fun recordHeight(node: String, px: Int, extra: String = "") {
