@@ -1796,9 +1796,38 @@ private fun CodeFullscreenPage(
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val vScroll = rememberScrollState()
     val hScroll = rememberScrollState()
-    val highlighted = remember(code, c.dark, lang) { getHighlighted(code, c, lang) }
+    val recompT0 = System.nanoTime()
+    FrameTrace.recordRecomp("codeFull")
+    // 大段代码高亮移出主线程，与会话展开态同口径：后台协程算完回填，未就绪先用纯文本兜底；
+    // 小段维持同步，避免回填闪烁。
+    val asyncLarge = code.length > HIGHLIGHT_ASYNC_MIN_CHARS
+    var asyncHighlighted by remember(code, c.dark, lang) { mutableStateOf<AnnotatedString?>(null) }
+    val syncHighlighted = remember(code, c.dark, lang) {
+        if (asyncLarge) null else {
+            val t0 = System.nanoTime()
+            val h = getHighlighted(code, c, lang)
+            FrameTrace.record("codeHighlight", System.nanoTime() - t0, "len=${code.length}")
+            h
+        }
+    }
+    LaunchedEffect(code, c.dark, lang) {
+        if (!asyncLarge) return@LaunchedEffect
+        val h = withContext(Dispatchers.Default) {
+            val t0 = System.nanoTime()
+            val res = getHighlighted(code, c, lang)
+            FrameTrace.record("codeHighlight", System.nanoTime() - t0, "len=${code.length} bg=1")
+            res
+        }
+        asyncHighlighted = h
+    }
+    val highlighted: AnnotatedString = syncHighlighted ?: asyncHighlighted ?: AnnotatedString(code)
     val lines = remember(code) { code.split('\n') }
-    val lineAnnot = remember(highlighted) { highlighted.splitCodeLines() }
+    val lineAnnot = remember(highlighted) {
+        val t0 = System.nanoTime()
+        val la = highlighted.splitCodeLines()
+        FrameTrace.record("fullLineSplit", System.nanoTime() - t0, "n=${la.size}")
+        la
+    }
     var toast by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(1800); toast = null } }
 
@@ -1816,7 +1845,22 @@ private fun CodeFullscreenPage(
                 desc = Strings.get("copy"),
             )
         }
-        Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(vScroll)) {
+        Box(
+            Modifier.weight(1f).fillMaxWidth()
+                // measure/draw 段归属观测：把全屏页掉帧拆成组合 / 测量 / 绘制，定位滚动期大头。
+                .layout { measurable, constraints ->
+                    val m0 = System.nanoTime()
+                    val placeable = measurable.measure(constraints)
+                    FrameTrace.record("codeFullMeasure", System.nanoTime() - m0)
+                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                }
+                .drawWithContent {
+                    val d0 = System.nanoTime()
+                    drawContent()
+                    FrameTrace.record("codeFullDraw", System.nanoTime() - d0)
+                }
+                .verticalScroll(vScroll),
+        ) {
             Row(
                 Modifier
                     .then(if (hScroll.maxValue > 0) Modifier.excludeFromDrawerGesture() else Modifier)
@@ -1849,6 +1893,7 @@ private fun CodeFullscreenPage(
         }
     }
     FullscreenToast(toast)
+    FrameTrace.record("codeFullRecompMs", System.nanoTime() - recompT0)
 }
 
 @Composable
