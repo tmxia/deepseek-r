@@ -1,5 +1,6 @@
 package io.github.lijiahua1024.dsnative.ui.session
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.lijiahua1024.dsnative.api.systemPromptFor
 import io.github.lijiahua1024.dsnative.api.estimateRequestInputTokens
 import androidx.compose.animation.AnimatedVisibility
@@ -153,8 +154,8 @@ fun SessionView(
     isWideCollapsed: Boolean = false,
 ) {
     val c = DsTheme.colors
-    val activeId by chatStore.activeId.collectAsState()
-    val session by chatStore.activeSession.collectAsState()
+    val activeId by chatStore.activeId.collectAsStateWithLifecycle()
+    val session by chatStore.activeSession.collectAsStateWithLifecycle()
     val streaming by remember(chatStore) {
         chatStore.streaming
     }.collectAsState()
@@ -216,8 +217,8 @@ fun SessionView(
     var editTarget by remember { mutableStateOf<Message.User?>(null) }
     var selectTextTarget by remember { mutableStateOf<String?>(null) }
     val rootCtx = LocalContext.current
-    val autoRead by settings.autoRead.collectAsState()
-    val foldThinking by settings.foldThinking.collectAsState()
+    val autoRead by settings.autoRead.collectAsStateWithLifecycle()
+    val foldThinking by settings.foldThinking.collectAsStateWithLifecycle()
 
 
     Column(Modifier.fillMaxSize().background(c.bgBase).statusBarsPadding()) {

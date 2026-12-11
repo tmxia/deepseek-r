@@ -2,6 +2,7 @@
 
 package io.github.lijiahua1024.dsnative.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -67,16 +68,16 @@ import kotlin.math.min
 
 @Composable
 fun App(settings: SettingsStore, chatStore: ChatStore) {
-    val themePref by settings.themePreference.collectAsState()
-    io.github.lijiahua1024.dsnative.theme.Strings.locale = settings.localePreference.collectAsState().value
+    val themePref by settings.themePreference.collectAsStateWithLifecycle()
+    io.github.lijiahua1024.dsnative.theme.Strings.locale = settings.localePreference.collectAsStateWithLifecycle().value
     val dark = when (themePref) {
         io.github.lijiahua1024.dsnative.data.ThemePreference.LIGHT -> false
         io.github.lijiahua1024.dsnative.data.ThemePreference.DARK -> true
         else -> androidx.compose.foundation.isSystemInDarkTheme()
     }
     val colors = if (dark) io.github.lijiahua1024.dsnative.theme.DarkColors else io.github.lijiahua1024.dsnative.theme.LightColors
-    val fontSizeSetting by settings.fontSize.collectAsState()
-    val apiKey by settings.apiKey.collectAsState()
+    val fontSizeSetting by settings.fontSize.collectAsStateWithLifecycle()
+    val apiKey by settings.apiKey.collectAsStateWithLifecycle()
     var nav by remember { mutableStateOf<NavState>(NavState.Chat) }
 
     
@@ -152,7 +153,7 @@ fun App(settings: SettingsStore, chatStore: ChatStore) {
                 }
             }) {
                 val wideLayout = maxWidth >= 768.dp
-                val siderCollapsed by settings.siderCollapsed.collectAsState()
+                val siderCollapsed by settings.siderCollapsed.collectAsStateWithLifecycle()
                 if (wideLayout) {
                     Row(Modifier.fillMaxSize()) {
                         if (!siderCollapsed) {

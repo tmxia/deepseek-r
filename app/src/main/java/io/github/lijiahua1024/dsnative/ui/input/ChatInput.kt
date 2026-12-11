@@ -1,5 +1,6 @@
 package io.github.lijiahua1024.dsnative.ui.input
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.annotation.SuppressLint
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
@@ -95,7 +96,7 @@ fun ChatInput(
     onPreviewRequest: (io.github.lijiahua1024.dsnative.ui.input.PreviewRequest) -> Unit = {},
 ) {
     val c = DsTheme.colors
-    val activeId by chatStore.activeId.collectAsState()
+    val activeId by chatStore.activeId.collectAsStateWithLifecycle()
     var text by remember(activeId) { mutableStateOf(chatStore.draft(activeId)) }
     LaunchedEffect(chatStore, activeId) {
         chatStore.drafts
@@ -124,8 +125,8 @@ fun ChatInput(
         chatStore.sendMessage(activeId)
         text = ""
     }
-    val thinking by settings.thinking.collectAsState()
-    val search by settings.search.collectAsState()
+    val thinking by settings.thinking.collectAsStateWithLifecycle()
+    val search by settings.search.collectAsStateWithLifecycle()
     val isStreaming by remember(chatStore, activeId) {
         chatStore.streaming.map { activeId != null && it.contains(activeId) }.distinctUntilChanged()
     }.collectAsState(initial = chatStore.isStreamingSnapshot(activeId))

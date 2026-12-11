@@ -1,5 +1,6 @@
 package io.github.lijiahua1024.dsnative.ui.sider
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,11 +88,11 @@ fun Sider(
 ) {
     val c = DsTheme.colors
     val focusManager = LocalFocusManager.current
-    val sessions by chatStore.sessions.collectAsState()
-    val activeId by chatStore.activeId.collectAsState()
-    val pinned by settings.pinnedSessions.collectAsState()
-    val sessionOrder by settings.sessionOrder.collectAsState()
-    val customRoles by RoleStore.items.collectAsState()
+    val sessions by chatStore.sessions.collectAsStateWithLifecycle()
+    val activeId by chatStore.activeId.collectAsStateWithLifecycle()
+    val pinned by settings.pinnedSessions.collectAsStateWithLifecycle()
+    val sessionOrder by settings.sessionOrder.collectAsStateWithLifecycle()
+    val customRoles by RoleStore.items.collectAsStateWithLifecycle()
     val groups = remember(sessions, pinned, sessionOrder) {
         val pinnedSet = pinned.toSet()
         val pinnedList = orderSessionsWithinGroup(sessions.filter { it.id in pinnedSet }, sessionOrder)
@@ -476,7 +477,7 @@ fun Sider(
             }
         } else if (!searchExpanded || isWideLayout) {
             
-            val profile by settings.accountProfile.collectAsState()
+            val profile by settings.accountProfile.collectAsStateWithLifecycle()
             val displayName = profile.username.ifBlank { Strings.get("profileDefaultUsername") }
             
             val profilePress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }

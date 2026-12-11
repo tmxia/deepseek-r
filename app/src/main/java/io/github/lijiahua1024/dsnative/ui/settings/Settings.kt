@@ -1,5 +1,6 @@
 package io.github.lijiahua1024.dsnative.ui.settings
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -183,12 +184,12 @@ fun AndroidSettings(
     onBack: () -> Unit,
 ) {
     val c = DsTheme.colors
-    val themePref by settings.themePreference.collectAsState()
-    val localePref by settings.localePreference.collectAsState()
-    val providerPref by settings.providerId.collectAsState()
-    val modelPref by settings.modelName.collectAsState()
-    val ttsVoice by settings.ttsVoice.collectAsState()
-    val safetyLevel by settings.safetyLevel.collectAsState()
+    val themePref by settings.themePreference.collectAsStateWithLifecycle()
+    val localePref by settings.localePreference.collectAsStateWithLifecycle()
+    val providerPref by settings.providerId.collectAsStateWithLifecycle()
+    val modelPref by settings.modelName.collectAsStateWithLifecycle()
+    val ttsVoice by settings.ttsVoice.collectAsStateWithLifecycle()
+    val safetyLevel by settings.safetyLevel.collectAsStateWithLifecycle()
     var popup by remember { mutableStateOf<String?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
     var showLogDialog by remember { mutableStateOf(false) }
@@ -471,7 +472,7 @@ fun AndroidSettings(
         )
         "voice" -> VoiceSheet(
             c, card, muted, current = ttsVoice,
-            apiKey = settings.apiKey.collectAsState().value,
+            apiKey = settings.apiKey.collectAsStateWithLifecycle().value,
             onProgress = {
                 modalTargetBlurDp = 3.2f
                 modalBlurFraction = it
@@ -664,7 +665,7 @@ private fun SettingsRootPage(
     checkingUpdate: Boolean = false,
     onCheckUpdate: () -> Unit = {},
 ) {
-    val debugMode by settings.debugMode.collectAsState()
+    val debugMode by settings.debugMode.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     
@@ -847,7 +848,7 @@ private fun SettingsRow(
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: Color, muted: Color, settings: SettingsStore, onPopup: (String) -> Unit) {
-    val savedProfile by settings.accountProfile.collectAsState()
+    val savedProfile by settings.accountProfile.collectAsStateWithLifecycle()
     var draftName by remember(savedProfile) { mutableStateOf(savedProfile.username) }
     var draftAvatar by remember(savedProfile) { mutableStateOf(savedProfile.avatarDataUrl) }
     var loadingAvatar by remember { mutableStateOf(false) }
@@ -874,7 +875,7 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
     val profileChanged = draftName.trim() != savedProfile.username || draftAvatar != savedProfile.avatarDataUrl
 
     
-    val apiKey by settings.apiKey.collectAsState()
+    val apiKey by settings.apiKey.collectAsStateWithLifecycle()
     var balanceNonce by remember { mutableStateOf(0) }
     var balanceData by remember(apiKey) { mutableStateOf(lastCachedBalance(apiKey)) }
     var balanceLoading by remember(apiKey) { mutableStateOf(false) }
@@ -1036,9 +1037,9 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
         }
 
         
-        val provider by settings.providerId.collectAsState()
-        val savedModel by settings.modelName.collectAsState()
-        val savedOrigin by settings.customOrigin.collectAsState()
+        val provider by settings.providerId.collectAsStateWithLifecycle()
+        val savedModel by settings.modelName.collectAsStateWithLifecycle()
+        val savedOrigin by settings.customOrigin.collectAsStateWithLifecycle()
         var editingModel by remember { mutableStateOf(false) }
         var editingOrigin by remember { mutableStateOf(false) }
         var draftModel by remember { mutableStateOf("") }
@@ -1507,8 +1508,8 @@ private fun AgreementsPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, ca
 
 @Composable
 private fun PersonalizationPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: Color, muted: Color, settings: SettingsStore, onPopup: (String) -> Unit) {
-    val foldThinking by settings.foldThinking.collectAsState()
-    val safetyLevel by settings.safetyLevel.collectAsState()
+    val foldThinking by settings.foldThinking.collectAsStateWithLifecycle()
+    val safetyLevel by settings.safetyLevel.collectAsStateWithLifecycle()
     fun safetyLabel(level: String): String =
         Strings.get(if (level == "high") "safetyLevelHigh" else "safetyLevelLow")
     // ref: single card with 思考内容自动折叠 switch + caption below
@@ -1544,7 +1545,7 @@ private fun PersonalizationPage(c: io.github.lijiahua1024.dsnative.theme.DsColor
 private fun ExportPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: Color, muted: Color, chatStore: ChatStore) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val sessions by chatStore.sessions.collectAsState()
+    val sessions by chatStore.sessions.collectAsStateWithLifecycle()
     val allIds = remember(sessions) { sessions.map { it.id }.toSet() }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     // 初次进入默认全选；列表新增会话自动补齐勾选，不打断用户手动取消。
@@ -1731,7 +1732,7 @@ private fun FontPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: Co
 
 @Composable
 private fun FontPanel(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: Color, muted: Color, settings: SettingsStore) {
-    val fontSize by settings.fontSize.collectAsState()
+    val fontSize by settings.fontSize.collectAsStateWithLifecycle()
     val systemFontScale = LocalDensity.current.fontScale
     val sliderValue = fontSize
         ?: Math.round((systemFontScale - 1f) / 0.1f + 2f).coerceIn(0, 6)
@@ -2387,8 +2388,8 @@ private fun VoiceArt(tone: String) {
 private fun MemoryDialog(onDismiss: () -> Unit) {
     val c = DsTheme.colors
     val memoryStore = io.github.lijiahua1024.dsnative.data.MemoryStore
-    val items by memoryStore.items.collectAsState()
-    val enabled by memoryStore.enabled.collectAsState()
+    val items by memoryStore.items.collectAsStateWithLifecycle()
+    val enabled by memoryStore.enabled.collectAsStateWithLifecycle()
     var draft by remember { mutableStateOf("") }
     var editingId by remember { mutableStateOf<String?>(null) }
 
@@ -2560,7 +2561,7 @@ private fun MemoryRoleEditorDialog(
     val c = DsTheme.colors
     var text by remember(item.id) { mutableStateOf(item.text) }
     var selected by remember(item.id) { mutableStateOf(item.roleIds.toSet()) }
-    val customRoles by io.github.lijiahua1024.dsnative.data.RoleStore.items.collectAsState()
+    val customRoles by io.github.lijiahua1024.dsnative.data.RoleStore.items.collectAsStateWithLifecycle()
 
     fun roleLabel(id: String): String =
         io.github.lijiahua1024.dsnative.api.resolveRole(id)
@@ -2711,8 +2712,8 @@ private fun MemoryRoleCheckRow(
 @Composable
 private fun RoleManageDialog(settings: SettingsStore, onDismiss: () -> Unit) {
     val c = DsTheme.colors
-    val customRoles by RoleStore.items.collectAsState()
-    val defaultRoleId by settings.defaultRoleId.collectAsState()
+    val customRoles by RoleStore.items.collectAsStateWithLifecycle()
+    val defaultRoleId by settings.defaultRoleId.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<io.github.lijiahua1024.dsnative.api.CustomRole?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     var showDefaultPicker by remember { mutableStateOf(false) }
