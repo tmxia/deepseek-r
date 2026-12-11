@@ -226,8 +226,8 @@ private const val LONG_CODE_FOLD_LINES = 100
 private const val HIGHLIGHT_ASYNC_MIN_CHARS = 4000
 // 内嵌展开态代码块懒承载：超过该行数的代码在限高容器内用懒列表按行渲染，离屏行不
 // measure/draw；行数不超过可视行数的短代码仍走单个 Text，避免懒列表组件开销。
-private const val CODE_INLINE_LAZY_MIN_LINES = 21
-private const val CODE_INLINE_VISIBLE_LINES = 20
+private const val CODE_INLINE_LAZY_MIN_LINES = 51
+private const val CODE_INLINE_VISIBLE_LINES = 50
 
 // 解析防爆兜底（对齐官方 markdown_top_level_node_limit 默认 2500）：解析后遍历全树计数，
 // 节点总数或嵌套深度超阈值时，放弃块级 AST、整段降级为纯文本段落，避免极端嵌套 / 巨型
