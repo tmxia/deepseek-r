@@ -67,6 +67,12 @@ import kotlinx.coroutines.launch
 
 private val InputCardShape = RoundedCornerShape(24.dp)
 
+// 普通态维持 7 行 / 172dp；编辑长消息（含长代码）时放宽可见行数与高度上限，
+// 超出部分仍在输入框内部纵向滚动，不引入等宽字体、横向滚动或代码块预览。
+private const val EDIT_FIELD_MAX_LINES = 12
+private val EditFieldMaxHeight = 288.dp
+private val NormalFieldMaxHeight = 172.dp
+
 internal fun showDisabledSend(
     focused: Boolean,
     voiceMode: Boolean,
@@ -475,14 +481,14 @@ fun ChatInput(
                     lineHeight = 24.sp, fontFamily = DsTheme.fontFamily),
                 cursorBrush = SolidColor(c.brandText),
                 singleLine = false,
-                maxLines = 7,
+                maxLines = if (editing) EDIT_FIELD_MAX_LINES else 7,
                 keyboardOptions = KeyboardOptions(
                     autoCorrectEnabled = true,
                     capitalization = KeyboardCapitalization.Sentences,
                     imeAction = ImeAction.Default,
                 ),
                 decorationBox = { inner ->
-                    Box(Modifier.fillMaxWidth().heightIn(max = 172.dp)) {
+                    Box(Modifier.fillMaxWidth().heightIn(max = if (editing) EditFieldMaxHeight else NormalFieldMaxHeight)) {
                         if (text.isEmpty()) {
                             Text(
                                 Strings.get(if (focused) "androidMessageHint" else "androidHoldHint"),
