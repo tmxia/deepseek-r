@@ -226,7 +226,6 @@ private const val LONG_CODE_FOLD_LINES = 100
 private const val HIGHLIGHT_ASYNC_MIN_CHARS = 4000
 // 内嵌展开态代码块懒承载：超过该行数的代码在限高容器内用懒列表按行渲染，离屏行不
 // measure/draw；行数不超过可视行数的短代码仍走单个 Text，避免懒列表组件开销。
-private const val CODE_INLINE_LAZY_MIN_LINES = 51
 private const val CODE_INLINE_VISIBLE_LINES = 50
 
 /** 代码块展开层级：折叠预览 → 限高 50 行 → 全部显示。 */
@@ -834,9 +833,14 @@ private fun RenderBlock(
                     DebugLog.log("codeFold", "lines=$codeLineCount fresh=$fresh streaming=$streaming " +
                         "long=$isLongCode collapsed=$initialCollapsed key=$blockPath")
                 }
-                var expandState by remember {
-                    mutableStateOf(if (initialCollapsed) CodeExpand.Collapsed else CodeExpand.All)
-                }
+                // 只有超过一屏可视行数的代码才具备第二级「全部显示」；不足两级的代码
+                // 折叠后一级展开即为全量，不再出现无意义的二次展开入口。
+                val canTwoLevel = codeLineCount > CODE_INLINE_VISIBLE_LINES
+                // null = 用户尚未手动干预，层级派生自初始折叠口径（随流式/行数重算）；
+                // 一旦手动展开/收起/全部显示，记下覆盖层级不再被初始口径刷新。
+                var manualExpand by remember { mutableStateOf<CodeExpand?>(null) }
+                val expandState = manualExpand
+                    ?: if (initialCollapsed) CodeExpand.Collapsed else CodeExpand.All
                 val collapsed = expandState == CodeExpand.Collapsed
                 val blockListState = LocalListState.current
                 val foldController = LocalFoldAnchor.current
@@ -847,19 +851,21 @@ private fun RenderBlock(
                 val applyExpand: (CodeExpand) -> Unit = { next ->
                     val curIdx = blockListState?.firstVisibleItemIndex ?: 0
                     val curOff = blockListState?.firstVisibleItemScrollOffset ?: 0
-                    if (next != CodeExpand.Collapsed) {
-                        foldController?.save(blockKey, curIdx to curOff)
-                        DebugLog.logDebug("foldAnchor", "code expand key=$blockKey recordAnchor=($curIdx,$curOff)")
-                    } else {
+                    if (next == CodeExpand.Collapsed) {
                         DebugLog.logDebug("foldAnchor", "code collapse key=$blockKey anchor=${foldController?.peek(blockKey)} cur=($curIdx,$curOff)")
                         foldController?.requestRestore(blockKey)
+                    } else if (collapsed) {
+                        // 仅首次离开折叠态记锚点；折叠 → 50 行 → 全部显示的中间层级切换
+                        // 不覆盖展开前锚点，收起时才能准确回到折叠前视口位置。
+                        foldController?.save(blockKey, curIdx to curOff)
+                        DebugLog.logDebug("foldAnchor", "code expand key=$blockKey recordAnchor=($curIdx,$curOff)")
                     }
-                    expandState = next
+                    manualExpand = next
                 }
-                // 底部主按钮按层级循环：折叠 → 50 行 → 全部显示 → 收起。
+                // 底部主按钮按层级循环：折叠 →（超长才进）50 行 → 全部显示 → 收起。
                 val cycleExpand: () -> Unit = {
                     applyExpand(when (expandState) {
-                        CodeExpand.Collapsed -> CodeExpand.Partial
+                        CodeExpand.Collapsed -> if (canTwoLevel) CodeExpand.Partial else CodeExpand.All
                         CodeExpand.Partial -> CodeExpand.All
                         CodeExpand.All -> CodeExpand.Collapsed
                     })
@@ -980,7 +986,7 @@ private fun RenderBlock(
                         )
                     } else {
                         val useLazyCode = needsFold && expandState == CodeExpand.Partial &&
-                            codeLineCount > CODE_INLINE_LAZY_MIN_LINES
+                            canTwoLevel
                         if (useLazyCode) {
                             InlineLazyCodeBlock(
                                 highlightedCode,
