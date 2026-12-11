@@ -13,9 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -30,11 +27,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -42,14 +35,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import io.github.lijiahua1024.dsnative.theme.dsPainterResource as painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lijiahua1024.dsnative.R
@@ -114,17 +104,27 @@ fun ChatInput(
     }
     var focused by remember { mutableStateOf(false) }
     var focusAt by remember { mutableStateOf(0L) }
-    val focusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
-    val focusManager = LocalFocusManager.current
-    val keyboardController = LocalSoftwareKeyboardController.current
+    val context = LocalContext.current
+    val editTextRef = remember { mutableStateOf<android.widget.EditText?>(null) }
+    val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+        as android.view.inputmethod.InputMethodManager
+    fun composerRequestFocus() {
+        val e = editTextRef.value
+        e?.requestFocus()
+        imm.showSoftInput(e, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+    }
+    fun composerClearFocus() {
+        val e = editTextRef.value
+        e?.clearFocus()
+        imm.hideSoftInputFromWindow(e?.windowToken, 0)
+    }
     val holdScope = androidx.compose.runtime.rememberCoroutineScope()
     
     
     
     val sendDraftAndHide: (String) -> Unit = { draft ->
         val teardown = runCatching {
-            focusManager.clearFocus()
-            keyboardController?.hide()
+            composerClearFocus()
         }.exceptionOrNull()
         if (teardown != null) DebugLog.exception("input", teardown)
         chatStore.setDraft(activeId, draft)
@@ -157,15 +157,14 @@ fun ChatInput(
         })
     }
     fun cancelEdit() {
-        runCatching { focusManager.clearFocus(); keyboardController?.hide() }
+        runCatching { composerClearFocus() }
         chatStore.clearDraft(activeId)
         onExitEdit()
     }
-    
+
     LaunchedEffect(editing) {
         if (editing) {
-            try { focusRequester.requestFocus() } catch (_: IllegalStateException) {}
-            runCatching { keyboardController?.show() }
+            runCatching { composerRequestFocus() }
                 .exceptionOrNull()?.let { DebugLog.exception("input", it) }
         }
     }
@@ -180,7 +179,7 @@ fun ChatInput(
                 d.toFileAttachment(len)
             }
         }
-        runCatching { focusManager.clearFocus(); keyboardController?.hide() }
+        runCatching { composerClearFocus() }
         chatStore.editMessage(sid, t.id, text.trim(), nextFiles)
         chatStore.clearDraft(sid)
         onExitEdit()
@@ -193,9 +192,7 @@ fun ChatInput(
         showAttachments = false
     }
     val inputScope = rememberCoroutineScope()
-    val context = androidx.compose.ui.platform.LocalContext.current
-    
-    
+
     var mediaGranted by remember { mutableStateOf(false) }
     val mediaPermission = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
@@ -275,8 +272,7 @@ fun ChatInput(
         if (focusRequests > 0) {
             if (VoiceInput.enabled.value) VoiceInput.enabled.value = false
             showAttachments = false
-            try { focusRequester.requestFocus() } catch (_: IllegalStateException) {}
-            runCatching { keyboardController?.show() }
+            runCatching { composerRequestFocus() }
                 .exceptionOrNull()?.let { DebugLog.exception("input", it) }
         }
     }
@@ -340,7 +336,7 @@ fun ChatInput(
     }
     var previousKeyboardOpen by remember { mutableStateOf(false) }
     LaunchedEffect(keyboardOpen) {
-        if (previousKeyboardOpen && !keyboardOpen && focused) focusManager.clearFocus()
+        if (previousKeyboardOpen && !keyboardOpen && focused) composerClearFocus()
         previousKeyboardOpen = keyboardOpen
     }
     val cardShape = InputCardShape
@@ -474,41 +470,25 @@ fun ChatInput(
                 .defaultMinSize(minHeight = 58.dp)
                 .padding(start = 17.dp, end = 17.dp, top = 16.dp, bottom = 10.dp)
         ) {
-            BasicTextField(
-                value = text,
+            val fieldHint = Strings.get(if (focused) "androidMessageHint" else "androidHoldHint")
+            NativeEditField(
+                text = text,
                 onValueChange = { text = it; chatStore.setDraft(activeId, it) },
-                textStyle = TextStyle(fontSize = 15.sp, color = c.labelPrimary,
-                    lineHeight = 24.sp, fontFamily = DsTheme.fontFamily),
-                cursorBrush = SolidColor(c.brandText),
-                singleLine = false,
+                textColor = c.labelPrimary,
+                hint = fieldHint,
+                hintColor = c.labelCaption,
+                cursorColor = c.brandText,
                 maxLines = if (editing) EDIT_FIELD_MAX_LINES else 7,
-                keyboardOptions = KeyboardOptions(
-                    autoCorrectEnabled = true,
-                    capitalization = KeyboardCapitalization.Sentences,
-                    imeAction = ImeAction.Default,
-                ),
-                decorationBox = { inner ->
-                    Box(Modifier.fillMaxWidth().heightIn(max = if (editing) EditFieldMaxHeight else NormalFieldMaxHeight)) {
-                        if (text.isEmpty()) {
-                            Text(
-                                Strings.get(if (focused) "androidMessageHint" else "androidHoldHint"),
-                                fontSize = 15.sp, lineHeight = 24.sp, color = c.labelCaption,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        inner()
+                onFocusChanged = { hasFocus ->
+                    focused = hasFocus
+                    if (hasFocus) {
+                        focusAt = android.os.SystemClock.uptimeMillis()
+                        showAttachments = false
                     }
                 },
+                onViewReady = { editTextRef.value = it },
                 modifier = Modifier.fillMaxWidth()
-                    .focusRequester(focusRequester)
-                    .onFocusChanged {
-                        focused = it.isFocused
-                        if (it.isFocused) {
-                            focusAt = android.os.SystemClock.uptimeMillis()
-                            showAttachments = false
-                        }
-                    }
-                    
+                    .heightIn(max = if (editing) EditFieldMaxHeight else NormalFieldMaxHeight)
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
@@ -519,7 +499,7 @@ fun ChatInput(
                             var started = false
                             val timer = holdScope.launch {
                                 kotlinx.coroutines.delay(380)
-                                    tryStartVoice(); started = true
+                                tryStartVoice(); started = true
                             }
                             while (true) {
                                 val ev = awaitPointerEvent()
@@ -541,8 +521,7 @@ fun ChatInput(
             LaunchedEffect(voiceMode) {
                 if (previousVoiceMode == true && !voiceMode) {
                     runCatching {
-                        focusRequester.requestFocus()
-                        keyboardController?.show()
+                        composerRequestFocus()
                     }.exceptionOrNull()?.let { DebugLog.exception("input", it) }
                 }
                 previousVoiceMode = voiceMode
@@ -610,8 +589,7 @@ fun ChatInput(
                     .clickable(attSrc, null) {
                         if (!showAttachments) {
                             runCatching {
-                                focusManager.clearFocus()
-                                keyboardController?.hide()
+                                composerClearFocus()
                             }.exceptionOrNull()?.let { DebugLog.exception("input", it) }
                         }
                         showAttachments = !showAttachments
