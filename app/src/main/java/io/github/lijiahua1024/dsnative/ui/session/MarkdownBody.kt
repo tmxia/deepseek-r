@@ -1696,6 +1696,21 @@ internal fun FullscreenOverlay(content: FullscreenContent, onDismiss: () -> Unit
     }
 }
 
+// 原文按行切分的字符区间（半开：每行 [start, end)，换行符不含在内）；只索引不建切片对象，
+// 供全屏页懒列表按可见行惰性取片，避免整段预切 N 个 AnnotatedString 常驻。
+internal fun codeLineRanges(code: String): List<IntRange> {
+    val out = ArrayList<IntRange>()
+    var start = 0
+    code.forEachIndexed { idx, ch ->
+        if (ch == '\n') {
+            out.add(IntRange(start, idx))
+            start = idx + 1
+        }
+    }
+    out.add(IntRange(start, code.length))
+    return out
+}
+
 // 高亮 AnnotatedString 按行切片：保留落在每行范围内的 spanStyle 并平移到行内偏移，
 // 供全屏代码页逐行成对渲染行号与代码，避免行号列与整段代码列分离测量时脱节。
 internal fun AnnotatedString.sliceCodeRange(start: Int, end: Int): AnnotatedString {
@@ -1794,7 +1809,6 @@ private fun CodeFullscreenPage(
     onDismiss: () -> Unit,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val vScroll = rememberScrollState()
     val hScroll = rememberScrollState()
     val recompT0 = System.nanoTime()
     FrameTrace.recordRecomp("codeFull")
@@ -1821,12 +1835,13 @@ private fun CodeFullscreenPage(
         asyncHighlighted = h
     }
     val highlighted: AnnotatedString = syncHighlighted ?: asyncHighlighted ?: AnnotatedString(code)
-    val lines = remember(code) { code.split('\n') }
-    val lineAnnot = remember(highlighted) {
+    // 仅预计算每行在原文中的字符区间（廉价 IntRange），AnnotatedString 切片下沉到可见行惰性取用，
+    // 避免整段预切 N 个切片对象常驻 + 首开一次性切片开销。
+    val lineRanges = remember(code) {
         val t0 = System.nanoTime()
-        val la = highlighted.splitCodeLines()
-        FrameTrace.record("fullLineSplit", System.nanoTime() - t0, "n=${la.size}")
-        la
+        val out = codeLineRanges(code)
+        FrameTrace.record("fullLineSplit", System.nanoTime() - t0, "n=${out.size}")
+        out
     }
     var toast by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(1800); toast = null } }
@@ -1859,32 +1874,37 @@ private fun CodeFullscreenPage(
                     drawContent()
                     FrameTrace.record("codeFullDraw", System.nanoTime() - d0)
                 }
-                .verticalScroll(vScroll),
+                .then(if (hScroll.maxValue > 0) Modifier.excludeFromDrawerGesture() else Modifier),
         ) {
-            Row(
-                Modifier
-                    .then(if (hScroll.maxValue > 0) Modifier.excludeFromDrawerGesture() else Modifier)
-                    .horizontalScroll(hScroll)
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
+            // 垂直懒列表：离屏行不组合/measure/draw/切片，降常驻节点与滚动重绘分配。
+            // 横向仍共享同一 hScroll 状态，各代码行左右偏移同步；行号固定在左不随横滚。
+            LazyColumn(
+                Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(vertical = 14.dp),
             ) {
-                Column {
-                    lines.forEachIndexed { i, line ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "${i + 1}",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 9.sp, lineHeight = 17.sp,
-                                color = c.labelTertiary,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                                modifier = Modifier.widthIn(min = 24.dp),
-                            )
-                            val rowAnnot = lineAnnot.getOrElse(i) { AnnotatedString(line) }
+                items(lineRanges.size) { i ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "${i + 1}",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.sp, lineHeight = 17.sp,
+                            color = c.labelTertiary,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                            modifier = Modifier.widthIn(min = 24.dp),
+                        )
+                        Row(
+                            Modifier.padding(start = 12.dp).horizontalScroll(hScroll),
+                        ) {
+                            val r = lineRanges[i]
+                            val rowAnnot = highlighted.sliceCodeRange(r.first, r.last)
                             Text(
                                 if (rowAnnot.text.isEmpty()) AnnotatedString(" ") else rowAnnot,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp, lineHeight = 17.sp,
                                 style = codeLeading,
-                                modifier = Modifier.padding(start = 12.dp),
                             )
                         }
                     }
