@@ -12,6 +12,7 @@ Lio/github/lijiahua1024/dsnative/ui/*;
 Lio/github/lijiahua1024/dsnative/ui/session/*;
 Lio/github/lijiahua1024/dsnative/ui/input/*;
 Lio/github/lijiahua1024/dsnative/ui/sider/*;
+Lio/github/lijiahua1024/dsnative/ui/settings/*;
 Lio/github/lijiahua1024/dsnative/theme/*;
 
 # 会话数据存储（列表构建时高频访问；Models.kt 内为分散 POJO，解释开销小，不单列）
