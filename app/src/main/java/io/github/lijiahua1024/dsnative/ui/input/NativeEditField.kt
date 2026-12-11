@@ -1,7 +1,9 @@
 package io.github.lijiahua1024.dsnative.ui.input
 
 import android.util.TypedValue
+import android.view.View
 import android.widget.EditText
+import android.widget.FrameLayout
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -21,11 +23,16 @@ import androidx.core.widget.TextViewCompat
  * 文本同步采用「外部值比对」防回环：watcher 回写时与最新外部值比对，不一致才上抛；
  * update 回填时 setText 后光标落到末尾。
  *
- * 注意：inputType 只在 factory（View 尚未 attach、IMM 未连接）设置一次。绝不能在
- * update 阶段调用 [EditText.setInputType]——它会触发 restartInput 重建输入连接并向上
- * focusSearch 穿过 Compose 焦点树，而此刻处于 AndroidView update / 帧回调、pending
- * composition 尚未 apply、layout 非 idle，会抛出「pending composition has not been
- * applied」「layout state is not idle before measure starts」运行时崩溃。
+ * 时序约束（对齐官方 z63 / WorkaroundFocusSearchLayout）：
+ * - inputType 只在 factory（View 尚未 attach、IMM 未连接）设置一次，update 阶段不重设，
+ *   避免 setInputType 触发 restartInput。
+ * - 外层 [FocusSearchBlockLayout] 截断向上的 focusSearch：restartInput 重建输入连接时
+ *   会沿 View 树 focusSearch，若穿进 Compose 焦点宿主，而此刻处于 AndroidView update /
+ *   帧回调、pending composition 尚未 apply、layout 非 idle，会抛出
+ *   「pending composition has not been applied」「layout state is not idle before
+ *   measure starts」崩溃。返回 null 即在此层截断，不再上探 Compose 树。
+ * - 回填文本前先 [EditText.clearComposingText]，清掉输入法组合态，降低 setText 调度
+ *   restartInput 的概率。
  */
 @Composable
 internal fun NativeEditField(
@@ -80,22 +87,39 @@ internal fun NativeEditField(
                     textCursorDrawable?.setTint(cursorColor.toArgb())
                 }
             }
+            val layout = FocusSearchBlockLayout(ctx)
+            layout.addView(
+                edit,
+                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
+            )
             onViewReady(edit)
-            edit
+            layout
         },
         modifier = modifier,
-        update = { edit ->
-            externalText.value = text
-            if (edit.text.toString() != text) {
-                edit.setText(text)
-                if (text.isNotEmpty()) edit.setSelection(text.length)
+        update = { layout ->
+            val edit = layout.getChildAt(0) as? EditText
+            if (edit != null) {
+                externalText.value = text
+                if (edit.text.toString() != text) {
+                    edit.clearComposingText()
+                    edit.setText(text)
+                    if (text.isNotEmpty()) edit.setSelection(text.length)
+                }
+                edit.setTextColor(textColor.toArgb())
+                edit.setHintTextColor(hintColor.toArgb())
+                edit.setHint(hint)
+                edit.maxLines = maxLines
             }
-            edit.setTextColor(textColor.toArgb())
-            edit.setHintTextColor(hintColor.toArgb())
-            edit.setHint(hint)
-            edit.maxLines = maxLines
         },
     )
+}
+
+/**
+ * 对齐官方 WorkaroundFocusSearchLayout：包住输入框并在本层截断 focusSearch，
+ * 阻止重启输入连接时的焦点搜索上探到 Compose 焦点宿主引发运行时崩溃。
+ */
+private class FocusSearchBlockLayout(ctx: android.content.Context) : FrameLayout(ctx) {
+    override fun focusSearch(focused: View?, direction: Int): View? = null
 }
 
 private fun resolveInputType(
