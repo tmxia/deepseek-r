@@ -90,4 +90,48 @@ class CodeLineSplitTest {
         assertEquals(6, spans[1].start)
         assertEquals(7, spans[1].end)
     }
+
+    @Test
+    fun directChunksMatchTwoStage() {
+        val samples = listOf(
+            (1..20).joinToString("\n"),
+            "a\n\nb",
+            "x\n",
+            "single",
+            "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8",
+        )
+        for (src in samples) {
+            val twoStage = buildFullscreenCodeChunks(AnnotatedString(src).splitCodeLines(), 16)
+            val direct = buildFullscreenCodeChunksDirect(AnnotatedString(src), 16)
+            assertEquals(twoStage.size, direct.size)
+            twoStage.forEachIndexed { i, expected ->
+                assertEquals(expected.numbers, direct[i].numbers)
+                assertEquals(expected.code.text, direct[i].code.text)
+                assertEquals(
+                    expected.code.spanStyles.map { it.start to it.end to it.item },
+                    direct[i].code.spanStyles.map { it.start to it.end to it.item },
+                )
+            }
+        }
+    }
+
+    @Test
+    fun directChunksGroupByChunkSizeWithContinuousNumbers() {
+        val chunks = buildFullscreenCodeChunksDirect(
+            AnnotatedString((1..20).joinToString("\n")), 16,
+        )
+        assertEquals(2, chunks.size)
+        assertEquals((1..16).joinToString("\n"), chunks[0].numbers)
+        assertEquals((17..20).joinToString("\n"), chunks[1].numbers)
+        assertEquals(16, chunks[0].code.text.split('\n').size)
+        assertEquals(4, chunks[1].code.text.split('\n').size)
+    }
+
+    @Test
+    fun directEmptyLineReplacedBySpace() {
+        val chunks = buildFullscreenCodeChunksDirect(AnnotatedString("a\n\nb"), 16)
+        assertEquals(1, chunks.size)
+        assertEquals("a\n \nb", chunks[0].code.text)
+        assertEquals("1\n2\n3", chunks[0].numbers)
+    }
 }

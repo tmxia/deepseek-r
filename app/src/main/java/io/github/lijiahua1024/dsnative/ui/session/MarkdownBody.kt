@@ -1750,6 +1750,43 @@ internal fun buildFullscreenCodeChunks(
     }
 
 /**
+ * 全屏代码按 [chunkSize] 行直接从整段高亮 AnnotatedString 切出 chunk，跳过「先拆全行
+ * List 再 chunked 分组」的中间表。行区间一次遍历确定，组内逐行 append（空行占位空格、
+ * 行间补 `\n`、span 经 Builder.append 平移），输出与 [buildFullscreenCodeChunks] 逐行
+ * 两阶段等价；816 行量级下少驻留一个单行 AnnotatedString 列表与分组拷贝，降低首帧分配与 GC 压力。
+ */
+internal fun buildFullscreenCodeChunksDirect(
+    annot: AnnotatedString,
+    chunkSize: Int,
+): List<CodeFullscreenChunk> {
+    val t = annot.text
+    val lineStarts = ArrayList<Int>()
+    lineStarts.add(0)
+    for (idx in t.indices) {
+        if (t[idx] == '\n') lineStarts.add(idx + 1)
+    }
+    val lineCount = lineStarts.size
+    val chunks = ArrayList<CodeFullscreenChunk>((lineCount + chunkSize - 1) / chunkSize)
+    var from = 0
+    while (from < lineCount) {
+        val to = minOf(from + chunkSize, lineCount)
+        val codeAnnot = buildAnnotatedString {
+            for (k in from until to) {
+                if (k > from) append('\n')
+                val ls = lineStarts[k]
+                val le = if (k + 1 < lineCount) lineStarts[k + 1] - 1 else t.length
+                val lineSlice = annot.sliceCodeRange(ls, le)
+                append(if (lineSlice.text.isEmpty()) AnnotatedString(" ") else lineSlice)
+            }
+        }
+        val numbers = ((from + 1)..to).joinToString("\n")
+        chunks.add(CodeFullscreenChunk(codeAnnot, numbers))
+        from = to
+    }
+    return chunks
+}
+
+/**
  * 代码块折叠/收起小胶囊按钮：[arrowDown] 为 true 时箭头朝下（展开），
  * false 时朝上（收起）。头部快捷收起入口与底部折叠开关共用同一纯图标样式。
  */
@@ -1845,15 +1882,13 @@ private fun CodeFullscreenPage(
         asyncHighlighted = h
     }
     val highlighted: AnnotatedString = syncHighlighted ?: asyncHighlighted ?: AnnotatedString(code)
-    val lineAnnot = remember(highlighted) {
+    // 直切 chunk：不再先拆全行 AnnotatedString List 再分组，一次遍历按 chunk 边界出块。
+    val chunks = remember(highlighted) {
         val t0 = System.nanoTime()
-        val la = highlighted.splitCodeLines()
-        FrameTrace.record("fullLineSplit", System.nanoTime() - t0, "n=${la.size}")
-        la
+        val c = buildFullscreenCodeChunksDirect(highlighted, CODE_FULLSCREEN_CHUNK)
+        FrameTrace.record("fullLineSplit", System.nanoTime() - t0, "n=${c.size}")
+        c
     }
-    // 按 CODE_FULLSCREEN_CHUNK 行聚合：代码侧多行 AnnotatedString（行间 \n，span 经 Builder.append
-    // 平移保留），行号列同组多行文本。Paragraph/组合节点从逐行全量常驻降到 chunk 级，渲染口径不变。
-    val chunks = remember(lineAnnot) { buildFullscreenCodeChunks(lineAnnot, CODE_FULLSCREEN_CHUNK) }
     var toast by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(1800); toast = null } }
 
