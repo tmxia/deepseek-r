@@ -85,6 +85,18 @@ private const val THINK_TRICKLE_CHARS_PER_TICK = 2
 // Constraints 的 32766px 最小值上限，同时段落足够大，不影响 Markdown 结构连续性。
 private const val CHUNK_TARGET_CHARS = 4000
 
+/** 正文壳层派生结果（清洗后文本 + 切段）跨条目缓存。strip 清洗与切块都是只依赖原文的
+ *  纯函数，LazyColumn 把条目回收后滚回时可直接复用，避免重复跑清洗正则与逐行切块；
+ *  流式正文仍走条目级增量缓存，不进本缓存。 */
+private class ShellDeriveEntry(val cleanText: String, val chunks: List<String>)
+private val shellDeriveCache = object : android.util.LruCache<String, ShellDeriveEntry>(256 * 1024) {
+    override fun sizeOf(key: String, value: ShellDeriveEntry): Int {
+        var n = value.cleanText.length
+        for (c in value.chunks) n += c.length
+        return n.coerceAtLeast(1)
+    }
+}
+
 // 长会话分段加载的每页条数。一页 80 条足够填满两三屏，向上补页时用户几乎感知不到停顿。
 private const val HISTORY_PAGE_SIZE = 80
 
@@ -1852,25 +1864,49 @@ private fun AssistantTextBlock(
     val recompT0 = System.nanoTime()
     // 超长正文按「段落边界 + 代码围栏」切段渲染：单段高度远低于 Compose 1.7 Constraints 的
     // 32766px 最小值上限，既不会崩也不会被裁掉，也不需要套内层滚动。普通长度正文只有一段，
-    // 行为完全不变。block.text 入库时已由 Store/Archive 清洗，此处为幂等兜底；包 remember 避免
-    // 每次重组对累积全文重复跑两遍正则。
-    // 壳层拆分观测：strip / chunk 只在 remember 失配重算时打点，命中不记；与 textBlockMs、
-    // mdBodyRecompMs 并列，把正文块组合成本拆成「清洗正则 / 切分 / 子树组合」三段定位去向。
-    val chunkCache = remember { ChunkShellCache() }
-    val cleanText = remember(block.text) {
-        val t0 = System.nanoTime()
-        val r = stripProjectName(block.text)
-        FrameTrace.record("stripProjectNameMs", System.nanoTime() - t0, "len=${block.text.length}")
-        r
-    }
-    val chunks = remember(cleanText) {
-        val t0 = System.nanoTime()
-        val prev = chunkCache
-        val r = chunkMarkdownTextIncremental(prev.chunks, prev.text, cleanText)
-        prev.text = cleanText
-        prev.chunks = r
-        FrameTrace.record("chunkMs", System.nanoTime() - t0, "len=${cleanText.length}")
-        r
+    // 行为完全不变。block.text 入库时已由 Store/Archive 清洗，此处为幂等兜底。
+    // 壳层拆分观测：strip / chunk 只在重算时打点，命中不记；与 textBlockMs、mdBodyRecompMs
+    // 并列，把正文块组合成本拆成「清洗正则 / 切分 / 子树组合」三段定位去向。
+    val cleanText: String
+    val chunks: List<String>
+    if (streaming) {
+        // 流式正文持续追加：条目级增量缓存复用已闭合前缀，只切块开放尾部。
+        val chunkCache = remember { ChunkShellCache() }
+        val ct = remember(block.text) {
+            val t0 = System.nanoTime()
+            val r = stripProjectName(block.text)
+            FrameTrace.record("stripProjectNameMs", System.nanoTime() - t0, "len=${block.text.length}")
+            r
+        }
+        val ch = remember(ct) {
+            val t0 = System.nanoTime()
+            val prev = chunkCache
+            val r = chunkMarkdownTextIncremental(prev.chunks, prev.text, ct)
+            prev.text = ct
+            prev.chunks = r
+            FrameTrace.record("chunkMs", System.nanoTime() - t0, "len=${ct.length}")
+            r
+        }
+        cleanText = ct
+        chunks = ch
+    } else {
+        // 历史静态正文：清洗与切块是只依赖原文的纯派生，结果进进程级缓存；条目被 LazyColumn
+        // 回收后滚回直接复用，免重复跑清洗正则与逐行切块。
+        val hit = synchronized(shellDeriveCache) { shellDeriveCache.get(block.text) }
+        if (hit != null) {
+            cleanText = hit.cleanText
+            chunks = hit.chunks
+        } else {
+            val t0s = System.nanoTime()
+            val ct = stripProjectName(block.text)
+            FrameTrace.record("stripProjectNameMs", System.nanoTime() - t0s, "len=${block.text.length}")
+            val t0c = System.nanoTime()
+            val ch = chunkMarkdownText(ct)
+            FrameTrace.record("chunkMs", System.nanoTime() - t0c, "len=${ct.length}")
+            synchronized(shellDeriveCache) { shellDeriveCache.put(block.text, ShellDeriveEntry(ct, ch)) }
+            cleanText = ct
+            chunks = ch
+        }
     }
     chunks.forEachIndexed { index, chunk ->
         MarkdownBody(
