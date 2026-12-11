@@ -115,8 +115,14 @@ fun ChatInput(
     }
     fun composerClearFocus() {
         val e = editTextRef.value
+        val activity = context as? android.app.Activity
+        // 优先取当前持有输入连接的 View 的 token，兜底原生 EditText，再兜底 decorView；
+        // 先隐藏输入法再清焦点，避免先清焦点引发焦点重分配把键盘重新唤回。
+        val token = activity?.currentFocus?.windowToken
+            ?: e?.windowToken
+            ?: activity?.window?.decorView?.windowToken
+        imm.hideSoftInputFromWindow(token, 0)
         e?.clearFocus()
-        imm.hideSoftInputFromWindow(e?.windowToken, 0)
     }
     val holdScope = androidx.compose.runtime.rememberCoroutineScope()
     
