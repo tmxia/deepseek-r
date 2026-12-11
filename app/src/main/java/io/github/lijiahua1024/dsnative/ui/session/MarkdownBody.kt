@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -223,10 +224,10 @@ private const val LONG_CODE_FOLD_LINES = 100
 // 代码高亮移出主线程的字符阈值：超过该长度（展开态全量代码）才把正则扫描与
 // SpanStyle 组装放到后台协程，未就绪先用纯文本等宽兜底；小段维持同步计算，避免回填闪烁。
 private const val HIGHLIGHT_ASYNC_MIN_CHARS = 4000
-// 展开态代码块整段单 Paragraph 承载的行数阈值：超过该行数的展开代码用单个 Text 整段
-// 排版（softWrap=false 不折行），避免按行拆成多个独立 Text 的 N 倍组合/测量开销；
-// 未达阈值的短代码维持原有单 Text 分支。展开态不限高、不嵌套滚动。
-private const val CODE_COLUMN_MIN_LINES = 21
+// 内嵌展开态代码块懒承载：超过该行数的代码在限高容器内用懒列表按行渲染，离屏行不
+// measure/draw；行数不超过可视行数的短代码仍走单个 Text，避免懒列表组件开销。
+private const val CODE_INLINE_LAZY_MIN_LINES = 21
+private const val CODE_INLINE_VISIBLE_LINES = 20
 
 // 解析防爆兜底（对齐官方 markdown_top_level_node_limit 默认 2500）：解析后遍历全树计数，
 // 节点总数或嵌套深度超阈值时，放弃块级 AST、整段降级为纯文本段落，避免极端嵌套 / 巨型
@@ -872,12 +873,7 @@ private fun RenderBlock(
                     DebugLog.log("codeFold", "lines=$codeLineCount fresh=$fresh streaming=$streaming " +
                         "long=$isLongCode collapsed=$initialCollapsed key=$blockPath")
                 }
-                // 用户手动选择的折叠覆盖值：null 表示未干预，折叠态直接派生初始口径
-                // （主动轮流式中超长代码折叠，生成结束 streaming 回落即自动放开）；一旦手动
-                // 展开/收起，记下覆盖值不再被初始口径刷新。用派生取值而非在组合体内隐式回写
-                // state，避免结束帧子树未及时重组时停留在上一版的旧折叠值。
-                var manualCollapsed by remember { mutableStateOf<Boolean?>(null) }
-                val collapsed = manualCollapsed ?: initialCollapsed
+                var collapsed by remember { mutableStateOf(initialCollapsed) }
                 val blockListState = LocalListState.current
                 val foldController = LocalFoldAnchor.current
                 val foldScope = LocalFoldScope.current
@@ -949,21 +945,12 @@ private fun RenderBlock(
                                 .padding(14.dp),
                         )
                     } else {
-                        if (needsFold && !collapsed && codeLineCount > CODE_COLUMN_MIN_LINES) {
-                            // 展开长代码：整段作为单个 Paragraph 承载，避免按行拆成 N 个独立
-                            // Text 带来的 N 倍组合/测量开销（条目回收重建时是掉帧主因）。
-                            // softWrap=false + Clip 复刻原逐行 maxLines=1 的不折行裁切行为；
-                            // \n 仍强制分行，字号/行高/字体/着色/前导空格与逐行分支一致。
-                            Text(
+                        val useLazyCode = needsFold && !collapsed &&
+                            codeLineCount > CODE_INLINE_LAZY_MIN_LINES
+                        if (useLazyCode) {
+                            InlineLazyCodeBlock(
                                 highlightedCode,
-                                fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 17.sp,
-                                style = codeLeading,
-                                softWrap = false,
-                                maxLines = Int.MAX_VALUE,
-                                overflow = TextOverflow.Clip,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
                             Text(
@@ -1002,7 +989,7 @@ private fun RenderBlock(
                                         DebugLog.logDebug("foldAnchor", "code collapse key=$blockKey anchor=${foldController?.peek(blockKey)} cur=($curIdx,$curOff)")
                                         foldController?.requestRestore(blockKey)
                                     }
-                                    manualCollapsed = !wasCollapsed
+                                    collapsed = !collapsed
                                 }
                                 .padding(horizontal = 4.dp, vertical = 1.dp),
                             contentAlignment = Alignment.Center,
@@ -1717,6 +1704,40 @@ internal fun AnnotatedString.splitCodeLines(): List<AnnotatedString> {
     }
     out.add(sliceCodeRange(start, t.length))
     return out
+}
+
+/**
+ * 内嵌展开态超长代码：限高容器内用懒列表按行承载，离屏行不参与 measure/draw，
+ * 避免整段上千行撑出 7 万 px 树高。行字号/行高/裁剪口径与原单个 Text 一致；
+ * 着色由 AnnotatedString 的 span 携带，纯文本兜底行走默认内容色。全量查看仍走全屏入口。
+ */
+@Composable
+private fun InlineLazyCodeBlock(
+    annotated: AnnotatedString,
+    modifier: Modifier = Modifier,
+) {
+    val lineAnnot = remember(annotated) { annotated.splitCodeLines() }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val maxH = with(density) {
+        (17.sp * CODE_INLINE_VISIBLE_LINES).toDp()
+    }
+    Box(modifier.heightIn(max = maxH)) {
+        LazyColumn(Modifier.fillMaxWidth()) {
+            items(lineAnnot.size) { i ->
+                val row = lineAnnot[i]
+                Text(
+                    if (row.text.isEmpty()) AnnotatedString(" ") else row,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    lineHeight = 17.sp,
+                    style = codeLeading,
+                    maxLines = 1,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                )
+            }
+        }
+    }
 }
 
 @Composable
