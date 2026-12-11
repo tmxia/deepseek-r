@@ -88,10 +88,14 @@ private const val CHUNK_TARGET_CHARS = 4000
 /** 正文壳层派生结果（清洗后文本 + 切段）跨条目缓存。strip 清洗与切块都是只依赖原文的
  *  纯函数，LazyColumn 把条目回收后滚回时可直接复用，避免重复跑清洗正则与逐行切块；
  *  流式正文仍走条目级增量缓存，不进本缓存。 */
-private class ShellDeriveEntry(val cleanText: String, val chunks: List<String>)
+/** 正文壳层派生结果（切段）跨条目缓存。切块是只依赖原文的纯函数，LazyColumn 把条目回收后
+ *  滚回时可直接复用，避免重复跑清洗正则与逐行切块；流式正文仍走条目级增量缓存，不进本缓存。
+ *  只存 chunks：清洗后文本只是切块的中间产物，渲染只逐段消费 chunks，不再留存其重复副本，
+ *  同等字符预算下可缓存的条目数翻倍，回收滚回命中率更高。 */
+private class ShellDeriveEntry(val chunks: List<String>)
 private val shellDeriveCache = object : android.util.LruCache<String, ShellDeriveEntry>(256 * 1024) {
     override fun sizeOf(key: String, value: ShellDeriveEntry): Int {
-        var n = value.cleanText.length
+        var n = 0
         for (c in value.chunks) n += c.length
         return n.coerceAtLeast(1)
     }
@@ -1864,7 +1868,6 @@ private fun AssistantTextBlock(
     // 行为完全不变。block.text 入库时已由 Store/Archive 清洗，此处为幂等兜底。
     // 壳层拆分观测：strip / chunk 只在重算时打点，命中不记；与 textBlockMs、mdBodyRecompMs
     // 并列，把正文块组合成本拆成「清洗正则 / 切分 / 子树组合」三段定位去向。
-    val cleanText: String
     val chunks: List<String>
     if (streaming) {
         // 流式正文持续追加：条目级增量缓存复用已闭合前缀，只切块开放尾部。
@@ -1884,14 +1887,12 @@ private fun AssistantTextBlock(
             FrameTrace.record("chunkMs", System.nanoTime() - t0, "len=${ct.length}")
             r
         }
-        cleanText = ct
         chunks = ch
     } else {
         // 历史静态正文：清洗与切块是只依赖原文的纯派生，结果进进程级缓存；条目被 LazyColumn
         // 回收后滚回直接复用，免重复跑清洗正则与逐行切块。
         val hit = synchronized(shellDeriveCache) { shellDeriveCache.get(block.text) }
         if (hit != null) {
-            cleanText = hit.cleanText
             chunks = hit.chunks
         } else {
             val t0s = System.nanoTime()
@@ -1900,8 +1901,7 @@ private fun AssistantTextBlock(
             val t0c = System.nanoTime()
             val ch = chunkMarkdownText(ct)
             FrameTrace.record("chunkMs", System.nanoTime() - t0c, "len=${ct.length}")
-            synchronized(shellDeriveCache) { shellDeriveCache.put(block.text, ShellDeriveEntry(ct, ch)) }
-            cleanText = ct
+            synchronized(shellDeriveCache) { shellDeriveCache.put(block.text, ShellDeriveEntry(ch)) }
             chunks = ch
         }
     }
