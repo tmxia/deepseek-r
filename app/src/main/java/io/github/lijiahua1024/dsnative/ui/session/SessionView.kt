@@ -161,11 +161,15 @@ fun SessionView(
     // 版本切换锁定窗：从点击切换到还原协程落锚期间，粘性跟随协程不得回底，
     // 否则回底与回锚两段滚动叠加，视口先被拽到底部再拉回切换处，表现为跳闪。
     var versionSwitchLock by remember(session?.id) { mutableStateOf(false) }
-    val foldController = remember {
+    // 折叠还原飞行窗：代码块 / 用户气泡收起请求到达、到还原协程落锚期间，跟随协程不得
+    // 回底或补差贴底，否则回底滚动与锚点回滚争抢，视口被拽到底部。按会话重建，避免
+    // 控制器闭包跨会话捕获旧状态引用。
+    var restoreInFlight by remember(session?.id) { mutableStateOf(false) }
+    val foldController = remember(session?.id) {
         FoldAnchorController(
             save = { k, a -> bubbleAnchors[k] = a },
             peek = { k -> bubbleAnchors[k] },
-            requestRestore = { k -> restoreKey = k; restoreSeq++ },
+            requestRestore = { k -> restoreKey = k; restoreSeq++; restoreInFlight = true },
         )
     }
     // 切换回复版本前：记下当前列表锚点并挂起还原请求；重排后还原协程回到切换处，
@@ -611,12 +615,17 @@ fun SessionView(
                 val a = bubbleAnchors[key]
                 DebugLog.logDebug("foldAnchor", "session restore key=$key anchor=$a " +
                     "cur=(${listState.firstVisibleItemIndex},${listState.firstVisibleItemScrollOffset})")
-                a?.let { (idx, off) -> listState.restorePreExpandAnchor(idx, off) }
-                bubbleAnchors.remove(key)
-                if (key == "version") {
-                    versionSwitchLock = false
-                    DebugLog.logDebug("versionSwitch", "restore done " +
-                        "cur=(${listState.firstVisibleItemIndex},${listState.firstVisibleItemScrollOffset})")
+                try {
+                    a?.let { (idx, off) -> listState.restorePreExpandAnchor(idx, off) }
+                    bubbleAnchors.remove(key)
+                    if (key == "version") {
+                        versionSwitchLock = false
+                        DebugLog.logDebug("versionSwitch", "restore done " +
+                            "cur=(${listState.firstVisibleItemIndex},${listState.firstVisibleItemScrollOffset})")
+                    }
+                } finally {
+                    // 无论锚点是否命中都收起飞行锁，避免异常路径下跟随被永久冻结。
+                    restoreInFlight = false
                 }
             }
             LaunchedEffect(session?.id) {
@@ -685,7 +694,8 @@ fun SessionView(
                         }
                     }
                     wasAnswerLocked = answerLocked
-                    if (viewportMode == ViewportMode.Follow && !answerLocked && size > 0 && !versionSwitchLock) {
+                    if (viewportMode == ViewportMode.Follow && !answerLocked && size > 0 &&
+                        !versionSwitchLock && !restoreInFlight) {
                         val info = listState.layoutInfo
                         // 末条下标一律以列表实际布局的条目数为准：窗口化后顶部可能多一条
                         // 「加载更早」行，用它去和 shown.size 比较会永远差 1，导致每帧都走
