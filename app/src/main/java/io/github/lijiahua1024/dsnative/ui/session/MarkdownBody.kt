@@ -218,9 +218,11 @@ internal data class ParsedMarkdownChunk(
 
 
 private const val MARKDOWN_CACHE_MAX_CHARS = 256 * 1024
-// 真特长代码阈值：远高于主折叠的 5 行。仅主动轮流式阶段超过此行数的代码才默认折叠，
-// 与 >5 行即可手动折叠的主折叠机制区分；未达阈值的主动轮代码一律展开。
+// 真特长代码阈值：主动轮仅「流式生成中」且超过此行数才默认折叠。
 private const val LONG_CODE_FOLD_LINES = 100
+// 默认折叠门槛：行数 ≤ 该值的代码块不主动折叠，主动轮、历史轮口径一致；超过门槛才按
+// 轮次/状态判定默认态。短代码仍可由用户手动折叠（折叠控件阈值另计 >5 行）。
+private const val CODE_DEFAULT_FOLD_MIN_LINES = 20
 // 代码高亮移出主线程的字符阈值：超过该长度（展开态全量代码）才把正则扫描与
 // SpanStyle 组装放到后台协程，未就绪先用纯文本等宽兜底；小段维持同步计算，避免回填闪烁。
 private const val HIGHLIGHT_ASYNC_MIN_CHARS = 4000
@@ -240,16 +242,20 @@ internal fun markdownNeedsFallback(nodeCount: Int, depth: Int): Boolean =
 
 /**
  * 代码块默认折叠口径（与具体语言、高亮引擎无关，只按轮次 / 状态 / 行数判定）：
- * - 主动轮 [fresh]：仅「流式生成中 [streaming] 且行数超过超长阈值 [longCode]」才默认折叠；
+ * - 行数 ≤ [CODE_DEFAULT_FOLD_MIN_LINES]：短代码一律不主动折叠，主动轮、历史轮一致。
+ * - 主动轮 [fresh]：超过门槛后，仅「流式生成中 [streaming] 且超过超长阈值」才默认折叠；
  *   已结束的回复、或未达超长阈值的主动轮代码一律展开，不被强制收起。
- * - 历史轮：维持既有默认折叠减负口径。
+ * - 历史轮：超过门槛后维持既有默认折叠减负口径。
  * 抽成纯函数便于在 JVM 单测里固化判定矩阵，避免各渲染入口各写一份条件造成回退。
  */
 internal fun defaultCodeBlockCollapsed(
     fresh: Boolean,
     streaming: Boolean,
-    longCode: Boolean,
-): Boolean = if (fresh) streaming && longCode else true
+    lineCount: Int,
+): Boolean {
+    if (lineCount <= CODE_DEFAULT_FOLD_MIN_LINES) return false
+    return if (fresh) streaming && lineCount > LONG_CODE_FOLD_LINES else true
+}
 private val markdownChunkCache = object : android.util.LruCache<String, ParsedMarkdownChunk>(MARKDOWN_CACHE_MAX_CHARS) {
     override fun sizeOf(key: String, value: ParsedMarkdownChunk): Int =
         value.source.length.coerceAtLeast(1)
@@ -827,7 +833,7 @@ private fun RenderBlock(
                 // 真特长代码：仅主动轮流式阶段超过此行数的代码才默认折叠；未达阈值的主动轮
                 // 代码一律展开，不被强制收起。历史轮维持既有默认折叠减负口径。
                 val isLongCode = codeLineCount > LONG_CODE_FOLD_LINES
-                val initialCollapsed = defaultCodeBlockCollapsed(fresh, streaming, isLongCode)
+                val initialCollapsed = defaultCodeBlockCollapsed(fresh, streaming, codeLineCount)
                 if (DebugLog.enabled) {
                     DebugLog.log("codeFold", "lines=$codeLineCount fresh=$fresh streaming=$streaming " +
                         "long=$isLongCode collapsed=$initialCollapsed key=$blockPath")
