@@ -229,6 +229,10 @@ private const val HIGHLIGHT_ASYNC_MIN_CHARS = 4000
 // 内嵌展开态代码块懒承载：超过该行数的代码在限高容器内用懒列表按行渲染，离屏行不
 // measure/draw；行数不超过可视行数的短代码仍走单个 Text，避免懒列表组件开销。
 private const val CODE_INLINE_VISIBLE_LINES = 50
+// 全屏代码按 16 行一组聚合（对齐官方 CodeBlockText chunk 口径）：每组代码侧一个多行 Text、
+// 行号列同组多行 Text，Paragraph/组合节点数量级从逐行全量常驻降到 chunk 级；字号/行高/
+// 横滚/空行占位口径与逐行渲染一致，输出逐像素不变。
+private const val CODE_FULLSCREEN_CHUNK = 16
 
 // 解析防爆兜底（对齐官方 markdown_top_level_node_limit 默认 2500）：解析后遍历全树计数，
 // 节点总数或嵌套深度超阈值时，放弃块级 AST、整段降级为纯文本段落，避免极端嵌套 / 巨型
@@ -1724,6 +1728,29 @@ internal fun AnnotatedString.splitCodeLines(): List<AnnotatedString> {
     return out
 }
 
+internal data class CodeFullscreenChunk(val code: AnnotatedString, val numbers: String)
+
+/**
+ * 全屏代码按 [chunkSize] 行聚合成 chunk：代码侧多行 AnnotatedString（行间补 `\n`，行内 span 经
+ * Builder.append 平移保留），行号列同组多行序号文本。Paragraph/组合节点从逐行全量常驻降到
+ * chunk 级；空行占位为单个空格，与逐行渲染口径一致，输出逐像素不变。
+ */
+internal fun buildFullscreenCodeChunks(
+    lineAnnot: List<AnnotatedString>,
+    chunkSize: Int,
+): List<CodeFullscreenChunk> =
+    lineAnnot.chunked(chunkSize).mapIndexed { ci, group ->
+        val startLine = ci * chunkSize + 1
+        val codeAnnot = buildAnnotatedString {
+            group.forEachIndexed { k, a ->
+                if (k > 0) append('\n')
+                append(if (a.text.isEmpty()) AnnotatedString(" ") else a)
+            }
+        }
+        val numbers = (startLine until startLine + group.size).joinToString("\n")
+        CodeFullscreenChunk(codeAnnot, numbers)
+    }
+
 /**
  * 代码块折叠/收起小胶囊按钮：[arrowDown] 为 true 时箭头朝下（展开），
  * false 时朝上（收起）。头部快捷收起入口与底部折叠开关共用同一纯图标样式。
@@ -1821,13 +1848,15 @@ private fun CodeFullscreenPage(
         asyncHighlighted = h
     }
     val highlighted: AnnotatedString = syncHighlighted ?: asyncHighlighted ?: AnnotatedString(code)
-    val lines = remember(code) { code.split('\n') }
     val lineAnnot = remember(highlighted) {
         val t0 = System.nanoTime()
         val la = highlighted.splitCodeLines()
         FrameTrace.record("fullLineSplit", System.nanoTime() - t0, "n=${la.size}")
         la
     }
+    // 按 CODE_FULLSCREEN_CHUNK 行聚合：代码侧多行 AnnotatedString（行间 \n，span 经 Builder.append
+    // 平移保留），行号列同组多行文本。Paragraph/组合节点从逐行全量常驻降到 chunk 级，渲染口径不变。
+    val chunks = remember(lineAnnot) { buildFullscreenCodeChunks(lineAnnot, CODE_FULLSCREEN_CHUNK) }
     var toast by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(1800); toast = null } }
 
@@ -1868,19 +1897,18 @@ private fun CodeFullscreenPage(
                     .padding(horizontal = 14.dp, vertical = 14.dp),
             ) {
                 Column {
-                    lines.forEachIndexed { i, line ->
+                    chunks.forEach { chunk ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "${i + 1}",
+                                chunk.numbers,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 9.sp, lineHeight = 17.sp,
                                 color = c.labelTertiary,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.End,
                                 modifier = Modifier.widthIn(min = 24.dp),
                             )
-                            val rowAnnot = lineAnnot.getOrElse(i) { AnnotatedString(line) }
                             Text(
-                                if (rowAnnot.text.isEmpty()) AnnotatedString(" ") else rowAnnot,
+                                chunk.code,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp, lineHeight = 17.sp,
                                 style = codeLeading,

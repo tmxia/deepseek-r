@@ -49,4 +49,45 @@ class CodeLineSplitTest {
         assertEquals(0, s1[0].start)
         assertEquals(1, s1[0].end)
     }
+
+    @Test
+    fun chunksGroupByChunkSizeWithContinuousNumbers() {
+        val lines = AnnotatedString((1..20).joinToString("\n")).splitCodeLines()
+        val chunks = buildFullscreenCodeChunks(lines, 16)
+        assertEquals(2, chunks.size)
+        assertEquals((1..16).joinToString("\n"), chunks[0].numbers)
+        assertEquals((17..20).joinToString("\n"), chunks[1].numbers)
+        assertEquals(16, chunks[0].code.text.split('\n').size)
+        assertEquals(4, chunks[1].code.text.split('\n').size)
+    }
+
+    @Test
+    fun codeTextRejoinsWithNewlinesAndEmptySpace() {
+        val lines = AnnotatedString("a\n\nb").splitCodeLines()
+        val chunks = buildFullscreenCodeChunks(lines, 16)
+        assertEquals(1, chunks.size)
+        // 空行占位为单个空格，行间补 \n，与逐行渲染口径一致。
+        assertEquals("a\n \nb", chunks[0].code.text)
+        assertEquals("1\n2\n3", chunks[0].numbers)
+    }
+
+    @Test
+    fun spansSurviveChunkMergeWithOffsetShift() {
+        val styled = AnnotatedString(
+            "hello\nworld",
+            spanStyles = listOf(
+                AnnotatedString.Range(item = SpanStyle(), start = 3, end = 7),
+            ),
+        )
+        val lines = styled.splitCodeLines()
+        val chunks = buildFullscreenCodeChunks(lines, 16)
+        assertEquals(1, chunks.size)
+        val spans = chunks[0].code.spanStyles
+        // 第一行 [3,5) 保持；第二行 [0,1) 经 \n 平移到 [6,7)。
+        assertEquals(2, spans.size)
+        assertEquals(3, spans[0].start)
+        assertEquals(5, spans[0].end)
+        assertEquals(6, spans[1].start)
+        assertEquals(7, spans[1].end)
+    }
 }
