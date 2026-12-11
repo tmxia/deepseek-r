@@ -161,18 +161,11 @@ fun SessionView(
     // 版本切换锁定窗：从点击切换到还原协程落锚期间，粘性跟随协程不得回底，
     // 否则回底与回锚两段滚动叠加，视口先被拽到底部再拉回切换处，表现为跳闪。
     var versionSwitchLock by remember(session?.id) { mutableStateOf(false) }
-    // 代码块收起还原锁定窗：收起请求到达即上锁，锚点落定后解锁；窗口期内贴底跟随
-    // 不得把视口回滚到底部，否则会与折叠锚点还原互相拉扯，首次收起被拽到底部。
-    var foldRestoreLock by remember(session?.id) { mutableStateOf(false) }
     val foldController = remember {
         FoldAnchorController(
             save = { k, a -> bubbleAnchors[k] = a },
             peek = { k -> bubbleAnchors[k] },
-            requestRestore = { k ->
-                restoreKey = k
-                restoreSeq++
-                if (k != "version") foldRestoreLock = true
-            },
+            requestRestore = { k -> restoreKey = k; restoreSeq++ },
         )
     }
     // 切换回复版本前：记下当前列表锚点并挂起还原请求；重排后还原协程回到切换处，
@@ -624,8 +617,6 @@ fun SessionView(
                     versionSwitchLock = false
                     DebugLog.logDebug("versionSwitch", "restore done " +
                         "cur=(${listState.firstVisibleItemIndex},${listState.firstVisibleItemScrollOffset})")
-                } else {
-                    foldRestoreLock = false
                 }
             }
             LaunchedEffect(session?.id) {
@@ -694,8 +685,7 @@ fun SessionView(
                         }
                     }
                     wasAnswerLocked = answerLocked
-                    if (viewportMode == ViewportMode.Follow && !answerLocked && size > 0 &&
-                        !versionSwitchLock && !foldRestoreLock) {
+                    if (viewportMode == ViewportMode.Follow && !answerLocked && size > 0 && !versionSwitchLock) {
                         val info = listState.layoutInfo
                         // 末条下标一律以列表实际布局的条目数为准：窗口化后顶部可能多一条
                         // 「加载更早」行，用它去和 shown.size 比较会永远差 1，导致每帧都走

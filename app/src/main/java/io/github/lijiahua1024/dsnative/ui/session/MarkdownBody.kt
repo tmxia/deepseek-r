@@ -228,9 +228,6 @@ private const val HIGHLIGHT_ASYNC_MIN_CHARS = 4000
 // measure/draw；行数不超过可视行数的短代码仍走单个 Text，避免懒列表组件开销。
 private const val CODE_INLINE_VISIBLE_LINES = 50
 
-/** 代码块展开层级：折叠预览 → 限高 50 行 → 全部显示。 */
-private enum class CodeExpand { Collapsed, Partial, All }
-
 // 解析防爆兜底（对齐官方 markdown_top_level_node_limit 默认 2500）：解析后遍历全树计数，
 // 节点总数或嵌套深度超阈值时，放弃块级 AST、整段降级为纯文本段落，避免极端嵌套 / 巨型
 // 输入拖垮布局或递归爆栈。正常消息节点数远低于阈值，渲染逐像素不变。
@@ -686,7 +683,7 @@ fun MarkdownBody(
                 }
                 val tailStreaming = streaming && chunkIdx == parsedChunks.lastIndex
                 key(chunkIdx, chunk.source) {
-                    RenderMarkdownChunk(chunk, c, uriHandler, tailStreaming, fresh, static)
+                    RenderMarkdownChunk(chunk, c, uriHandler, tailStreaming, fresh, static, chunkIdx)
                 }
             }
             val cleanedTail = if (streaming && trailingFenceOpen(text)) "" else stripCitationMarkup(rawTail)
@@ -730,6 +727,7 @@ private fun RenderMarkdownChunk(
     streaming: Boolean,
     fresh: Boolean,
     static: Boolean,
+    chunkIdx: Int = 0,
 ) {
     val blocks = chunk.blocks
     for (idx in blocks.indices) {
@@ -739,7 +737,8 @@ private fun RenderMarkdownChunk(
         }
         // 按块类型累计组合耗时：定位长消息重组时间落在段落/列表/表格/代码/图表哪一类。
         val t0 = System.nanoTime()
-        RenderBlock(node, c, uriHandler, streaming, chunk.tokens, fresh, blockPath = "b$idx", static = static)
+        RenderBlock(node, c, uriHandler, streaming, chunk.tokens, fresh,
+            blockPath = "c$chunkIdx.b$idx", static = static)
         FrameTrace.record("block:${blockTypeLabel(node)}", System.nanoTime() - t0)
     }
 }
@@ -833,45 +832,26 @@ private fun RenderBlock(
                     DebugLog.log("codeFold", "lines=$codeLineCount fresh=$fresh streaming=$streaming " +
                         "long=$isLongCode collapsed=$initialCollapsed key=$blockPath")
                 }
-                // 只有超过一屏可视行数的代码才具备第二级「全部显示」；不足两级的代码
-                // 折叠后一级展开即为全量，不再出现无意义的二次展开入口。
-                val canTwoLevel = codeLineCount > CODE_INLINE_VISIBLE_LINES
-                // null = 用户尚未手动干预，层级派生自初始折叠口径（随流式/行数重算）；
-                // 一旦手动展开/收起/全部显示，记下覆盖层级不再被初始口径刷新。
-                var manualExpand by remember { mutableStateOf<CodeExpand?>(null) }
-                val expandState = manualExpand
-                    ?: if (initialCollapsed) CodeExpand.Collapsed else CodeExpand.All
-                val collapsed = expandState == CodeExpand.Collapsed
+                var collapsed by remember { mutableStateOf(initialCollapsed) }
                 val blockListState = LocalListState.current
                 val foldController = LocalFoldAnchor.current
                 val foldScope = LocalFoldScope.current
                 // 锚点 key 用渲染树内的稳定路径下标：重组/回收后同一块路径不变，展开记下的锚点
                 // 收起时能按同一 key 取回；锚点存储与还原协程由会话级常驻作用域承担。
                 val blockKey = foldScope?.let { "${it.prefix}#$blockPath" } ?: "code"
-                val applyExpand: (CodeExpand) -> Unit = { next ->
+                val toggleFold: () -> Unit = {
+                    val wasCollapsed = collapsed
                     val curIdx = blockListState?.firstVisibleItemIndex ?: 0
                     val curOff = blockListState?.firstVisibleItemScrollOffset ?: 0
-                    if (next == CodeExpand.Collapsed) {
-                        DebugLog.logDebug("foldAnchor", "code collapse key=$blockKey anchor=${foldController?.peek(blockKey)} cur=($curIdx,$curOff)")
-                        foldController?.requestRestore(blockKey)
-                    } else if (collapsed) {
-                        // 仅首次离开折叠态记锚点；折叠 → 50 行 → 全部显示的中间层级切换
-                        // 不覆盖展开前锚点，收起时才能准确回到折叠前视口位置。
+                    if (wasCollapsed) {
                         foldController?.save(blockKey, curIdx to curOff)
                         DebugLog.logDebug("foldAnchor", "code expand key=$blockKey recordAnchor=($curIdx,$curOff)")
+                    } else {
+                        DebugLog.logDebug("foldAnchor", "code collapse key=$blockKey anchor=${foldController?.peek(blockKey)} cur=($curIdx,$curOff)")
+                        foldController?.requestRestore(blockKey)
                     }
-                    manualExpand = next
+                    collapsed = !collapsed
                 }
-                // 底部主按钮按层级循环：折叠 →（超长才进）50 行 → 全部显示 → 收起。
-                val cycleExpand: () -> Unit = {
-                    applyExpand(when (expandState) {
-                        CodeExpand.Collapsed -> if (canTwoLevel) CodeExpand.Partial else CodeExpand.All
-                        CodeExpand.Partial -> CodeExpand.All
-                        CodeExpand.All -> CodeExpand.Collapsed
-                    })
-                }
-                // 顶部快捷入口：任意展开层级直接收起回折叠预览。
-                val collapseNow: () -> Unit = { applyExpand(CodeExpand.Collapsed) }
 
                 Row(
                     Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 6.dp),
@@ -887,7 +867,7 @@ private fun RenderBlock(
                         CodeFoldToggleButton(
                             arrowDown = false,
                             c = c,
-                            onClick = collapseNow,
+                            onClick = toggleFold,
                         )
                     }
 
@@ -985,8 +965,8 @@ private fun RenderBlock(
                                 .padding(14.dp),
                         )
                     } else {
-                        val useLazyCode = needsFold && expandState == CodeExpand.Partial &&
-                            canTwoLevel
+                        val useLazyCode = needsFold && !collapsed &&
+                            codeLineCount > CODE_INLINE_VISIBLE_LINES
                         if (useLazyCode) {
                             InlineLazyCodeBlock(
                                 highlightedCode,
@@ -1013,11 +993,10 @@ private fun RenderBlock(
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val bottomArrowDown = expandState != CodeExpand.All
                         CodeFoldToggleButton(
-                            arrowDown = bottomArrowDown,
+                            arrowDown = collapsed,
                             c = c,
-                            onClick = cycleExpand,
+                            onClick = toggleFold,
                         )
                     }
                 }
@@ -1725,8 +1704,8 @@ internal fun AnnotatedString.splitCodeLines(): List<AnnotatedString> {
 }
 
 /**
- * 代码块折叠/收起小胶囊按钮：[arrowDown] 为 true 时箭头朝下（继续展开），
- * false 时朝上（收起）。头部快捷收起入口与底部层级循环入口共用同一纯图标样式。
+ * 代码块折叠/收起小胶囊按钮：[arrowDown] 为 true 时箭头朝下（展开），
+ * false 时朝上（收起）。头部快捷收起入口与底部折叠开关共用同一纯图标样式。
  */
 @Composable
 private fun CodeFoldToggleButton(
