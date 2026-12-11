@@ -832,7 +832,12 @@ private fun RenderBlock(
                     DebugLog.log("codeFold", "lines=$codeLineCount fresh=$fresh streaming=$streaming " +
                         "long=$isLongCode collapsed=$initialCollapsed key=$blockPath")
                 }
-                var collapsed by remember { mutableStateOf(initialCollapsed) }
+                // null = 用户尚未手动干预，折叠态直接派生初始口径：随流式状态/行数重算，
+                // 主动轮代码在生成过程中超过超长阈值即真正折叠，生成结束再放开；一旦手动
+                // 展开/收起，记下覆盖值不再被初始口径刷新。锚点 save/restore 只在手动点击
+                // 时触发，自动派生切换不改视口锚点，避免折叠/放开来回滚动抖动。
+                var manualCollapsed by remember { mutableStateOf<Boolean?>(null) }
+                val collapsed = manualCollapsed ?: initialCollapsed
                 val blockListState = LocalListState.current
                 val foldController = LocalFoldAnchor.current
                 val foldScope = LocalFoldScope.current
@@ -850,7 +855,7 @@ private fun RenderBlock(
                         DebugLog.logDebug("foldAnchor", "code collapse key=$blockKey anchor=${foldController?.peek(blockKey)} cur=($curIdx,$curOff)")
                         foldController?.requestRestore(blockKey)
                     }
-                    collapsed = !collapsed
+                    manualCollapsed = !wasCollapsed
                 }
 
                 Row(
