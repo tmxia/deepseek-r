@@ -1,6 +1,7 @@
 package io.github.lijiahua1024.dsnative.data
 
 import android.content.Context
+import androidx.compose.runtime.Stable
 import com.tencent.mmkv.MMKV
 import io.github.lijiahua1024.dsnative.api.ApiError
 import io.github.lijiahua1024.dsnative.api.ApiErrorKind
@@ -500,6 +501,7 @@ private val json = Json {
     classDiscriminator = "type"
 }
 
+@Stable
 class ChatStore(
     private val context: Context,
     val settings: SettingsStore,

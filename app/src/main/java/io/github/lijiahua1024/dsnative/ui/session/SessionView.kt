@@ -191,16 +191,18 @@ fun SessionView(
     }
     // 切换回复版本前：记下当前列表锚点并挂起还原请求；重排后还原协程回到切换处，
     // versionSwitchPending 阻止「末条 id 变化」分支把视口拽回底部。
-    val onBeforeSwitchVersion: () -> Unit = {
-        val anchor = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
-        foldController.save("version", anchor)
-        versionSwitchPending = true
-        versionSwitchLock = true
-        DebugLog.logDebug("versionSwitch", "before anchor=(${anchor.first},${anchor.second}) " +
-            "total=${listState.layoutInfo.totalItemsCount} " +
-            "vis=${listState.layoutInfo.visibleItemsInfo.firstOrNull()?.index}.." +
-            "${listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index}")
-        foldController.requestRestore("version")
+    val onBeforeSwitchVersion: () -> Unit = remember(session?.id) {
+        {
+            val anchor = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+            foldController.save("version", anchor)
+            versionSwitchPending = true
+            versionSwitchLock = true
+            DebugLog.logDebug("versionSwitch", "before anchor=(${anchor.first},${anchor.second}) " +
+                "total=${listState.layoutInfo.totalItemsCount} " +
+                "vis=${listState.layoutInfo.visibleItemsInfo.firstOrNull()?.index}.." +
+                "${listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index}")
+            foldController.requestRestore("version")
+        }
     }
     var sourcesPanel by remember { mutableStateOf<List<Source>?>(null) }
     
@@ -213,6 +215,8 @@ fun SessionView(
     var shareSession by remember { mutableStateOf<Session?>(null) }
     
     var previewRequest by remember { mutableStateOf<io.github.lijiahua1024.dsnative.ui.input.PreviewRequest?>(null) }
+    val onPreviewRequest: (io.github.lijiahua1024.dsnative.ui.input.PreviewRequest) -> Unit =
+        remember { { req -> previewRequest = req } }
     var fullscreen by remember { mutableStateOf<FullscreenContent?>(null) }
     var editTarget by remember { mutableStateOf<Message.User?>(null) }
     var selectTextTarget by remember { mutableStateOf<String?>(null) }
@@ -537,7 +541,7 @@ fun SessionView(
                                 anchorMap = bubbleAnchors,
                                 onMenu = onUserMenu,
                                 onBeforeSwitchVersion = onBeforeSwitchVersion,
-                                onPreviewRequest = { previewRequest = it },
+                                onPreviewRequest = onPreviewRequest,
                             )
                         }
                         is Message.Assistant -> AssistantView(
@@ -815,7 +819,7 @@ fun SessionView(
             chatStore = chatStore,
             editTarget = editTarget,
             onExitEdit = { editTarget = null },
-            onPreviewRequest = { previewRequest = it },
+            onPreviewRequest = onPreviewRequest,
         )
     }
     }
@@ -1533,11 +1537,6 @@ fun AssistantView(
     onOpenBill: (Message.Assistant) -> Unit = {},
 ) {
     val c = DsTheme.colors
-    // 重组计数：调试快照 count 即窗口内重组次数，辅助定位流式中前部条目是否被重复重组。
-    val recomp = remember { intArrayOf(0) }
-    recomp[0]++
-    FrameTrace.record("assistantRecomp", 1L, "n=${recomp[0]}")
-    FrameTrace.recordRecomp("assistant")
     val ctx = LocalContext.current
     val sources = remember(msg.blocks) {
         val t0 = System.nanoTime()
@@ -1856,13 +1855,6 @@ private fun AssistantTextBlock(
     anchorPrefix: String,
     topPadding: Boolean,
 ) {
-    // 块级重组观测：与消息级 assistantRecomp / 正文 mdBodyRecomp 并列。函数体只有在
-    // Compose 未跳过本块时才进入，计数即该独立 Text 块被实际组合的次数；用于取证流式两次
-    // 重组周期里，前部未变的正文块是否被消息级重组带动。纯计时包裹，不改约束/摆放/绘制。
-    val recomp = remember { intArrayOf(0) }
-    recomp[0]++
-    FrameTrace.record("textBlock", 1L, "n=${recomp[0]}")
-    FrameTrace.recordRecomp("textBlock")
     val recompT0 = System.nanoTime()
     // 超长正文按「段落边界 + 代码围栏」切段渲染：单段高度远低于 Compose 1.7 Constraints 的
     // 32766px 最小值上限，既不会崩也不会被裁掉，也不需要套内层滚动。普通长度正文只有一段，
@@ -1971,12 +1963,6 @@ internal fun defaultThinkingExpanded(foldThinking: Boolean, hasResponse: Boolean
 
 @Composable
 fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplyStatus, hasResponse: Boolean, foldThinking: Boolean = true) {
-    // 块级重组观测：进入本函数即代表 Compose 未跳过该思考块，与 textBlock/assistant 计数并列，
-    // 取证消息级重组是否带动已稳定的思考块二次组合。纯计时包裹，不改交互与渲染。
-    val recomp = remember { intArrayOf(0) }
-    recomp[0]++
-    FrameTrace.record("thinkBlock", 1L, "n=${recomp[0]}")
-    FrameTrace.recordRecomp("thinkBlock")
     val recompT0 = System.nanoTime()
     val c = DsTheme.colors
     // override 用 rememberSaveable 双布尔：流式中条目可能被 LazyColumn 回收/重排，
@@ -2342,17 +2328,14 @@ internal fun chunkMarkdownTextIncremental(
     if (prevText.isEmpty() || newText.length < prevText.length ||
         !newText.startsWith(prevText) || prevChunks.size <= 1
     ) {
-        FrameTrace.recordRecomp("chunkFull")
         return chunkMarkdownText(newText, maxChars)
     }
     val stable = prevChunks.subList(0, prevChunks.size - 1)
     val stableJoined = stable.joinToString("\n")
     if (!newText.startsWith(stableJoined)) {
-        FrameTrace.recordRecomp("chunkFull")
         return chunkMarkdownText(newText, maxChars)
     }
     val tailInput = newText.substring(stableJoined.length).trimStart('\n')
     val tailChunks = chunkMarkdownText(tailInput, maxChars)
-    FrameTrace.recordRecomp("chunkIncr")
     return stable + tailChunks
 }

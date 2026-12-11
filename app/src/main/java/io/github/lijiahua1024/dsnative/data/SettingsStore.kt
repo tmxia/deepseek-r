@@ -2,6 +2,7 @@ package io.github.lijiahua1024.dsnative.data
 
 import android.content.Context
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import com.tencent.mmkv.MMKV
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +35,7 @@ fun normalizeAccountProfile(profile: AccountProfile): AccountProfile = AccountPr
 
 
 
+@Stable
 class SettingsStore(context: Context) {
     private val kv: MMKV = MMKV.mmkvWithID("settings")!!
     private val apiKeyStore = ApiKeyStore(context)

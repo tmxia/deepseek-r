@@ -568,11 +568,7 @@ fun MarkdownBody(
     static: Boolean = false,
 ) {
     val c = DsTheme.colors
-    
-    val recomp = remember { intArrayOf(0) }
-    recomp[0]++
-    FrameTrace.record("mdBodyRecomp", 1L, "n=${recomp[0]}")
-    FrameTrace.recordRecomp("mdBody")
+
     val recompT0 = System.nanoTime()
     val baseUriHandler = LocalUriHandler.current
     val linkCtx = androidx.compose.ui.platform.LocalContext.current
@@ -1499,7 +1495,9 @@ private fun RenderTableGrid(
     val cols = data.columnCount.coerceAtLeast(1)
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val rows = data.headerRows.map { true to it } + data.bodyRows.map { false to it }
+        val rows = remember(data) {
+            data.headerRows.map { true to it } + data.bodyRows.map { false to it }
+        }
         val padX = 14.dp
         val cellPad = padX * 2
 
@@ -1824,7 +1822,6 @@ private fun CodeFullscreenPage(
     val vScroll = rememberScrollState()
     val hScroll = rememberScrollState()
     val recompT0 = System.nanoTime()
-    FrameTrace.recordRecomp("codeFull")
     // 大段代码高亮移出主线程，与会话展开态同口径：后台协程算完回填，未就绪先用纯文本兜底；
     // 小段维持同步，避免回填闪烁。
     val asyncLarge = code.length > HIGHLIGHT_ASYNC_MIN_CHARS
