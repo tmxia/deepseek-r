@@ -24,6 +24,7 @@ import io.github.lijiahua1024.dsnative.api.uploadFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -355,53 +356,59 @@ suspend fun requestContextSummary(
     input: SummaryRequestInput,
 ): String? {
     val (bodyJson, hasFiles) = buildSummaryRequestJson(input, model)
-    val stream = openMessageStreamRaw(apiKey, bodyJson, hasFiles)
-    val sb = StringBuilder()
-    var stopReason: String? = null
-    try {
-        while (true) {
-            val event = stream.nextEvent() ?: break
-            val payload = try {
-                JSONObject(event.second)
-            } catch (_: Exception) {
-                if (event.first == "error") throw ApiError(ApiErrorKind.STREAM, event.second)
-                null
-            }
-            val err = payload?.optJSONObject("error")
-            if (err != null) {
-                val errCode = err.optString("code").takeIf { it.isNotEmpty() }
-                    ?: err.optString("type").takeIf { it.isNotEmpty() }
-                throw ApiError(ApiErrorKind.STREAM, err.optString("message"), code = errCode)
-            }
-            if (event.first == "error") {
-                throw ApiError(ApiErrorKind.STREAM, event.second)
-            }
-            if (payload == null) continue
-            when (payload.optString("type")) {
-                "content_block_start" -> {
-                    val blk = payload.optJSONObject("content_block")
-                    if (blk?.optString("type") == "text") {
-                        sb.append(blk.optString("text"))
+    // 摘要为短补全：整体给 60s 上限，避免摘要流 body 挂起拖累主回复卡在 PENDING；
+    // 超时返回 null，调用方 break 保留近期历史即可。
+    return withTimeoutOrNull(SUMMARY_TIMEOUT_MS) {
+        val stream = openMessageStreamRaw(apiKey, bodyJson, hasFiles)
+        val sb = StringBuilder()
+        var stopReason: String? = null
+        try {
+            while (true) {
+                val event = stream.nextEvent() ?: break
+                val payload = try {
+                    JSONObject(event.second)
+                } catch (_: Exception) {
+                    if (event.first == "error") throw ApiError(ApiErrorKind.STREAM, event.second)
+                    null
+                }
+                val err = payload?.optJSONObject("error")
+                if (err != null) {
+                    val errCode = err.optString("code").takeIf { it.isNotEmpty() }
+                        ?: err.optString("type").takeIf { it.isNotEmpty() }
+                    throw ApiError(ApiErrorKind.STREAM, err.optString("message"), code = errCode)
+                }
+                if (event.first == "error") {
+                    throw ApiError(ApiErrorKind.STREAM, event.second)
+                }
+                if (payload == null) continue
+                when (payload.optString("type")) {
+                    "content_block_start" -> {
+                        val blk = payload.optJSONObject("content_block")
+                        if (blk?.optString("type") == "text") {
+                            sb.append(blk.optString("text"))
+                        }
                     }
-                }
-                "content_block_delta" -> {
-                    val delta = payload.optJSONObject("delta")
-                    if (delta?.optString("type") == "text_delta") {
-                        sb.append(delta.optString("text"))
+                    "content_block_delta" -> {
+                        val delta = payload.optJSONObject("delta")
+                        if (delta?.optString("type") == "text_delta") {
+                            sb.append(delta.optString("text"))
+                        }
                     }
+                    "message_delta" -> {
+                        stopReason = payload.optJSONObject("delta")?.optString("stop_reason")?.takeIf { it.isNotEmpty() }
+                            ?: stopReason
+                    }
+                    "message_stop" -> break
                 }
-                "message_delta" -> {
-                    stopReason = payload.optJSONObject("delta")?.optString("stop_reason")?.takeIf { it.isNotEmpty() }
-                        ?: stopReason
-                }
-                "message_stop" -> break
             }
+        } finally {
+            stream.close()
         }
-    } finally {
-        stream.close()
+        validateSummaryResponse(sb.toString(), stopReason)
     }
-    return validateSummaryResponse(sb.toString(), stopReason)
 }
+
+private const val SUMMARY_TIMEOUT_MS = 60_000L
 
 private val LAYOUT_EXTS = setOf("pdf", "doc", "docx", "ppt", "pptx")
 private val BINARY_DOCUMENT_REGEX = Regex("""^(?:xls[xm]?|epub|mobi|azw3)$""", RegexOption.IGNORE_CASE)
