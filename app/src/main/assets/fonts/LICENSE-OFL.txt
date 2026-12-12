@@ -14,8 +14,8 @@ Reserved Font Names and copyright notices:
   The bundled files are the full release: CJK Unified Ideographs (Basic,
   Ext-A, Ext-B), CJK punctuation, full-width forms and Latin ASCII.
 
-- JetBrains Mono (jbm_regular.ttf, jbm_medium.ttf, jbm_bold.ttf)
-  Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+- Roboto Mono (roboto_regular.ttf, roboto_medium.ttf, roboto_bold.ttf)
+  Copyright 2015 The Roboto Mono Project Authors (https://github.com/googlefonts/robotomono)
 
 ===========================================================
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
