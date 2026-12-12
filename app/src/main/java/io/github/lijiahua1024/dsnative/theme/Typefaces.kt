@@ -15,7 +15,7 @@ import io.github.lijiahua1024.dsnative.data.FontFamilyPreference
  * iOS 观感开源套装（均为 SIL OFL 可商用字体，不含任何苹果专有字体）：
  * - 西文/数字/标点：Geist（近 SF Pro，几何利落）
  * - 简体中文：Noto Sans SC 全量（近苹方）
- * - 代码等宽：JetBrains Mono（近 SF Mono）
+ * - 代码等宽：Geist Mono（近 SF Mono，与 Geist 同厂配套）
  * 其余语言/生僻字交由系统字体回退。
  */
 private val iosBodyFamily = FontFamily(
@@ -27,8 +27,9 @@ private val iosBodyFamily = FontFamily(
 )
 
 private val iosMonoFamily = FontFamily(
-    Font(R.font.jetmono_regular, FontWeight.Normal),
-    Font(R.font.jetmono_bold, FontWeight.Bold),
+    Font(R.font.geistmono_regular, FontWeight.Normal),
+    Font(R.font.geistmono_medium, FontWeight.Medium),
+    Font(R.font.geistmono_bold, FontWeight.Bold),
 )
 
 @Composable
