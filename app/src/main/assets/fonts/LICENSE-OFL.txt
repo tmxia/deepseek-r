@@ -14,8 +14,8 @@ Reserved Font Names and copyright notices:
   The bundled files are the full release: CJK Unified Ideographs (Basic,
   Ext-A, Ext-B), CJK punctuation, full-width forms and Latin ASCII.
 
-- Geist Mono (geistmono_regular.ttf, geistmono_medium.ttf, geistmono_bold.ttf)
-  Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font)
+- JetBrains Mono (jbm_regular.ttf, jbm_medium.ttf, jbm_bold.ttf)
+  Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
 
 ===========================================================
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
