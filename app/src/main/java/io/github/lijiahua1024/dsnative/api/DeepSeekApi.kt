@@ -405,6 +405,22 @@ suspend fun openEditStream(apiKey: String, bodyJson: String, hasFiles: Boolean) 
 suspend fun openResumeStream(apiKey: String, bodyJson: String, hasFiles: Boolean) =
     openMessageStreamRaw(apiKey, bodyJson, hasFiles, StreamScenario.RESUME)
 
+/** 运行时场景分派：流协程内场景可能在首轮后降级（如断流续传 → RESUME），统一从这里取对应入口。 */
+suspend fun openScenarioStream(
+    apiKey: String,
+    bodyJson: String,
+    hasFiles: Boolean,
+    scenario: StreamScenario,
+): StreamSession = when (scenario) {
+    StreamScenario.COMPLETION -> openCompletionStream(apiKey, bodyJson, hasFiles)
+    StreamScenario.REGENERATE -> openRegenerateStream(apiKey, bodyJson, hasFiles)
+    StreamScenario.CONTINUE -> openContinueStream(apiKey, bodyJson, hasFiles)
+    StreamScenario.EDIT -> openEditStream(apiKey, bodyJson, hasFiles)
+    StreamScenario.RESUME -> openResumeStream(apiKey, bodyJson, hasFiles)
+    // 历史摘要短补全无具名独立入口，直接走底层 raw（SUMMARY 不进用户回复流）。
+    StreamScenario.SUMMARY -> openMessageStreamRaw(apiKey, bodyJson, hasFiles, scenario)
+}
+
 suspend fun openMessageStream(apiKey: String, body: JSONObject): StreamSession =
     JSONObject(body.toString()).run {
         put("stream", true)

@@ -19,7 +19,7 @@ import io.github.lijiahua1024.dsnative.api.estimateTextTokens
 import io.github.lijiahua1024.dsnative.api.estimateUserTokens
 import io.github.lijiahua1024.dsnative.api.isContextOverflow
 import io.github.lijiahua1024.dsnative.api.isUsableHistoryReply
-import io.github.lijiahua1024.dsnative.api.openMessageStreamRaw
+import io.github.lijiahua1024.dsnative.api.openScenarioStream
 import io.github.lijiahua1024.dsnative.api.StreamScenario
 import io.github.lijiahua1024.dsnative.api.uploadFile
 import kotlinx.coroutines.CancellationException
@@ -360,7 +360,7 @@ suspend fun requestContextSummary(
     // 摘要为短补全：整体给 60s 上限，避免摘要流 body 挂起拖累主回复卡在 PENDING；
     // 超时返回 null，调用方 break 保留近期历史即可。
     return withTimeoutOrNull(SUMMARY_TIMEOUT_MS) {
-        val stream = openMessageStreamRaw(apiKey, bodyJson, hasFiles, StreamScenario.SUMMARY)
+        val stream = openScenarioStream(apiKey, bodyJson, hasFiles, StreamScenario.SUMMARY)
         val sb = StringBuilder()
         var stopReason: String? = null
         try {

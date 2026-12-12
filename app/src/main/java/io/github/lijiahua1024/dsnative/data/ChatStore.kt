@@ -36,7 +36,7 @@ import io.github.lijiahua1024.dsnative.api.isUploadParseFailed
 import io.github.lijiahua1024.dsnative.api.latestReminderText
 import io.github.lijiahua1024.dsnative.api.mergeTokenUsage
 import io.github.lijiahua1024.dsnative.api.modelSupportsVision
-import io.github.lijiahua1024.dsnative.api.openMessageStreamRaw
+import io.github.lijiahua1024.dsnative.api.openScenarioStream
 import io.github.lijiahua1024.dsnative.api.prepareImageForUpload
 import io.github.lijiahua1024.dsnative.api.StreamScenario
 import io.github.lijiahua1024.dsnative.api.uploadFile
@@ -1436,6 +1436,7 @@ class ChatStore(
             updateReplySync(sessionId, reply)
             persist(sessionId)
             lastPersist = System.currentTimeMillis()
+            DebugLog.log("store", "streamReply start session=$sessionId scenario=$scenario")
 
             val key = settings.apiKey.value ?: ""
             val activeModel = initial.model ?: settings.currentModel
@@ -1555,7 +1556,7 @@ class ChatStore(
                     )
                     lastBuilt = built
                     val stream = try {
-                        openMessageStreamRaw(key, built.bodyJson, built.hasFiles, activeScenario)
+                        openScenarioStream(key, built.bodyJson, built.hasFiles, activeScenario)
                     } catch (e: ApiError) {
                         // ref streamMessage：扩展模式在生成前拒绝长输入时，退回基础 Messages API。
                         if (isExtendedInputTooLong(e)) {
@@ -1576,7 +1577,7 @@ class ChatStore(
                                 safetyLevel = settings.safetyLevel.value,
                             )
                             lastBuilt = basic
-                            openMessageStreamRaw(key, basic.bodyJson, basic.hasFiles, activeScenario)
+                            openScenarioStream(key, basic.bodyJson, basic.hasFiles, activeScenario)
                         } else throw e
                     }
                     activeStreams[sessionId] = stream
@@ -1664,6 +1665,7 @@ class ChatStore(
                         )
                         resumedOnce = true
                         activeScenario = StreamScenario.RESUME
+                        DebugLog.log("store", "streamReply resume-once session=$sessionId blocks=${reply.blocks.size}")
                         continue
                     }
                     if (preparing || receivedContent) throw e
@@ -1736,6 +1738,7 @@ class ChatStore(
                         }
                     }
                     if (isTransientRetryableError(e) && transientRetries < TRANSIENT_RETRY_LIMIT) {
+                        DebugLog.log("store", "streamReply transient retry #${transientRetries + 1} session=$sessionId scenario=$activeScenario kind=${e.kind}")
                         delay(backoffDelayMs(transientRetries++, retryAfterSec = e.retryAfterSec))
                         continue
                     }
