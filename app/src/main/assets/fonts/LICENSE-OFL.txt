@@ -8,10 +8,11 @@ Reserved Font Names and copyright notices:
 - Inter (inter_regular.ttf, inter_medium.ttf, inter_bold.ttf)
   Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
 
-- Noto Sans SC subset (noto_sc_regular.ttf, noto_sc_bold.ttf)
+- Noto Sans SC (noto_sc_regular.ttf, noto_sc_bold.ttf)
   (c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
   Noto Sans SC additions Copyright 2021 Google.
-  The bundled files are subsetted to GB2312 + ASCII + supplemental CJK punctuation.
+  The bundled files are the full release: CJK Unified Ideographs (Basic,
+  Ext-A, Ext-B), CJK punctuation, full-width forms and Latin ASCII.
 
 - JetBrains Mono (jetmono_regular.ttf, jetmono_bold.ttf)
   Copyright 2020 The JetBrains Mono Project Authors
