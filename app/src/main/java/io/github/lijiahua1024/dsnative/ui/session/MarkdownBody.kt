@@ -157,12 +157,7 @@ private val codeLineStyle = LineHeightStyle(
     alignment = LineHeightStyle.Alignment.Top,
     trim = LineHeightStyle.Trim.FirstLineTop,
 )
-private val codeLeading = androidx.compose.ui.text.TextStyle(
-    lineHeightStyle = codeLineStyle,
-    // 代码正文补 Medium：Geist Mono 400 偏细，Medium 等效贴近官方系统等宽的饱满度；
-    // 头部语言标签、生成占位、全屏行号不在此 leading 内，保持 Regular。
-    fontWeight = FontWeight.Medium,
-)
+private val codeLeading = androidx.compose.ui.text.TextStyle(lineHeightStyle = codeLineStyle)
 
 private val CITE_BADGE_SHAPE = androidx.compose.foundation.shape.RoundedCornerShape(
     topStart = 6.dp, topEnd = 6.dp, bottomEnd = 6.dp, bottomStart = 0.dp)
