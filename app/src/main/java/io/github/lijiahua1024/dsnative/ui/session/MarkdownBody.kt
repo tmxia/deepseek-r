@@ -2396,8 +2396,7 @@ internal class CodeColors(
 )
 
 // 分类对齐 hljs token 名：root/comment/keyword/title.function_/string/number/attr/title.class_。
-// 配色取自官方 APK 反编译的 hljs 双套色板（Atom One Light t90 / Atom One Dark s90），
-// 分类对齐 hljs token 名：root/comment/keyword/title.function_/string/number/attr/title.class_。
+// 亮色 plain 按官方 APK 截图实测墨色定标为近黑；其余 token 沿用 Atom One Light/Dark 分类色。
 internal fun codeColors(c: io.github.lijiahua1024.dsnative.theme.DsColors): CodeColors =
     if (c.dark) CodeColors(
         plain = Color(0xFFABB2BF), comment = Color(0xFF5C6370),
@@ -2406,7 +2405,7 @@ internal fun codeColors(c: io.github.lijiahua1024.dsnative.theme.DsColors): Code
         boolean = Color(0xFF61AEEE), property = Color(0xFFD19A66),
         className = Color(0xFFE6C07B),
     ) else CodeColors(
-        plain = Color(0xFF383A42), comment = Color(0xFFA0A1A7),
+        plain = Color(0xFF1B1C1F), comment = Color(0xFFA0A1A7),
         keyword = Color(0xFFA626A4), function = Color(0xFF4078F2),
         string = Color(0xFF50A14F), number = Color(0xFF986801),
         boolean = Color(0xFF4078F2), property = Color(0xFF986801),
