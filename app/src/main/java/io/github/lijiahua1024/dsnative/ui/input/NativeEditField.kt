@@ -72,7 +72,15 @@ internal fun NativeEditField(
                 minLines = 1
                 // 对齐官方 z63.b：关闭 TextView 自带的字体上下留白，避免行高被额外撑松。
                 includeFontPadding = false
-                isVerticalScrollBarEnabled = false
+                // 对齐官方 scrollbar_style：限高内竖向滚动，超长代码在框内滚动而不是把卡片撑高。
+                movementMethod = android.text.method.ScrollingMovementMethod.getInstance()
+                isVerticalScrollBarEnabled = true
+                scrollBarStyle = android.view.View.SCROLLBARS_INSIDE_OVERLAY
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    verticalScrollbarThumbDrawable?.setTint(
+                        hintColor.copy(alpha = 0.2f).toArgb()
+                    )
+                }
                 inputType = resolveInputType(autoCorrect, capitalization)
                 val watcher = object : android.text.TextWatcher {
                     override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
