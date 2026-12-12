@@ -94,6 +94,13 @@ fun systemPromptFor(provider: ProviderId, roleId: String? = null): String {
 
 enum class ApiErrorKind { HTTP, STREAM, NETWORK, INTERRUPTED, PROTOCOL, UPLOAD }
 
+/**
+ * 消息流发起场景，对齐官方 completion / regenerate / continue / edit / resume 的划分。
+ * 后端协议仍是同一个 anthropic `/messages` 端点；场景只用于取该场景的超时口径与归类，
+ * 不改变请求体、渲染结果与流式节奏。SUMMARY 为本地历史摘要短补全，不属于用户可见回复。
+ */
+enum class StreamScenario { COMPLETION, REGENERATE, CONTINUE, EDIT, RESUME, SUMMARY }
+
 class ApiError(
     val kind: ApiErrorKind,
     message: String,
@@ -135,6 +142,14 @@ private val uploadClient = client.newBuilder()
 // SSE 建连后等待响应头的上限：响应头本应秒级返回；长流事件间隔由上层 idleTimeout 兜底，
 // 这里只覆盖「连接已建立但服务端迟迟不回响应头」的挂死窗口。
 private const val HEAD_TIMEOUT_MS = 30_000L
+
+/**
+ * 各场景等待响应头的上限。当前各场景口径与现状一致（30s），先把场景维度独立出来，
+ * 后续如需按 completion / regenerate / continue / resume 分别调阈值，只改这里的映射。
+ * 长流事件间隔仍统一由上层 idleTimeout 兜底，不在此处收口。
+ */
+private val StreamScenario.headTimeoutMs: Long
+    get() = HEAD_TIMEOUT_MS
 
 private fun readErrorDetail(body: String, fallback: String): Pair<String, String?> {
     if (body.isEmpty()) return fallback to null
@@ -333,6 +348,7 @@ suspend fun openMessageStreamRaw(
     apiKey: String,
     bodyJson: String,
     hasFiles: Boolean,
+    scenario: StreamScenario = StreamScenario.COMPLETION,
 ): StreamSession = withContext(Dispatchers.IO) {
     val request = Request.Builder()
         .url("${ApiBase.apiOrigin()}/anthropic/v1/messages")
@@ -344,7 +360,7 @@ suspend fun openMessageStreamRaw(
         .build()
     val call = client.newCall(request)
     val response = try {
-        withTimeoutOrNull(HEAD_TIMEOUT_MS) { call.execute() } ?: run {
+        withTimeoutOrNull(scenario.headTimeoutMs) { call.execute() } ?: run {
             call.cancel()
             throw ApiError(ApiErrorKind.NETWORK, "connect_timeout", code = "connect_timeout")
         }
@@ -373,8 +389,24 @@ suspend fun openMessageStreamRaw(
     StreamSession(call, responseBody.charStream().buffered())
 }
 
+/** 场景化流式入口：底层同为 anthropic `/messages`，按场景取独立超时口径。 */
+suspend fun openCompletionStream(apiKey: String, bodyJson: String, hasFiles: Boolean) =
+    openMessageStreamRaw(apiKey, bodyJson, hasFiles, StreamScenario.COMPLETION)
+
+suspend fun openRegenerateStream(apiKey: String, bodyJson: String, hasFiles: Boolean) =
+    openMessageStreamRaw(apiKey, bodyJson, hasFiles, StreamScenario.REGENERATE)
+
+suspend fun openContinueStream(apiKey: String, bodyJson: String, hasFiles: Boolean) =
+    openMessageStreamRaw(apiKey, bodyJson, hasFiles, StreamScenario.CONTINUE)
+
+suspend fun openEditStream(apiKey: String, bodyJson: String, hasFiles: Boolean) =
+    openMessageStreamRaw(apiKey, bodyJson, hasFiles, StreamScenario.EDIT)
+
+suspend fun openResumeStream(apiKey: String, bodyJson: String, hasFiles: Boolean) =
+    openMessageStreamRaw(apiKey, bodyJson, hasFiles, StreamScenario.RESUME)
+
 suspend fun openMessageStream(apiKey: String, body: JSONObject): StreamSession =
     JSONObject(body.toString()).run {
         put("stream", true)
-        openMessageStreamRaw(apiKey, toString(), hasFile(this))
+        openCompletionStream(apiKey, toString(), hasFile(this))
     }
