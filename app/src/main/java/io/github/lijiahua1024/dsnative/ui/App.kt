@@ -77,6 +77,10 @@ fun App(settings: SettingsStore, chatStore: ChatStore) {
     }
     val colors = if (dark) io.github.lijiahua1024.dsnative.theme.DarkColors else io.github.lijiahua1024.dsnative.theme.LightColors
     val fontSizeSetting by settings.fontSize.collectAsStateWithLifecycle()
+    val fontFamilyPref by settings.fontFamily.collectAsStateWithLifecycle()
+    val bodyFamily = io.github.lijiahua1024.dsnative.theme.bodyFontFamily(fontFamilyPref)
+    val monoFamily = io.github.lijiahua1024.dsnative.theme.monoFontFamily(fontFamilyPref)
+    val bodyTypeface = io.github.lijiahua1024.dsnative.theme.bodyTypeface(fontFamilyPref)
     val apiKey by settings.apiKey.collectAsStateWithLifecycle()
     var nav by remember { mutableStateOf<NavState>(NavState.Chat) }
 
@@ -95,7 +99,7 @@ fun App(settings: SettingsStore, chatStore: ChatStore) {
         }
     }
 
-    DsTheme(colors) {
+    DsTheme(colors, bodyFamily = bodyFamily, monoFamily = monoFamily, bodyTypeface = bodyTypeface) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
         val baseDensity = LocalDensity.current
         val designDensity = if (constraints.maxWidth > 0 && constraints.maxHeight > 0) {

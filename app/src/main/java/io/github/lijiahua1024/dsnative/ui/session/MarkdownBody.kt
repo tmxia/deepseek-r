@@ -199,7 +199,7 @@ private fun citeContent(c: io.github.lijiahua1024.dsnative.theme.DsColors): Map<
                     ) {
                         Text(src.index.toString(), fontSize = 9.sp, lineHeight = 14.sp,
                             modifier = Modifier.semantics { contentDescription = Strings.get("citationLabel", "count" to src.index) },
-                            fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Medium, fontFamily = DsTheme.monoFamily,
                             color = c.labelTertiary)
                     }
                 }
@@ -801,7 +801,7 @@ private fun RenderBlock(
                     val highlighted = remember(code, c.dark) { getHighlighted(code, c) }
                     Text(
                         highlighted,
-                        fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 17.sp,
+                        fontFamily = DsTheme.monoFamily, fontSize = 11.sp, lineHeight = 17.sp,
                         style = codeLeading,
                         modifier = Modifier.fillMaxWidth()
                             .then(if (mScroll.maxValue > 0) Modifier.excludeFromDrawerGesture() else Modifier)
@@ -868,7 +868,7 @@ private fun RenderBlock(
                     Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(lang.ifEmpty { "text" }, fontFamily = FontFamily.Monospace,
+                    Text(lang.ifEmpty { "text" }, fontFamily = DsTheme.monoFamily,
                         fontSize = 11.sp, lineHeight = 17.sp, letterSpacing = 0.4.sp,
                         color = c.labelTertiary,
                         modifier = Modifier.padding(start = 8.dp))
@@ -978,7 +978,7 @@ private fun RenderBlock(
                     if (hidePreview) {
                         Text(
                             Strings.get("codeGenerating"),
-                            fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 17.sp,
+                            fontFamily = DsTheme.monoFamily, fontSize = 11.sp, lineHeight = 17.sp,
                             color = c.labelSecondary,
                             maxLines = 1,
                             modifier = Modifier
@@ -996,7 +996,7 @@ private fun RenderBlock(
                         } else {
                             Text(
                                 highlightedCode,
-                                fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 17.sp,
+                                fontFamily = DsTheme.monoFamily, fontSize = 11.sp, lineHeight = 17.sp,
                                 style = codeLeading,
                                 maxLines = if (needsFold && collapsed) 5 else Int.MAX_VALUE,
                                 overflow = TextOverflow.Clip,
@@ -1835,7 +1835,7 @@ private fun InlineLazyCodeBlock(
                 val row = lineAnnot[i]
                 Text(
                     if (row.text.isEmpty()) AnnotatedString(" ") else row,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = DsTheme.monoFamily,
                     fontSize = 11.sp,
                     lineHeight = 17.sp,
                     style = codeLeading,
@@ -1933,7 +1933,7 @@ private fun CodeFullscreenPage(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 chunk.numbers,
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = DsTheme.monoFamily,
                                 fontSize = 9.sp, lineHeight = 17.sp,
                                 color = c.labelTertiary,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.End,
@@ -1941,7 +1941,7 @@ private fun CodeFullscreenPage(
                             )
                             Text(
                                 chunk.code,
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = DsTheme.monoFamily,
                                 fontSize = 11.sp, lineHeight = 17.sp,
                                 style = codeLeading,
                                 modifier = Modifier.padding(start = 12.dp),

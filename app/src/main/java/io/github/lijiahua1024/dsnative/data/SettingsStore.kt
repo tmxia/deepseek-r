@@ -16,6 +16,7 @@ import io.github.lijiahua1024.dsnative.api.isKnownRoleId
 
 enum class ThemePreference { LIGHT, DARK, SYSTEM }
 enum class LocalePreference { SYSTEM, ZH_CN, EN_US }
+enum class FontFamilyPreference { SYSTEM, IOS }
 
 private const val MAX_USERNAME_LENGTH = 40
 private val AVATAR_DATA_URL_RE = Regex("^data:image/(webp|png|jpeg);base64,[A-Za-z0-9+/=\\s]+$")
@@ -74,6 +75,12 @@ class SettingsStore(context: Context) {
     
     private val _fontSize = MutableStateFlow(readFontSize())
     val fontSize: StateFlow<Int?> = _fontSize
+
+    private val _fontFamily = MutableStateFlow(
+        if (kv.decodeString("font-family", null) == "ios") FontFamilyPreference.IOS
+        else FontFamilyPreference.SYSTEM
+    )
+    val fontFamily: StateFlow<FontFamilyPreference> = _fontFamily
 
     private val _foldThinking = MutableStateFlow(kv.decodeBool("fold-thinking", true))
     val foldThinking: StateFlow<Boolean> = _foldThinking
@@ -232,6 +239,11 @@ class SettingsStore(context: Context) {
     fun setFontSize(value: Int?) {
         if (value == null) kv.encode("font-size", "system") else kv.encode("font-size", value)
         _fontSize.value = value
+    }
+
+    fun setFontFamily(value: FontFamilyPreference) {
+        kv.encode("font-family", if (value == FontFamilyPreference.IOS) "ios" else "system")
+        _fontFamily.value = value
     }
 
     fun setFoldThinking(value: Boolean) {

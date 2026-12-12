@@ -903,7 +903,7 @@ private fun SourceItem(source: Source, numbered: Boolean, single: Boolean) {
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(source.index.toString(), fontSize = 11.sp, lineHeight = 16.sp,
-                        color = c.searchResultNumber, fontFamily = FontFamily.Monospace)
+                        color = c.searchResultNumber, fontFamily = DsTheme.monoFamily)
                 }
             }
         }

@@ -48,6 +48,7 @@ internal fun NativeEditField(
     maxLines: Int,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.Sentences,
     autoCorrect: Boolean = true,
+    typeface: android.graphics.Typeface? = null,
     onFocusChanged: (Boolean) -> Unit = {},
     onViewReady: (EditText?) -> Unit = {},
 ) {
@@ -60,7 +61,7 @@ internal fun NativeEditField(
             val edit = EditText(ctx).apply {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 gravity = android.view.Gravity.TOP or android.view.Gravity.START
-                typeface = android.graphics.Typeface.DEFAULT
+                this.typeface = typeface ?: android.graphics.Typeface.DEFAULT
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp.toFloat())
                 val density = ctx.resources.displayMetrics.scaledDensity
                 TextViewCompat.setLineHeight(this, (lineHeightSp * density).toInt())
@@ -109,6 +110,7 @@ internal fun NativeEditField(
                 edit.setHintTextColor(hintColor.toArgb())
                 edit.setHint(hint)
                 edit.maxLines = maxLines
+                edit.typeface = typeface ?: android.graphics.Typeface.DEFAULT
             }
         },
     )

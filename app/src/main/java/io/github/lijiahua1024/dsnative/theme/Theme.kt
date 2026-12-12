@@ -238,12 +238,22 @@ val LocalDsFontFamily = androidx.compose.runtime.staticCompositionLocalOf<
         androidx.compose.ui.text.font.FontFamily> {
     androidx.compose.ui.text.font.FontFamily.Default
 }
+val LocalDsMonoFamily = androidx.compose.runtime.staticCompositionLocalOf<
+        androidx.compose.ui.text.font.FontFamily> {
+    androidx.compose.ui.text.font.FontFamily.Monospace
+}
+val LocalDsBodyTypeface = androidx.compose.runtime.staticCompositionLocalOf<
+        android.graphics.Typeface?> { null }
 
 object DsTheme {
     val colors: DsColors
         @androidx.compose.runtime.Composable get() = LocalDsColors.current
     val fontFamily: androidx.compose.ui.text.font.FontFamily
         @androidx.compose.runtime.Composable get() = LocalDsFontFamily.current
+    val monoFamily: androidx.compose.ui.text.font.FontFamily
+        @androidx.compose.runtime.Composable get() = LocalDsMonoFamily.current
+    val bodyTypeface: android.graphics.Typeface?
+        @androidx.compose.runtime.Composable get() = LocalDsBodyTypeface.current
 
     
 
@@ -292,14 +302,20 @@ fun Modifier.softShadow(
 
 @androidx.compose.runtime.Composable
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-fun DsTheme(colors: DsColors, content: @androidx.compose.runtime.Composable () -> Unit) {
-    
-    val fontFamily = androidx.compose.ui.text.font.FontFamily.Default
+fun DsTheme(
+    colors: DsColors,
+    bodyFamily: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily.Default,
+    monoFamily: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+    bodyTypeface: android.graphics.Typeface? = null,
+    content: @androidx.compose.runtime.Composable () -> Unit,
+) {
     androidx.compose.runtime.CompositionLocalProvider(
         LocalDsColors provides colors,
-        LocalDsFontFamily provides fontFamily,
+        LocalDsFontFamily provides bodyFamily,
+        LocalDsMonoFamily provides monoFamily,
+        LocalDsBodyTypeface provides bodyTypeface,
         androidx.compose.material3.LocalTextStyle provides
-            androidx.compose.ui.text.TextStyle(fontFamily = fontFamily),
+            androidx.compose.ui.text.TextStyle(fontFamily = bodyFamily),
         androidx.compose.material3.LocalMinimumInteractiveComponentEnforcement provides false,
     ) { content() }
 }

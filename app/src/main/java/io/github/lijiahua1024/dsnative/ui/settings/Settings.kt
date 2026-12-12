@@ -1718,7 +1718,7 @@ private fun FontPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: Co
     // ref .preview: right bubble + two paragraphs, lineHeight 1.6, scaled by slider value
     Column(Modifier.padding(top = 28.dp, start = 8.dp, end = 0.dp)) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-            Text(Strings.get("fontPreview"), fontSize = fs, color = c.labelPrimary,
+            Text(Strings.get("fontFamilyPreviewBody"), fontSize = fs, color = c.labelPrimary,
                 modifier = Modifier.clip(RoundedCornerShape(22.dp))
                     .background(c.buttonGhostActiveFill)
                     .padding(horizontal = 18.dp, vertical = 12.dp))
@@ -1733,6 +1733,7 @@ private fun FontPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: Co
 @Composable
 private fun FontPanel(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: Color, muted: Color, settings: SettingsStore) {
     val fontSize by settings.fontSize.collectAsStateWithLifecycle()
+    val fontFamilyPref by settings.fontFamily.collectAsStateWithLifecycle()
     val systemFontScale = LocalDensity.current.fontScale
     val sliderValue = fontSize
         ?: Math.round((systemFontScale - 1f) / 0.1f + 2f).coerceIn(0, 6)
@@ -1743,6 +1744,19 @@ private fun FontPanel(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: C
             color = Color.Black.copy(alpha = if (c.dark) 0.25f else 0.03f))
         .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)).background(card)
         .padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 52.dp)) {
+        Text(Strings.get("fontFamilyTitle"), fontSize = 16.sp, color = c.labelPrimary,
+            modifier = Modifier.padding(start = 12.dp, bottom = 6.dp))
+        FontFamilyOptionRow(c, muted,
+            selected = fontFamilyPref == io.github.lijiahua1024.dsnative.data.FontFamilyPreference.SYSTEM,
+            title = Strings.get("fontFamilySystem"),
+            desc = Strings.get("fontFamilySystemDesc"),
+            onClick = { settings.setFontFamily(io.github.lijiahua1024.dsnative.data.FontFamilyPreference.SYSTEM) })
+        FontFamilyOptionRow(c, muted,
+            selected = fontFamilyPref == io.github.lijiahua1024.dsnative.data.FontFamilyPreference.IOS,
+            title = Strings.get("fontFamilyIos"),
+            desc = Strings.get("fontFamilyIosDesc"),
+            onClick = { settings.setFontFamily(io.github.lijiahua1024.dsnative.data.FontFamilyPreference.IOS) })
+        Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp)
             .padding(start = 12.dp, end = 0.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -1812,6 +1826,41 @@ private fun FontPanel(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: C
                 drawCircle(Color.White, radius = r,
                     center = androidx.compose.ui.geometry.Offset(tx, cy))
             }
+        }
+    }
+}
+
+@Composable
+private fun FontFamilyOptionRow(
+    c: io.github.lijiahua1024.dsnative.theme.DsColors,
+    muted: Color,
+    selected: Boolean,
+    title: String,
+    desc: String?,
+    onClick: () -> Unit,
+) {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)
+        .clip(RoundedCornerShape(12.dp))
+        .background(when {
+            selected -> c.interactiveBgHover
+            pressed -> DsTheme.pressTint(pressed, c.interactiveBgHover)
+            else -> Color.Transparent
+        })
+        .clickable(interactionSource = src, indication = null, onClick = onClick)
+        .padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.size(20.dp).clip(RoundedCornerShape(50))
+            .border(2.dp, if (selected) c.brandPrimary else muted, RoundedCornerShape(50)),
+            contentAlignment = Alignment.Center) {
+            if (selected) Box(Modifier.size(10.dp).clip(RoundedCornerShape(50))
+                .background(c.brandPrimary))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 16.sp, color = c.labelPrimary)
+            if (desc != null) Text(desc, fontSize = 12.sp, color = c.labelCaption, lineHeight = 16.sp)
         }
     }
 }
