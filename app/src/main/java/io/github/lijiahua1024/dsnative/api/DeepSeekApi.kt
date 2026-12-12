@@ -4,6 +4,7 @@ import io.github.lijiahua1024.dsnative.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -125,6 +126,16 @@ private val oneShotClient = client.newBuilder()
     .callTimeout(15, TimeUnit.SECONDS)
     .build()
 
+// 附件上传：响应头/读取给有限超时（大文件写留 120s），避免弱网下挂死在上传阶段。
+private val uploadClient = client.newBuilder()
+    .readTimeout(30, TimeUnit.SECONDS)
+    .writeTimeout(120, TimeUnit.SECONDS)
+    .build()
+
+// SSE 建连后等待响应头的上限：响应头本应秒级返回；长流事件间隔由上层 idleTimeout 兜底，
+// 这里只覆盖「连接已建立但服务端迟迟不回响应头」的挂死窗口。
+private const val HEAD_TIMEOUT_MS = 30_000L
+
 private fun readErrorDetail(body: String, fallback: String): Pair<String, String?> {
     if (body.isEmpty()) return fallback to null
     return try {
@@ -210,7 +221,7 @@ suspend fun uploadFile(
         .post(multipart.build())
         .build()
     val response = try {
-        client.newCall(request).execute()
+        uploadClient.newCall(request).execute()
     } catch (e: java.io.IOException) {
         throw ApiError(ApiErrorKind.NETWORK, e.message ?: e.toString())
     }
@@ -333,7 +344,12 @@ suspend fun openMessageStreamRaw(
         .build()
     val call = client.newCall(request)
     val response = try {
-        call.execute()
+        withTimeoutOrNull(HEAD_TIMEOUT_MS) { call.execute() } ?: run {
+            call.cancel()
+            throw ApiError(ApiErrorKind.NETWORK, "connect_timeout", code = "connect_timeout")
+        }
+    } catch (e: ApiError) {
+        throw e
     } catch (e: java.io.IOException) {
         throw ApiError(ApiErrorKind.NETWORK, e.message ?: e.toString())
     }
