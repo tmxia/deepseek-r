@@ -5,8 +5,8 @@ New York, SF Mono) is included.
 
 Reserved Font Names and copyright notices:
 
-- Geist (geist_regular.ttf, geist_medium.ttf, geist_bold.ttf)
-  Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font)
+- Inter (inter_regular.ttf, inter_medium.ttf, inter_bold.ttf)
+  Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
 
 - Noto Sans SC (noto_sc_regular.ttf, noto_sc_bold.ttf)
   (c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
