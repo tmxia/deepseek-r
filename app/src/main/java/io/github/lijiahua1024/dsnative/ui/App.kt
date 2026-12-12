@@ -528,25 +528,6 @@ fun DrawerFrame(
 
 
 
-object ScrollProbe {
-    @Volatile var chat = 0f
-    @Volatile var sider = 0f
-}
-
-class ScrollTracker(val name: String) : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-    @Volatile private var pre = 0f
-    override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-        pre = available.y
-        return androidx.compose.ui.geometry.Offset.Zero
-    }
-    override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-        val used = pre - available.y
-        if (name == "chat") ScrollProbe.chat += used else ScrollProbe.sider += used
-        return androidx.compose.ui.geometry.Offset.Zero
-    }
-}
-
-
 
 object DrawerGestureBus {
     var handler: ((android.view.MotionEvent) -> Unit)? = null

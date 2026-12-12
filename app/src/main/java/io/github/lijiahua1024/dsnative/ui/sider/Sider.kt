@@ -21,7 +21,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -324,8 +323,7 @@ fun Sider(
                     if (matchedIds == null) sessions else sessions.filter { it.id in matchedIds }
                 }
                 LazyColumn(
-                    Modifier.fillMaxSize()
-                        .nestedScroll(remember { io.github.lijiahua1024.dsnative.ui.ScrollTracker("siderSearch") }),
+                    Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
                     items(results, key = { "sr-${it.id}" }, contentType = { "search_row" }) { s ->
@@ -342,8 +340,7 @@ fun Sider(
                 }
             } else {
             
-            LazyColumn(Modifier.fillMaxSize()
-                .nestedScroll(remember { io.github.lijiahua1024.dsnative.ui.ScrollTracker("sider") }),
+            LazyColumn(Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 18.dp)) {
             val filtered = groups.map { g ->
                 g.first to g.second.filter { s -> matchedIds == null || s.id in matchedIds }

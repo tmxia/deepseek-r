@@ -44,7 +44,6 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import io.github.lijiahua1024.dsnative.theme.dsPainterResource as painterResource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -512,8 +511,7 @@ fun SessionView(
             // （最新轮判定、下一条上传回复、是否末条都按绝对下标算，否则补页后会错位）。
             CompositionLocalProvider(LocalFoldAnchor provides foldController) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()
-                .graphicsLayer { alpha = if (bottomPositioned) 1f else 0f }
-                .nestedScroll(remember { io.github.lijiahua1024.dsnative.ui.ScrollTracker("chat") }),
+                .graphicsLayer { alpha = if (bottomPositioned) 1f else 0f },
                 contentPadding = PaddingValues(bottom = 20.5.dp)) {
                 if (windowStart > 0) {
                     item(key = "load-earlier", contentType = "loader") {
