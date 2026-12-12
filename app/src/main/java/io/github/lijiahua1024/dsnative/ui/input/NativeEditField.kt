@@ -70,6 +70,8 @@ internal fun NativeEditField(
                 setHint(hint)
                 setMaxLines(maxLines)
                 minLines = 1
+                // 对齐官方 z63.b：关闭 TextView 自带的字体上下留白，避免行高被额外撑松。
+                includeFontPadding = false
                 isVerticalScrollBarEnabled = false
                 inputType = resolveInputType(autoCorrect, capitalization)
                 val watcher = object : android.text.TextWatcher {
@@ -89,9 +91,15 @@ internal fun NativeEditField(
                 }
             }
             val layout = FocusSearchBlockLayout(ctx)
+            // 对齐官方 WorkaroundFocusSearchLayout：宽 MATCH_PARENT、高 WRAP_CONTENT，
+            // 高度跟随内容行数（受 minLines/maxLines 约束），不被父约束拉满；否则键盘
+            // resize 时容器随父高度拉伸，文字顶部对齐后下方空出大片留白。
             layout.addView(
                 edit,
-                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                ),
             )
             onViewReady(edit)
             layout
