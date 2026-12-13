@@ -95,7 +95,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         io.github.lijiahua1024.dsnative.data.DebugLog.log(
             "lifecycle", "onCreate savedInstanceState=${savedInstanceState != null} " +
-                "pid=${android.os.Process.myPid()}")
+                "pid=${android.os.Process.myPid()} " +
+                "build=${BuildConfig.BUILD_GIT_HASH}@${BuildConfig.BUILD_TIME}")
         enableEdgeToEdge()
         
         if (Build.VERSION.SDK_INT >= 29) {

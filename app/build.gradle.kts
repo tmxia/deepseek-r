@@ -1,4 +1,6 @@
 import java.util.Properties
+import java.text.SimpleDateFormat
+import java.util.Date
 
 plugins {
     id("com.android.application")
@@ -17,6 +19,18 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+
+        // 包版本号固定不变，真机无法从系统设置区分新旧构建；把 git 短哈希与构建时间
+        // 注入 BuildConfig，onCreate 日志自报版本，验证时先核对这两行是否对应最新提交。
+        val gitHash = try {
+            providers.exec {
+                commandLine("git", "rev-parse", "--short", "HEAD")
+                workingDir = rootProject.projectDir
+            }.standardOutput.asText.get().trim()
+        } catch (e: Exception) { "unknown" }
+        val buildTime = SimpleDateFormat("yyyy-MM-dd HH:mm").format(Date())
+        buildConfigField("String", "BUILD_GIT_HASH", "\"$gitHash\"")
+        buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

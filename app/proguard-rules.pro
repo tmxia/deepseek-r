@@ -1,5 +1,8 @@
 # WebView JS interfaces
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+
+# 保留构建标识 BuildConfig（git 哈希/构建时间），release 混淆后启动日志仍可上报版本
+-keep class io.github.lijiahua1024.dsnative.BuildConfig { *; }
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
