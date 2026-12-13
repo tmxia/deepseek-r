@@ -357,11 +357,9 @@ fun ChatInput(
     val keyboardOpen by remember(density, imeInsets) {
         derivedStateOf { imeInsets.getBottom(density) > 0 }
     }
-    // 前后台标记：后台切换时 IME 断开、insets 回落，不属于用户主动收键盘，不清焦。
-    // 存活路径下焦点在生命周期内保留；回前台仅对「离开前曾聚焦、View 层焦被断开」的
-    // 情况延迟一帧补回焦点与键盘。冷启动重建后 focused 为 false，不主动弹键盘。
+    // 生命周期观测：pause/resume 打点；回前台仅对「离开前曾聚焦、View 层焦被断开」的
+    // 情况延迟一帧弱补焦点与键盘。焦点/连接本身交给框架，不做 insets 驱动的清焦。
     val inputLifecycleOwner = LocalLifecycleOwner.current
-    var inBackground by remember { mutableStateOf(false) }
     DisposableEffect(inputLifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             val activity = context as? android.app.Activity
@@ -371,14 +369,12 @@ fun ChatInput(
             val winFocus = curFocus?.javaClass?.simpleName
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
-                    inBackground = true
                     DebugLog.log("input", "pause pid=${android.os.Process.myPid()} " +
                         "focused=$focused editing=$editing viewFocused=${e?.isFocused} " +
                         "kb=$keyboardOpen textLen=${text.length} " +
                         "attached=${e?.isAttachedToWindow} cursor=${e?.isCursorVisible} win=$winFocus winThis=$winThis accepting=${imm.isAcceptingText()}")
                 }
                 Lifecycle.Event.ON_RESUME -> {
-                    inBackground = false
                     DebugLog.log("input", "resume pid=${android.os.Process.myPid()} " +
                         "focused=$focused editing=$editing viewFocused=${e?.isFocused} " +
                         "kb=$keyboardOpen textLen=${text.length} " +
@@ -408,11 +404,6 @@ fun ChatInput(
         }
         inputLifecycleOwner.lifecycle.addObserver(observer)
         onDispose { inputLifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    var previousKeyboardOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(keyboardOpen) {
-        if (previousKeyboardOpen && !keyboardOpen && focused && !inBackground) composerClearFocus("keyboardClosed")
-        previousKeyboardOpen = keyboardOpen
     }
     val cardShape = InputCardShape
     val cardBorder = if (c.dark) Color(0xFF333333) else Color.Black.copy(alpha = 0.055f)
