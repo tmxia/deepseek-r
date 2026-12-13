@@ -116,8 +116,11 @@ fun ChatInput(
         e?.requestFocus()
         imm.showSoftInput(e, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
     }
-    fun composerClearFocus() {
+    fun composerClearFocus(reason: String = "unknown") {
         val e = editTextRef.value
+        val stack = Thread.currentThread().stackTrace.drop(3).take(6)
+            .joinToString("|") { "${it.className.substringAfterLast('.')}.${it.methodName}" }
+        DebugLog.log("input", "clearFocus reason=$reason focused=$focused stack=$stack")
         val activity = context as? android.app.Activity
         // 优先取当前持有输入连接的 View 的 token，兜底原生 EditText，再兜底 decorView；
         // 先隐藏输入法再清焦点，避免先清焦点引发焦点重分配把键盘重新唤回。
@@ -133,7 +136,7 @@ fun ChatInput(
     
     val sendDraftAndHide: (String) -> Unit = { draft ->
         val teardown = runCatching {
-            composerClearFocus()
+            composerClearFocus("send")
         }.exceptionOrNull()
         if (teardown != null) DebugLog.exception("input", teardown)
         chatStore.setDraft(activeId, draft)
@@ -166,7 +169,7 @@ fun ChatInput(
         })
     }
     fun cancelEdit() {
-        runCatching { composerClearFocus() }
+        runCatching { composerClearFocus("cancelEdit") }
         chatStore.clearDraft(activeId)
         onExitEdit()
     }
@@ -192,7 +195,7 @@ fun ChatInput(
                 d.toFileAttachment(len)
             }
         }
-        runCatching { composerClearFocus() }
+        runCatching { composerClearFocus("submitEdit") }
         chatStore.editMessage(sid, t.id, text.trim(), nextFiles)
         chatStore.clearDraft(sid)
         onExitEdit()
@@ -401,7 +404,7 @@ fun ChatInput(
     }
     var previousKeyboardOpen by remember { mutableStateOf(false) }
     LaunchedEffect(keyboardOpen) {
-        if (previousKeyboardOpen && !keyboardOpen && focused && !inBackground) composerClearFocus()
+        if (previousKeyboardOpen && !keyboardOpen && focused && !inBackground) composerClearFocus("keyboardClosed")
         previousKeyboardOpen = keyboardOpen
     }
     val cardShape = InputCardShape
@@ -655,7 +658,7 @@ fun ChatInput(
                     .clickable(attSrc, null) {
                         if (!showAttachments) {
                             runCatching {
-                                composerClearFocus()
+                                composerClearFocus("attachments")
                             }.exceptionOrNull()?.let { DebugLog.exception("input", it) }
                         }
                         showAttachments = !showAttachments
