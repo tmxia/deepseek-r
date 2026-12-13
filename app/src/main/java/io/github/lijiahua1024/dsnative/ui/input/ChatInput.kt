@@ -354,20 +354,23 @@ fun ChatInput(
     var inBackground by remember { mutableStateOf(false) }
     DisposableEffect(inputLifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
+            val activity = context as? android.app.Activity
+            val e = editTextRef.value
+            val winFocus = activity?.window?.currentFocus?.javaClass?.simpleName
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
                     inBackground = true
-                    val e = editTextRef.value
                     DebugLog.log("input", "pause pid=${android.os.Process.myPid()} " +
                         "focused=$focused editing=$editing viewFocused=${e?.isFocused} " +
-                        "kb=$keyboardOpen textLen=${text.length}")
+                        "kb=$keyboardOpen textLen=${text.length} " +
+                        "attached=${e?.isAttachedToWindow} cursor=${e?.isCursorVisible} win=$winFocus")
                 }
                 Lifecycle.Event.ON_RESUME -> {
                     inBackground = false
-                    val e = editTextRef.value
                     DebugLog.log("input", "resume pid=${android.os.Process.myPid()} " +
                         "focused=$focused editing=$editing viewFocused=${e?.isFocused} " +
-                        "kb=$keyboardOpen textLen=${text.length}")
+                        "kb=$keyboardOpen textLen=${text.length} " +
+                        "attached=${e?.isAttachedToWindow} cursor=${e?.isCursorVisible} win=$winFocus")
                     // 官方输入链前后台零生命周期干预：焦点与输入连接由框架在正确 focusable
                     // 配置下自动保留重连。此处仅作弱补偿——离开前曾聚焦、回前台后原生 View 焦
                     // 确被系统断开（!isFocused）时，延迟一帧补取焦并关联输入法；框架已交还

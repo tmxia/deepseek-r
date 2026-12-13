@@ -58,7 +58,7 @@ internal fun NativeEditField(
 
     AndroidView(
         factory = { ctx ->
-            val edit = EditText(ctx).apply {
+            val edit = DiagnosticEditText(ctx).apply {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 // 对齐官方 z63.factory：代码 new 出的 EditText 默认触摸模式不可聚焦
                 // （focusableInTouchMode 取决于 clickable），前后台回前台框架在触摸模式下
@@ -143,6 +143,35 @@ internal fun NativeEditField(
  */
 private class FocusSearchBlockLayout(ctx: android.content.Context) : FrameLayout(ctx) {
     override fun focusSearch(focused: View?, direction: Int): View? = null
+}
+
+/**
+ * 诊断用 EditText：记录附着/分离、窗口焦点、输入连接创建时机，用于定位前后台
+ * 回前台后「View 有焦但 IME 连接/光标未重连」落在哪一层。仅打日志，不改行为。
+ */
+private class DiagnosticEditText(ctx: android.content.Context) : EditText(ctx) {
+    private val tag = "input"
+    override fun onAttachedToWindow() {
+        io.github.lijiahua1024.dsnative.data.DebugLog.log(
+            tag, "edit attach focused=$isFocused attached=$isAttachedToWindow")
+        super.onAttachedToWindow()
+    }
+    override fun onDetachedFromWindow() {
+        io.github.lijiahua1024.dsnative.data.DebugLog.log(tag, "edit detach")
+        super.onDetachedFromWindow()
+    }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        io.github.lijiahua1024.dsnative.data.DebugLog.log(tag, "edit windowFocus=$hasFocus")
+        super.onWindowFocusChanged(hasFocus)
+    }
+    override fun onCreateInputConnection(
+        outAttrs: android.view.inputmethod.EditorInfo
+    ): android.view.inputmethod.InputConnection? {
+        val ic = super.onCreateInputConnection(outAttrs)
+        io.github.lijiahua1024.dsnative.data.DebugLog.log(
+            tag, "edit createInputConnection conn=${ic != null}")
+        return ic
+    }
 }
 
 private fun resolveInputType(
