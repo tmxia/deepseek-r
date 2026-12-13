@@ -218,6 +218,13 @@ fun SessionView(
         remember { { req -> previewRequest = req } }
     var fullscreen by remember { mutableStateOf<FullscreenContent?>(null) }
     var editTarget by remember { mutableStateOf<Message.User?>(null) }
+    // 统一退出编辑：丢弃编辑改动、清编辑目标；清焦收键盘由 ChatInput 在 editing 回落时兜底。
+    val exitEdit: () -> Unit = {
+        DebugLog.log("edit", "exit id=${editTarget?.id}")
+        chatStore.clearDraft(activeId)
+        chatStore.clearEditTarget()
+        editTarget = null
+    }
     DisposableEffect(Unit) {
         onDispose { DebugLog.log("edit", "view dispose id=${editTarget?.id}") }
     }
@@ -521,7 +528,12 @@ fun SessionView(
                     billPanel = amsg to (ctxTokens ?: 0)
                 }
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier.weight(1f).fillMaxWidth()
+                .clickable(
+                    enabled = editTarget != null,
+                    indication = null,
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                ) { exitEdit() }) {
             // 最新一轮判定基准只算一次，避免每个条目组合都整表扫描 visible。
             val lastUserIdx = visible.indexOfLast { it is Message.User }
             // 列表只承载 shown；条目内的一切下标都要换算回 visible 的绝对坐标
@@ -833,7 +845,7 @@ fun SessionView(
             settings = settings,
             chatStore = chatStore,
             editTarget = editTarget,
-            onExitEdit = { DebugLog.log("edit", "exit id=${editTarget?.id}"); chatStore.clearEditTarget(); editTarget = null },
+            onExitEdit = exitEdit,
             onPreviewRequest = onPreviewRequest,
         )
     }

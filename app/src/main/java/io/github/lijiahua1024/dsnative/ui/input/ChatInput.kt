@@ -174,13 +174,20 @@ fun ChatInput(
         onExitEdit()
     }
 
+    var wasEditing by remember { mutableStateOf(false) }
     LaunchedEffect(editing) {
         if (editing) {
+            wasEditing = true
             runCatching { composerRequestFocus() }
                 .exceptionOrNull()?.let { DebugLog.exception("input", it) }
             // 重建还原编辑态时原生 View 可能尚未附着，延迟一帧补取一次焦点与键盘。
             kotlinx.coroutines.delay(120)
             if (editing) runCatching { composerRequestFocus() }
+                .exceptionOrNull()?.let { DebugLog.exception("input", it) }
+        } else if (wasEditing) {
+            // 编辑态回落（返回键 / 点正文 / 提交）：统一清焦并收回键盘，避免焦点与软键盘残留。
+            wasEditing = false
+            runCatching { composerClearFocus("editExit") }
                 .exceptionOrNull()?.let { DebugLog.exception("input", it) }
         }
     }
