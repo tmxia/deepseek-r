@@ -351,12 +351,17 @@ fun ChatInput(
     DisposableEffect(inputLifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> inBackground = true
+                Lifecycle.Event.ON_PAUSE -> {
+                    inBackground = true
+                    val e = editTextRef.value
+                    DebugLog.log("input", "pause focused=$focused editing=$editing " +
+                        "viewFocused=${e?.isFocused} kb=$keyboardOpen textLen=${text.length}")
+                }
                 Lifecycle.Event.ON_RESUME -> {
                     inBackground = false
                     val e = editTextRef.value
                     DebugLog.log("input", "resume focused=$focused editing=$editing " +
-                        "viewFocused=${e?.isFocused} kb=$keyboardOpen")
+                        "viewFocused=${e?.isFocused} kb=$keyboardOpen textLen=${text.length}")
                 }
                 else -> {}
             }

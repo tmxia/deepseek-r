@@ -218,6 +218,9 @@ fun SessionView(
         remember { { req -> previewRequest = req } }
     var fullscreen by remember { mutableStateOf<FullscreenContent?>(null) }
     var editTarget by remember { mutableStateOf<Message.User?>(null) }
+    DisposableEffect(Unit) {
+        onDispose { DebugLog.log("edit", "view dispose id=${editTarget?.id}") }
+    }
     var selectTextTarget by remember { mutableStateOf<String?>(null) }
     val rootCtx = LocalContext.current
     val autoRead by settings.autoRead.collectAsStateWithLifecycle()
