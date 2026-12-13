@@ -368,15 +368,20 @@ fun ChatInput(
                     DebugLog.log("input", "resume pid=${android.os.Process.myPid()} " +
                         "focused=$focused editing=$editing viewFocused=${e?.isFocused} " +
                         "kb=$keyboardOpen textLen=${text.length}")
-                    // 存活路径兜底：离开前曾聚焦，回前台若原生 View 焦被系统/IME 断开清掉，
-                    // 等一帧 View 附着后补回焦点与键盘；focused=false（重建或本就无焦）不弹。
-                    if (focused && e != null && !e.isFocused) {
+                    // 存活秒切：原生 EditText 焦点状态虽保留，但 IME 输入连接/光标未必随前台
+                    // 重连，表现为文字在、光标不闪。离开前曾聚焦则延迟一帧重新取焦并关联输入法，
+                    // 重建输入连接点亮光标；focused=false（重建或本就无焦）不主动弹键盘。
+                    if (focused && e != null) {
                         inputScope.launch {
                             kotlinx.coroutines.delay(120)
                             val v = editTextRef.value
-                            if (focused && v != null && !v.isFocused) {
+                            if (focused && v != null) {
+                                // 先取焦，再重启输入连接（已由外层布局截断 focusSearch，安全），
+                                // 最后关联输入法：即便 View 焦点状态保留，也强制重建 IME 连接点亮光标。
                                 v.requestFocus()
+                                imm.restartInput(v)
                                 imm.showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                                DebugLog.log("input", "refocus after resume viewFocused=${v.isFocused}")
                             }
                         }
                     }
