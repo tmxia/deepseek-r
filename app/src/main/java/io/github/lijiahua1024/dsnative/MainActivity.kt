@@ -93,6 +93,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        io.github.lijiahua1024.dsnative.data.DebugLog.log(
+            "lifecycle", "onCreate savedInstanceState=${savedInstanceState != null} " +
+                "pid=${android.os.Process.myPid()}")
         enableEdgeToEdge()
         
         if (Build.VERSION.SDK_INT >= 29) {
@@ -157,6 +160,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         registeredReceivers.clear()
+        io.github.lijiahua1024.dsnative.data.DebugLog.log("lifecycle", "onDestroy")
         super.onDestroy()
     }
 

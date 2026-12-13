@@ -816,7 +816,7 @@ fun SessionView(
             settings = settings,
             chatStore = chatStore,
             editTarget = editTarget,
-            onExitEdit = { editTarget = null },
+            onExitEdit = { DebugLog.log("edit", "exit id=${editTarget?.id}"); editTarget = null },
             onPreviewRequest = onPreviewRequest,
         )
     }
@@ -891,6 +891,7 @@ fun SessionView(
                     }
                     MenuOption(Strings.get("androidEditMessage"), R.drawable.ic_edit, c.labelPrimary) {
                         bubbleMenu = null
+                        DebugLog.log("edit", "enter id=${bmsg.id}")
                         editTarget = bmsg
                     }
                     MenuOption(Strings.get("share"), R.drawable.ic_share, c.labelPrimary) {

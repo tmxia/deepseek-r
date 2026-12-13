@@ -355,7 +355,7 @@ fun ChatInput(
                 Lifecycle.Event.ON_RESUME -> {
                     inBackground = false
                     val e = editTextRef.value
-                    DebugLog.logDebug("input", "resume focused=$focused editing=$editing " +
+                    DebugLog.log("input", "resume focused=$focused editing=$editing " +
                         "viewFocused=${e?.isFocused} kb=$keyboardOpen")
                 }
                 else -> {}
