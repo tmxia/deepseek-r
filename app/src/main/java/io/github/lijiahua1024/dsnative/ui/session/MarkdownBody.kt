@@ -1195,6 +1195,17 @@ private fun RenderParagraph(
 
 
 
+private fun dumpParagraphAnnotated(a: AnnotatedString) {
+    val spans = a.spanStyles.joinToString(";") { r ->
+        val s = r.item
+        "[${r.start}-${r.end}]c=${s.color}fam=${s.fontFamily}w=${s.fontWeight}"
+    }
+    io.github.lijiahua1024.dsnative.data.DebugLog.logDebug(
+        "para",
+        "len=${a.text.length} spans=${a.spanStyles.size} text=${a.text.take(60).replace('\n', ' ')} [$spans]"
+    )
+}
+
 @Composable
 private fun ParagraphText(
     str: AnnotatedString,
@@ -1202,6 +1213,7 @@ private fun ParagraphText(
     mathTokens: Map<Int, ExtractedMathToken> = emptyMap(),
 ) {
     val (styled, mathInlineContent) = rememberInlineMathPrepared(str, c, mathTokens, fontSizeSp = 15f)
+    dumpParagraphAnnotated(styled)
     val cite = citeContent(c)
     val inlineContent = remember(cite, mathInlineContent) {
         cite + mathInlineContent
