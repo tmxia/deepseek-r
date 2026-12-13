@@ -528,13 +528,7 @@ fun SessionView(
                     billPanel = amsg to (ctxTokens ?: 0)
                 }
             }
-            Box(Modifier.weight(1f).fillMaxWidth()
-                .clickable(
-                    indication = null,
-                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                ) {
-                    if (editTarget != null) exitEdit() else chatStore.requestClearComposer()
-                }) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
             // 最新一轮判定基准只算一次，避免每个条目组合都整表扫描 visible。
             val lastUserIdx = visible.indexOfLast { it is Message.User }
             // 列表只承载 shown；条目内的一切下标都要换算回 visible 的绝对坐标
@@ -589,6 +583,20 @@ fun SessionView(
                     }
                 }
             }
+            }
+            // 输入框持焦时在列表之上叠一层透明点击区：点正文任意非按钮处先失焦收键盘
+            // （编辑态退出编辑）。条目长按 detector 会吞掉 down，冒泡到外层 Box 的 clickable
+            // 收不到 tap，故用独立叠层直接接收命中；未持焦时不组合，不挡条目交互与长按菜单。
+            val composerFocused by chatStore.composerFocused.collectAsStateWithLifecycle()
+            if (composerFocused) {
+                Box(
+                    Modifier.fillMaxSize().clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() }
+                    ) {
+                        if (editTarget != null) exitEdit() else chatStore.requestClearComposer()
+                    }
+                )
             }
             androidx.compose.animation.AnimatedVisibility(
                 visible = showJump,

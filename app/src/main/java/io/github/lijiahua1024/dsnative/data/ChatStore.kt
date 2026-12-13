@@ -546,6 +546,10 @@ class ChatStore(
     private val _clearComposerRequests = MutableStateFlow(0)
     val clearComposerRequests: StateFlow<Int> = _clearComposerRequests
 
+    // 输入框当前是否持焦（由 ChatInput 焦点回调写回）；列表区据此叠加“点空白收键盘”层。
+    private val _composerFocused = MutableStateFlow(false)
+    val composerFocused: StateFlow<Boolean> = _composerFocused
+
     // 最近一次由用户主动发起（发送提问 / 重新生成 / 编辑重发）产生的回复消息 id；
     // 会话视图据此区分“主动发起新一轮”与“进入/切换历史会话”，决定定位到提问处还是回到底部。
     private val _outgoingReplyId = MutableStateFlow<String?>(null)
@@ -759,6 +763,10 @@ class ChatStore(
 
     fun requestClearComposer() {
         _clearComposerRequests.value += 1
+    }
+
+    fun setComposerFocused(focused: Boolean) {
+        if (_composerFocused.value != focused) _composerFocused.value = focused
     }
 
     fun selectSession(id: String) {

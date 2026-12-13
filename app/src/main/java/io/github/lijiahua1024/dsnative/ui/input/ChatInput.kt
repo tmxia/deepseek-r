@@ -556,6 +556,7 @@ fun ChatInput(
                 maxLines = if (editing) EDIT_FIELD_MAX_LINES else 7,
                 onFocusChanged = { hasFocus ->
                     focused = hasFocus
+                    chatStore.setComposerFocused(hasFocus)
                     if (hasFocus) {
                         focusAt = android.os.SystemClock.uptimeMillis()
                         showAttachments = false
