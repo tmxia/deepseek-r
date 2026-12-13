@@ -24,6 +24,9 @@ private val iosBodyFamily = FontFamily(
     Font(R.font.pf_sc_regular, FontWeight.Normal),
     Font(R.font.sfpro_medium, FontWeight.Medium),
     Font(R.font.pf_sc_medium, FontWeight.Medium),
+    // SemiBold 复用中粗档：避免请求 600 时族内无对应条目，平局落到 Bold 粗档而被二次加粗。
+    Font(R.font.sfpro_medium, FontWeight.SemiBold),
+    Font(R.font.pf_sc_medium, FontWeight.SemiBold),
     Font(R.font.sfpro_bold, FontWeight.Bold),
     Font(R.font.pf_sc_bold, FontWeight.Bold),
 )
@@ -31,6 +34,7 @@ private val iosBodyFamily = FontFamily(
 private val iosMonoFamily = FontFamily(
     Font(R.font.sf_mono_regular, FontWeight.Normal),
     Font(R.font.sf_mono_medium, FontWeight.Medium),
+    Font(R.font.sf_mono_medium, FontWeight.SemiBold),
     Font(R.font.sf_mono_bold, FontWeight.Bold),
 )
 

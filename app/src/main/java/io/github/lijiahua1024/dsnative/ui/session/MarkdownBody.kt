@@ -794,7 +794,7 @@ private fun RenderBlock(
                 hAnnotated, c, mathTokens, fontSizeSp = size.value,
             )
             Text(hStr, fontSize = size,
-                lineHeight = lh, fontWeight = if (node.level <= 3) FontWeight.Bold else FontWeight.SemiBold,
+                lineHeight = lh, fontWeight = FontWeight.SemiBold,
                 style = cssLeading, color = c.labelPrimary,
                 inlineContent = citeContent(c) + hInline,
                 modifier = Modifier.onSizeChanged {
