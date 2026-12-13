@@ -356,29 +356,35 @@ fun ChatInput(
         val observer = LifecycleEventObserver { _, event ->
             val activity = context as? android.app.Activity
             val e = editTextRef.value
-            val winFocus = activity?.window?.currentFocus?.javaClass?.simpleName
+            val curFocus = activity?.window?.currentFocus
+            val winThis = curFocus === e
+            val winFocus = curFocus?.javaClass?.simpleName
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
                     inBackground = true
                     DebugLog.log("input", "pause pid=${android.os.Process.myPid()} " +
                         "focused=$focused editing=$editing viewFocused=${e?.isFocused} " +
                         "kb=$keyboardOpen textLen=${text.length} " +
-                        "attached=${e?.isAttachedToWindow} cursor=${e?.isCursorVisible} win=$winFocus accepting=${imm.isAcceptingText()}")
+                        "attached=${e?.isAttachedToWindow} cursor=${e?.isCursorVisible} win=$winFocus winThis=$winThis accepting=${imm.isAcceptingText()}")
                 }
                 Lifecycle.Event.ON_RESUME -> {
                     inBackground = false
                     DebugLog.log("input", "resume pid=${android.os.Process.myPid()} " +
                         "focused=$focused editing=$editing viewFocused=${e?.isFocused} " +
                         "kb=$keyboardOpen textLen=${text.length} " +
-                        "attached=${e?.isAttachedToWindow} cursor=${e?.isCursorVisible} win=$winFocus accepting=${imm.isAcceptingText()}")
+                        "attached=${e?.isAttachedToWindow} cursor=${e?.isCursorVisible} win=$winFocus winThis=$winThis accepting=${imm.isAcceptingText()}")
                     // 官方输入链前后台零生命周期干预：焦点与输入连接由框架在正确 focusable
                     // 配置下自动保留重连。此处仅作弱补偿——离开前曾聚焦、回前台后原生 View 焦
                     // 确被系统断开（!isFocused）时，延迟一帧补取焦并关联输入法；框架已交还
                     // 焦点则不干预，不做无条件 restartInput，避免与框架重连竞争。
                     if (focused && e != null) {
                         inputScope.launch {
-                            kotlinx.coroutines.delay(120)
+                            kotlinx.coroutines.delay(250)
                             val v = editTextRef.value
+                            val af = activity?.window?.currentFocus
+                            DebugLog.log("input", "resume-lag viewFocused=${v?.isFocused} " +
+                                "attached=${v?.isAttachedToWindow} cursor=${v?.isCursorVisible} " +
+                                "winThis=${af === v} accepting=${imm.isAcceptingText()}")
                             if (focused && v != null && !v.isFocused) {
                                 v.requestFocus()
                                 imm.showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)

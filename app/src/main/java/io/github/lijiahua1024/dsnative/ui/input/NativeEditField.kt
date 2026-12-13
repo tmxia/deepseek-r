@@ -161,7 +161,8 @@ private class DiagnosticEditText(ctx: android.content.Context) : EditText(ctx) {
         super.onDetachedFromWindow()
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
-        io.github.lijiahua1024.dsnative.data.DebugLog.log(tag, "edit windowFocus=$hasFocus")
+        io.github.lijiahua1024.dsnative.data.DebugLog.log(
+            tag, "edit windowFocus=$hasFocus focused=$isFocused")
         super.onWindowFocusChanged(hasFocus)
     }
     override fun onCreateInputConnection(
@@ -169,7 +170,8 @@ private class DiagnosticEditText(ctx: android.content.Context) : EditText(ctx) {
     ): android.view.inputmethod.InputConnection? {
         val ic = super.onCreateInputConnection(outAttrs)
         io.github.lijiahua1024.dsnative.data.DebugLog.log(
-            tag, "edit createInputConnection conn=${ic != null}")
+            tag, "edit createInputConnection conn=${ic != null} " +
+            "focused=$isFocused attached=$isAttachedToWindow")
         return ic
     }
 }
