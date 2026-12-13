@@ -2211,6 +2211,14 @@ private fun AnnotatedString.Builder.appendEmphasis(
     while (sub != null) {
         when (sub) {
             is CText -> appendEmphasisText(sub.literal)
+            is SoftLineBreak, is HardLineBreak -> append('\n')
+            // 叶子内联节点没有孩子，不能再当容器递归 inlineText（那样会遍历不到任何文本而把内容吞掉）；
+            // 直接取其 literal，并沿用各自既有样式。容器节点（链接/加粗/嵌套斜体/删除线）才递归。
+            is Code -> withStyle(
+                SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp, color = c.labelTertiary)
+            ) { append(sub.literal) }
+            is Image -> append(sub.title ?: "[image]")
+            is HtmlInline -> append(breakBrTags(sub.literal ?: ""))
             else -> append(inlineText(sub, c, uriHandler))
         }
         sub = sub.next
