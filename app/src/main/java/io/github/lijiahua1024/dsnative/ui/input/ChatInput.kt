@@ -1,6 +1,9 @@
 package io.github.lijiahua1024.dsnative.ui.input
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.annotation.SuppressLint
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
@@ -173,6 +176,38 @@ fun ChatInput(
             runCatching { composerRequestFocus() }
                 .exceptionOrNull()?.let { DebugLog.exception("input", it) }
         }
+    }
+
+    // 前后台切换焦点恢复：ON_PAUSE 快照离开前是否处于输入/编辑意图（此刻 IME 断开、
+    // 键盘 inset 回落的清焦副作用尚未跑，读到的仍是前台真实聚焦态）；ON_RESUME 据此
+    // 恢复焦点并重新弹键盘。原生 EditText 桥接不像 Compose 焦点系统那样随生命周期保留
+    // 焦点，不显式恢复时回前台会失焦、键盘不回。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val focusedUpdated by rememberUpdatedState(focused)
+    val editingUpdated by rememberUpdatedState(editing)
+    var resumeFocusPending by remember { mutableStateOf(false) }
+    var resumeFocusTick by remember { mutableStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE ->
+                    resumeFocusPending = focusedUpdated || editingUpdated
+                Lifecycle.Event.ON_RESUME ->
+                    if (resumeFocusPending) resumeFocusTick++
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(resumeFocusTick) {
+        if (resumeFocusTick == 0) return@LaunchedEffect
+        // resume 后窗口与输入连接尚未就绪，showSoftInput 在输入连接未建立时会被 IMM
+        // 直接忽略；等两帧布局落定再请求焦点、弹键盘。
+        withFrameNanos { }
+        withFrameNanos { }
+        runCatching { composerRequestFocus() }
+            .exceptionOrNull()?.let { DebugLog.exception("input", it) }
     }
     
     androidx.activity.compose.BackHandler(enabled = editing) { cancelEdit() }

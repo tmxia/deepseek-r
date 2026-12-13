@@ -1,6 +1,9 @@
 package io.github.lijiahua1024.dsnative.ui.session
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.lijiahua1024.dsnative.api.systemPromptFor
 import io.github.lijiahua1024.dsnative.api.estimateRequestInputTokens
 import androidx.compose.animation.AnimatedVisibility
@@ -740,6 +743,54 @@ fun SessionView(
                             listState.scrollToItem(total - 1, Int.MAX_VALUE)
                         }
                     }
+                }
+            }
+            // 回前台 / 键盘收起稳定后，若仍处于贴底跟随意图，一次性补差贴底。
+            // 683d09c 把视口高度从跟随快照剔除以避免开合动画逐帧拽跳；这里只在事件
+            // 下降沿等两帧布局落定后补一次，不在动画过程中驱动。上滑接管（Held）、
+            // 本轮正文锁定、版本切换/折叠还原飞行窗、消息编辑态均不拽回。
+            val reflowLifecycleOwner = LocalLifecycleOwner.current
+            val reflowIme = WindowInsets.ime
+            val reflowKbOpen by remember(density, reflowIme) {
+                derivedStateOf { reflowIme.getBottom(density) > 0 }
+            }
+            var prevReflowKb by remember(session?.id) { mutableStateOf(reflowKbOpen) }
+            var reflowTick by remember(session?.id) { mutableStateOf(0) }
+            DisposableEffect(reflowLifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) reflowTick++
+                }
+                reflowLifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { reflowLifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+            LaunchedEffect(reflowKbOpen) {
+                if (prevReflowKb && !reflowKbOpen) reflowTick++
+                prevReflowKb = reflowKbOpen
+            }
+            LaunchedEffect(reflowTick) {
+                if (reflowTick == 0) return@LaunchedEffect
+                withFrameNanos { }
+                withFrameNanos { }
+                val reflowMsgs = curShown
+                if (reflowMsgs.isEmpty() || editTarget != null) return@LaunchedEffect
+                if (viewportMode != ViewportMode.Follow ||
+                    versionSwitchLock || restoreInFlight
+                ) return@LaunchedEffect
+                val reflowLast = reflowMsgs.lastOrNull() as? Message.Assistant
+                val answerLocked = reflowLast != null &&
+                    reflowLast.id == outgoingReplyId &&
+                    reflowLast.blocks.any { it is ReplyBlock.Text && it.text.isNotEmpty() }
+                if (answerLocked) return@LaunchedEffect
+                val reflowInfo = listState.layoutInfo
+                val reflowTotal = reflowInfo.totalItemsCount
+                val reflowLastVis = reflowInfo.visibleItemsInfo.lastOrNull()
+                if (reflowLastVis == null || reflowTotal == 0) return@LaunchedEffect
+                if (reflowLastVis.index == reflowTotal - 1) {
+                    val overflow = (reflowLastVis.offset + reflowLastVis.size -
+                        reflowInfo.viewportEndOffset) + reflowInfo.afterContentPadding
+                    if (overflow > 2) listState.dispatchRawDelta(overflow.toFloat())
+                } else if (nearBottom) {
+                    listState.scrollToItem(reflowTotal - 1, Int.MAX_VALUE)
                 }
             }
             // 末条消息 id 变化（发送 / 重生成 / 进入会话产生新末条）时重新定位。
