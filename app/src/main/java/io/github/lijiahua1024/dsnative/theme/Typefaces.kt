@@ -15,7 +15,8 @@ import io.github.lijiahua1024.dsnative.data.FontFamilyPreference
  * iOS 观感套装（三族均沿字重轴插值 +50，打包 450 / 550 / 750）：
  * - 西文/数字/半角标点：SF Pro 轮廓（取自 PingFang-SF 合并可变字体的拉丁部分，沿 wght 轴实例化）
  * - 简体中文：打包苹方衍生三档（可变轴实例化 + GB2312 子集），同字重排在西文之后回退命中
- * - 代码等宽：打包 SF Mono 三档（自建 wght 轴：兼容字形轴插值，不兼容字形就近回退官方静态轮廓）
+ * - 代码等宽：打包 SF Mono 三档（相邻官方静态档双档 CFF2 可变轴真插值 450/550/750；
+ *   个别轮廓拓扑冲突字形回退相邻官方静态轮廓）
  * 注：上述均为 Apple 专有字形衍生，版权风险由项目自行承担，见 assets/fonts/LICENSE-FONTS.txt。
  */
 private val iosBodyFamily = FontFamily(

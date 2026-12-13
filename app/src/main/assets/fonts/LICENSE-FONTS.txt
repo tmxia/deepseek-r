@@ -31,12 +31,14 @@ risk is borne entirely by this project; see the notice below.
 - Source: Apple SF Mono official static family (Light 300 / Regular 400 /
   Medium 500 / Semibold 600 / Bold 700 / Heavy 900; obtained via GitHub
   mirror supercomputra/SF-Mono-Font). SF Mono ships no public weight axis,
-  so a wght variation axis was built locally: CFF outlines were converted
-  to quadratic glyf outlines and a variable font was constructed with
-  fontTools varLib. Glyphs whose masters share a compatible outline are
-  interpolated on the axis; glyphs with incompatible master outlines fall
-  back to the nearest official static cut (550 <- Medium 500, 750 <-
-  Bold 700). Subsetted to Latin/Greek/Cyrillic and common code symbols.
+  so each cut was built from an adjacent static pair as a two-master CFF2
+  variation font with fontTools varLib, then instantiated on the wght axis
+  to 450 / 550 / 750: 450 between Regular 400 and Medium 500, 550 between
+  Medium 500 and Semibold 600, 750 between Bold 700 and Heavy 900. Glyphs
+  whose two masters share a compatible outline are interpolated on the axis;
+  the small number of topologically conflicting glyphs fall back to the
+  adjacent official static cut. Instances were subsetted to Latin/Greek/
+  Cyrillic and common code symbols, then converted to quadratic glyf TTF.
 
 =====================================================================
 Copyright and risk notice
