@@ -2199,7 +2199,7 @@ private fun simpleAstToAnnotatedString(node: LatexNode): AnnotatedString = build
 }
 
 /**
- * 渲染 emphasis（*斜体*）子节点：西文/拉丁字符走真正 italic；CJK 及全角字符保持直立正体。
+ * 渲染 emphasis（*斜体*）子节点：按正体直立渲染，不再叠加 italic。
  * 行内代码、加粗、链接等子节点维持各自既有样式，字号/颜色/字体继承正文。
  */
 private fun AnnotatedString.Builder.appendEmphasis(
@@ -2225,40 +2225,15 @@ private fun AnnotatedString.Builder.appendEmphasis(
     }
 }
 
-/** 普通文本先剥离 citation 占位，剩余文本按 ASCII 西文 / 非 ASCII(CJK) 分段叠加斜体。 */
+/** 普通文本先剥离 citation 占位；emphasis 统一直立正体渲染，不再叠加斜体。 */
 private fun AnnotatedString.Builder.appendEmphasisText(literal: String) {
     var pos = 0
     for (m in CITE_RE.findAll(literal)) {
-        if (m.range.first > pos) appendLatinAware(literal.substring(pos, m.range.first))
+        if (m.range.first > pos) append(breakBrTags(literal.substring(pos, m.range.first)))
         appendInlineContent("cite_" + m.groupValues[1], m.groupValues[1])
         pos = m.range.last + 1
     }
-    if (pos < literal.length) appendLatinAware(literal.substring(pos))
-}
-
-private fun AnnotatedString.Builder.appendLatinAware(text: String) {
-    if (text.isEmpty()) return
-    var buf = StringBuilder()
-    var ascii = text[0].code < 0x80
-    for (ch in text) {
-        val a = ch.code < 0x80
-        if (a != ascii) {
-            flushEmphasisSegment(buf, ascii)
-            buf.clear()
-            ascii = a
-        }
-        buf.append(ch)
-    }
-    flushEmphasisSegment(buf, ascii)
-}
-
-private fun AnnotatedString.Builder.flushEmphasisSegment(buf: StringBuilder, ascii: Boolean) {
-    if (buf.isEmpty()) return
-    if (ascii) {
-        withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(buf.toString()) }
-    } else {
-        append(buf.toString())
-    }
+    if (pos < literal.length) append(breakBrTags(literal.substring(pos)))
 }
 
 private fun inlineText(
@@ -2288,8 +2263,7 @@ private fun inlineText(
             is StrongEmphasis -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
                 append(inlineText(ch, c, uriHandler))
             }
-            // 斜体：西文/拉丁用真正 italic 字体；CJK 及全角字符没有斜体字形，保持直立正体，
-            // 不再做几何斜切。字号、颜色、字体均继承正文。
+            // emphasis 按正体渲染，不叠加斜体；字号、颜色、字体继承正文。
             is Emphasis -> appendEmphasis(ch, c, uriHandler)
             is Strikethrough -> withStyle(SpanStyle(
                 textDecoration = TextDecoration.LineThrough,
