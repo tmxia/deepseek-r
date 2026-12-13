@@ -90,6 +90,7 @@ private fun measureTextBox(
     fontSizeSp: Float,
     color: Color,
     measurer: TextMeasurer,
+    mono: FontFamily,
 ): MathBox {
     if (text.isEmpty()) return MathBox(0f, fontSizeSp * 0.4f, fontSizeSp * 0.2f) { _, _, _ -> }
     val textStyle = when (style) {
@@ -112,7 +113,7 @@ private fun measureTextBox(
             color = color,
         )
         MathTextStyle.MONO -> TextStyle(
-            fontFamily = FontFamily.Monospace,
+            fontFamily = mono,
             fontSize = (fontSizeSp * 0.92f).sp,
             color = color,
         )
@@ -145,6 +146,7 @@ private fun layoutAstNode(
     color: Color,
     measurer: TextMeasurer,
     density: Density,
+    mono: FontFamily,
     displayMode: Boolean = false,
 ): MathBox {
     val pxPerSp = with(density) { 1.sp.toPx() }
@@ -155,14 +157,14 @@ private fun layoutAstNode(
             val isBigOp = displayMode && node.style == MathTextStyle.OPERATOR &&
                 node.text in setOf("∑", "∏", "∐", "∫", "∬", "∭", "∮", "⋃", "⋂")
             val sz = if (isBigOp) fontSizeSp * 1.32f else fontSizeSp
-            measureTextBox(node.text, node.style, sz, color, measurer)
+            measureTextBox(node.text, node.style, sz, color, measurer, mono)
         }
         is LatexNode.Space -> {
             val w = max(0f, node.em * fontSizeSp * pxPerSp)
             MathBox(w, fontSizeSp * 0.4f * pxPerSp, fontSizeSp * 0.2f * pxPerSp) { _, _, _ -> }
         }
         is LatexNode.Seq -> {
-            val boxes = node.children.map { layoutAstNode(it, fontSizeSp, color, measurer, density, displayMode) }
+            val boxes = node.children.map { layoutAstNode(it, fontSizeSp, color, measurer, density, mono, displayMode) }
             if (boxes.isEmpty()) {
                 MathBox(0f, 0.4f * fontSizeSp * pxPerSp, 0.2f * fontSizeSp * pxPerSp) { _, _, _ -> }
             } else {
@@ -181,8 +183,8 @@ private fun layoutAstNode(
         is LatexNode.Frac -> {
             val subScale = if (displayMode) 0.84f else 0.74f
             val subSize = max(10f, fontSizeSp * subScale)
-            val num = layoutAstNode(node.num, subSize, color, measurer, density, displayMode)
-            val den = layoutAstNode(node.den, subSize, color, measurer, density, displayMode)
+            val num = layoutAstNode(node.num, subSize, color, measurer, density, mono, displayMode)
+            val den = layoutAstNode(node.den, subSize, color, measurer, density, mono, displayMode)
             val padX = (if (displayMode) 3.0f else 2.2f) * density.density
             val gap = (if (displayMode) 2.5f else 1.6f) * density.density
             val contentW = max(num.width, den.width) + padX * 2f
@@ -201,9 +203,9 @@ private fun layoutAstNode(
             }
         }
         is LatexNode.Root -> {
-            val body = layoutAstNode(node.body, fontSizeSp, color, measurer, density, displayMode)
+            val body = layoutAstNode(node.body, fontSizeSp, color, measurer, density, mono, displayMode)
             val idxSize = max(8.5f, fontSizeSp * 0.58f)
-            val idxBox = node.index?.let { layoutAstNode(it, idxSize, color, measurer, density) }
+            val idxBox = node.index?.let { layoutAstNode(it, idxSize, color, measurer, density, mono) }
             val topPad = 2.6f * density.density
             val tailPad = 2.0f * density.density
             val radicalW = max(7f * density.density, 0.48f * fontSizeSp * pxPerSp)
@@ -234,10 +236,10 @@ private fun layoutAstNode(
             }
         }
         is LatexNode.Script -> {
-            val base = layoutAstNode(node.base, fontSizeSp, color, measurer, density, displayMode)
+            val base = layoutAstNode(node.base, fontSizeSp, color, measurer, density, mono, displayMode)
             val scriptSize = max(9.5f, fontSizeSp * 0.68f)
-            val subBox = node.sub?.let { layoutAstNode(it, scriptSize, color, measurer, density) }
-            val supBox = node.sup?.let { layoutAstNode(it, scriptSize, color, measurer, density) }
+            val subBox = node.sub?.let { layoutAstNode(it, scriptSize, color, measurer, density, mono) }
+            val supBox = node.sup?.let { layoutAstNode(it, scriptSize, color, measurer, density, mono) }
             if (node.stackedLimits) {
                 val gap = 1.2f * density.density
                 val maxW = max(base.width, max(subBox?.width ?: 0f, supBox?.width ?: 0f))
@@ -269,7 +271,7 @@ private fun layoutAstNode(
             }
         }
         is LatexNode.Accent -> {
-            val body = layoutAstNode(node.body, fontSizeSp, color, measurer, density, displayMode)
+            val body = layoutAstNode(node.body, fontSizeSp, color, measurer, density, mono, displayMode)
             val gap = 1.6f * density.density
             val accentH = when (node.kind) {
                 MathAccentKind.BAR, MathAccentKind.OVERLINE, MathAccentKind.UNDERLINE -> 2.0f * density.density
@@ -333,7 +335,7 @@ private fun layoutAstNode(
             }
         }
         is LatexNode.Delimited -> {
-            val body = layoutAstNode(node.body, fontSizeSp, color, measurer, density, displayMode)
+            val body = layoutAstNode(node.body, fontSizeSp, color, measurer, density, mono, displayMode)
             val delimW = if (node.left.isEmpty() && node.right.isEmpty()) 0f else (if (displayMode) 6.5f else 5.5f) * density.density
             val lw = if (node.left.isEmpty()) 0f else delimW
             val rw = if (node.right.isEmpty()) 0f else delimW
@@ -349,7 +351,7 @@ private fun layoutAstNode(
         is LatexNode.Matrix -> {
             val cellSize = max(10f, fontSizeSp * 0.85f)
             val measuredRows = node.rows.map { row ->
-                row.map { cell -> layoutAstNode(cell, cellSize, color, measurer, density) }
+                row.map { cell -> layoutAstNode(cell, cellSize, color, measurer, density, mono) }
             }
             val cols = measuredRows.maxOfOrNull { it.size } ?: 0
             val colWidths = FloatArray(cols) { col ->
@@ -401,7 +403,7 @@ private fun layoutAstNode(
         is LatexNode.Colored -> {
             val fg = parseColorOrNull(node.color) ?: color
             val bg = parseColorOrNull(node.bgColor)
-            val body = layoutAstNode(node.body, fontSizeSp, fg, measurer, density, displayMode)
+            val body = layoutAstNode(node.body, fontSizeSp, fg, measurer, density, mono, displayMode)
             if (bg == null) body else {
                 val pad = 2f * density.density
                 MathBox(body.width + pad * 2, body.ascent + pad, body.descent + pad) { x, axisY, out ->
@@ -411,10 +413,10 @@ private fun layoutAstNode(
             }
         }
         is LatexNode.StackRel -> {
-            val base = layoutAstNode(node.base, fontSizeSp, color, measurer, density, displayMode)
+            val base = layoutAstNode(node.base, fontSizeSp, color, measurer, density, mono, displayMode)
             val subSize = max(9f, fontSizeSp * 0.65f)
-            val topBox = node.top?.let { layoutAstNode(it, subSize, color, measurer, density) }
-            val botBox = node.bottom?.let { layoutAstNode(it, subSize, color, measurer, density) }
+            val topBox = node.top?.let { layoutAstNode(it, subSize, color, measurer, density, mono) }
+            val botBox = node.bottom?.let { layoutAstNode(it, subSize, color, measurer, density, mono) }
             val gap = 1.2f * density.density
             val maxW = max(base.width, max(topBox?.width ?: 0f, botBox?.width ?: 0f))
             val asc = base.ascent + (topBox?.let { it.height + gap } ?: 0f)
@@ -434,10 +436,11 @@ internal fun measureInlineLatexFormula(
     color: Color,
     measurer: TextMeasurer,
     density: Density,
+    mono: FontFamily = FontFamily.Monospace,
     displayMode: Boolean = false,
 ): MeasuredLatexFormula {
     val ast = parseLatexInlineAst(tex)
-    val box = layoutAstNode(ast, fontSizeSp, color, measurer, density, displayMode)
+    val box = layoutAstNode(ast, fontSizeSp, color, measurer, density, mono, displayMode)
     val padX = (if (displayMode) 4f else 2f) * density.density
     val padY = (if (displayMode) 3f else 1f) * density.density
     val wPx = max(1f, box.width + padX * 2f)

@@ -761,9 +761,10 @@ private fun RenderBlock(
     blockPath: String = "",
     static: Boolean = false,
 ) {
+    val monoFamily = DsTheme.monoFamily
     when (node) {
         is Paragraph -> {
-            val annotated = remember(node, c.dark, uriHandler) { inlineText(node, c, uriHandler) }
+            val annotated = remember(node, c.dark, uriHandler) { inlineText(node, c, uriHandler, monoFamily) }
             if (DebugLog.enabled) {
                 val plain = nodePlainText(node)
                 val kids = buildString {
@@ -779,7 +780,7 @@ private fun RenderBlock(
             Box(Modifier.onSizeChanged {
                 if (DebugLog.enabled) FrameTrace.recordHeight("para", it.height, "len=${nodePlainText(node).length}")
             }) {
-                RenderParagraph(annotated, c, streaming, mathTokens)
+                RenderParagraph(annotated, c, streaming, mathTokens, monoFamily)
             }
         }
         is Heading -> {
@@ -789,9 +790,9 @@ private fun RenderBlock(
                 3 -> 18.sp to 28.sp
                 else -> 16.sp to 25.sp
             }
-            val hAnnotated = remember(node, c.dark, uriHandler) { inlineText(node, c, uriHandler) }
+            val hAnnotated = remember(node, c.dark, uriHandler) { inlineText(node, c, uriHandler, monoFamily) }
             val (hStr, hInline) = rememberInlineMathPrepared(
-                hAnnotated, c, mathTokens, fontSizeSp = size.value,
+                hAnnotated, c, mathTokens, fontSizeSp = size.value, mono = monoFamily,
             )
             Text(hStr, fontSize = size,
                 lineHeight = lh, fontWeight = FontWeight.SemiBold,
@@ -1171,11 +1172,12 @@ private fun RenderParagraph(
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
     streaming: Boolean,
     mathTokens: Map<Int, ExtractedMathToken>,
+    mono: FontFamily = FontFamily.Monospace,
 ) {
     // splitMath 内含两段正则全表扫描，纳入 remember：同一文本/数学令牌下重组不再重复扫描。
     val segs = remember(text, mathTokens) { splitMath(text, mathTokens) }
     if (segs.size == 1 && segs[0].second == null) {
-        ParagraphText(segs[0].first, c, mathTokens)
+        ParagraphText(segs[0].first, c, mathTokens, mono)
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1185,7 +1187,7 @@ private fun RenderParagraph(
                     val measurer = rememberTextMeasurer(cacheSize = 32)
                     val density = androidx.compose.ui.platform.LocalDensity.current
                     val measured = remember(fallbackTex, c.dark, density) {
-                        measureInlineLatexFormula(fallbackTex, 18f, c.labelPrimary, measurer, density)
+                        measureInlineLatexFormula(fallbackTex, 18f, c.labelPrimary, measurer, density, mono)
                     }
                     val fbScroll = rememberScrollState()
                     Box(
@@ -1199,7 +1201,7 @@ private fun RenderParagraph(
                     }
                 }
             } else if (str.text.isNotBlank() || segs.size == 1) {
-                ParagraphText(str, c, mathTokens)
+                ParagraphText(str, c, mathTokens, mono)
             }
         }
     }
@@ -1225,8 +1227,9 @@ private fun ParagraphText(
     str: AnnotatedString,
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
     mathTokens: Map<Int, ExtractedMathToken> = emptyMap(),
+    mono: FontFamily = FontFamily.Monospace,
 ) {
-    val (styled, mathInlineContent) = rememberInlineMathPrepared(str, c, mathTokens, fontSizeSp = 15f)
+    val (styled, mathInlineContent) = rememberInlineMathPrepared(str, c, mathTokens, fontSizeSp = 15f, mono = mono)
     dumpParagraphAnnotated(styled)
     val cite = citeContent(c)
     val inlineContent = remember(cite, mathInlineContent) {
@@ -1515,6 +1518,7 @@ private fun RenderTableGrid(
     mathTokens: Map<Int, ExtractedMathToken>,
     gridColor: Color,
 ) {
+    val monoFamily = DsTheme.monoFamily
     val headerBg = if (c.dark) c.markdownCodeBlock else Color(0xFFFAFAFA)
     val bodyBg = if (c.dark) c.bgBase else Color.White
     val tableScroll = rememberScrollState()
@@ -1607,13 +1611,14 @@ private fun RenderTableGrid(
                             IntrinsicHeightGuard {
                                 if (cell != null) {
                                     val cellAnnotated = remember(cell, c.dark, uriHandler) {
-                                        inlineText(cell, c, uriHandler)
+                                        inlineText(cell, c, uriHandler, monoFamily)
                                     }
                                     val (cellStr, cellInline) = rememberInlineMathPrepared(
                                         cellAnnotated,
                                         c,
                                         mathTokens,
                                         fontSizeSp = 13f,
+                                        mono = monoFamily,
                                     )
                                     Text(
                                         cellStr,
@@ -2112,6 +2117,7 @@ private fun rememberInlineMathPrepared(
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
     mathTokens: Map<Int, ExtractedMathToken>,
     fontSizeSp: Float,
+    mono: FontFamily = FontFamily.Monospace,
 ): Pair<AnnotatedString, Map<String, InlineTextContent>> {
     val plain = str.text
     if (!INLINE_TOKEN_REGEX.containsMatchIn(plain)) {
@@ -2132,9 +2138,9 @@ private fun rememberInlineMathPrepared(
                 if (tok != null) {
                     val ast = parseLatexInlineAst(tok.sanitizedTex)
                     if (!ast.hasComplexLayout()) {
-                        append(simpleAstToAnnotatedString(ast))
+                        append(simpleAstToAnnotatedString(ast, mono))
                     } else {
-                        val measured = measureInlineLatexFormula(tok.sanitizedTex, fontSizeSp, c.labelPrimary, measurer, density)
+                        val measured = measureInlineLatexFormula(tok.sanitizedTex, fontSizeSp, c.labelPrimary, measurer, density, mono)
                         val key = "dsm_${tok.id}"
                         appendInlineContent(key, tok.rawTex)
                         inlineMap[key] = InlineTextContent(
@@ -2160,7 +2166,10 @@ private fun rememberInlineMathPrepared(
     }
 }
 
-private fun simpleAstToAnnotatedString(node: LatexNode): AnnotatedString = buildAnnotatedString {
+private fun simpleAstToAnnotatedString(
+    node: LatexNode,
+    mono: FontFamily = FontFamily.Monospace,
+): AnnotatedString = buildAnnotatedString {
     fun emit(n: LatexNode) {
         when (n) {
             is LatexNode.Seq -> n.children.forEach(::emit)
@@ -2169,7 +2178,7 @@ private fun simpleAstToAnnotatedString(node: LatexNode): AnnotatedString = build
                 val style = when (n.style) {
                     MathTextStyle.MATH_ITALIC -> SpanStyle(fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic)
                     MathTextStyle.BOLD -> SpanStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
-                    MathTextStyle.MONO -> SpanStyle(fontFamily = FontFamily.Monospace)
+                    MathTextStyle.MONO -> SpanStyle(fontFamily = mono)
                     MathTextStyle.UPRIGHT, MathTextStyle.OPERATOR, MathTextStyle.BLACKBOARD, MathTextStyle.CALLIGRAPHIC ->
                         SpanStyle(fontFamily = FontFamily.Serif, fontStyle = FontStyle.Normal)
                 }
@@ -2179,12 +2188,12 @@ private fun simpleAstToAnnotatedString(node: LatexNode): AnnotatedString = build
                 emit(n.base)
                 n.sub?.let { sub ->
                     withStyle(SpanStyle(baselineShift = BaselineShift.Subscript, fontSize = 11.sp, fontFamily = FontFamily.Serif)) {
-                        append(simpleAstToAnnotatedString(sub))
+                        append(simpleAstToAnnotatedString(sub, mono))
                     }
                 }
                 n.sup?.let { sup ->
                     withStyle(SpanStyle(baselineShift = BaselineShift.Superscript, fontSize = 11.sp, fontFamily = FontFamily.Serif)) {
-                        append(simpleAstToAnnotatedString(sup))
+                        append(simpleAstToAnnotatedString(sup, mono))
                     }
                 }
             }
@@ -2208,6 +2217,7 @@ private fun AnnotatedString.Builder.appendEmphasis(
     node: Node,
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
     uriHandler: androidx.compose.ui.platform.UriHandler,
+    mono: FontFamily = FontFamily.Monospace,
 ) {
     var sub = node.firstChild
     while (sub != null) {
@@ -2217,11 +2227,11 @@ private fun AnnotatedString.Builder.appendEmphasis(
             // 叶子内联节点没有孩子，不能再当容器递归 inlineText（那样会遍历不到任何文本而把内容吞掉）；
             // 直接取其 literal，并沿用各自既有样式。容器节点（链接/加粗/嵌套斜体/删除线）才递归。
             is Code -> withStyle(
-                SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp, color = c.labelTertiary)
+                SpanStyle(fontFamily = mono, fontSize = 14.sp, color = c.labelTertiary)
             ) { append(sub.literal) }
             is Image -> append(sub.title ?: "[image]")
             is HtmlInline -> append(breakBrTags(sub.literal ?: ""))
-            else -> append(inlineText(sub, c, uriHandler))
+            else -> append(inlineText(sub, c, uriHandler, mono))
         }
         sub = sub.next
     }
@@ -2242,6 +2252,7 @@ private fun inlineText(
     node: Node,
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
     uriHandler: androidx.compose.ui.platform.UriHandler,
+    mono: FontFamily = FontFamily.Monospace,
 ): AnnotatedString = buildAnnotatedString {
     var ch = node.firstChild
     while (ch != null) {
@@ -2263,18 +2274,18 @@ private fun inlineText(
             is SoftLineBreak -> append('\n')
             is HardLineBreak -> append('\n')
             is StrongEmphasis -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
-                append(inlineText(ch, c, uriHandler))
+                append(inlineText(ch, c, uriHandler, mono))
             }
             // emphasis 按正体渲染，不叠加斜体；字号、颜色、字体继承正文。
-            is Emphasis -> appendEmphasis(ch, c, uriHandler)
+            is Emphasis -> appendEmphasis(ch, c, uriHandler, mono)
             is Strikethrough -> withStyle(SpanStyle(
                 textDecoration = TextDecoration.LineThrough,
             )) {
-                append(inlineText(ch, c, uriHandler))
+                append(inlineText(ch, c, uriHandler, mono))
             }
             is Code -> {
                 withStyle(
-                    SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp,
+                    SpanStyle(fontFamily = mono, fontSize = 14.sp,
                         color = c.labelTertiary),
                 ) { append(ch.literal) }
             }
@@ -2285,7 +2296,7 @@ private fun inlineText(
                         url,
                         TextLinkStyles(style = SpanStyle(color = c.brandText)),
                     ) { uriHandler.openUri(url) },
-                ) { append(inlineText(ch, c, uriHandler)) }
+                ) { append(inlineText(ch, c, uriHandler, mono)) }
             }
             is Image -> append(ch.title ?: "[image]")
             is HtmlInline -> append(breakBrTags(ch.literal ?: ""))
@@ -2293,7 +2304,7 @@ private fun inlineText(
                 if (ch is CustomNode || ch.firstChild == null) {
                     append(ch.toString())
                 } else {
-                    append(inlineText(ch, c, uriHandler))
+                    append(inlineText(ch, c, uriHandler, mono))
                 }
             }
         }

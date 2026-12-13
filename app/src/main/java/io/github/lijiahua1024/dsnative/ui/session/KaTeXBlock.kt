@@ -37,6 +37,7 @@ fun KaTeXMath(
         return
     }
     val density = LocalDensity.current
+    val monoFamily = io.github.lijiahua1024.dsnative.theme.DsTheme.monoFamily
     val measurer = rememberTextMeasurer()
     val rows = remember(raw) { splitTopLevelDisplayRows(sanitizeLatexDialect(raw)) }
     // 流式期跳过公式排版测量：raw 每帧变化会反复重跑 measureInlineLatexFormula，
@@ -51,6 +52,7 @@ fun KaTeXMath(
                     color = c.labelPrimary,
                     measurer = measurer,
                     density = density,
+                    mono = monoFamily,
                     displayMode = true,
                 )
             }
