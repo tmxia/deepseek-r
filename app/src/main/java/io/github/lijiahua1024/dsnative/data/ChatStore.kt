@@ -543,6 +543,9 @@ class ChatStore(
     private val _focusComposerRequests = MutableStateFlow(0)
     val focusComposerRequests: StateFlow<Int> = _focusComposerRequests
 
+    private val _clearComposerRequests = MutableStateFlow(0)
+    val clearComposerRequests: StateFlow<Int> = _clearComposerRequests
+
     // 最近一次由用户主动发起（发送提问 / 重新生成 / 编辑重发）产生的回复消息 id；
     // 会话视图据此区分“主动发起新一轮”与“进入/切换历史会话”，决定定位到提问处还是回到底部。
     private val _outgoingReplyId = MutableStateFlow<String?>(null)
@@ -752,6 +755,10 @@ class ChatStore(
 
     fun requestFocusComposer() {
         _focusComposerRequests.value += 1
+    }
+
+    fun requestClearComposer() {
+        _clearComposerRequests.value += 1
     }
 
     fun selectSession(id: String) {

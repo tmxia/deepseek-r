@@ -298,6 +298,15 @@ fun ChatInput(
                 .exceptionOrNull()?.let { DebugLog.exception("input", it) }
         }
     }
+    val clearRequests by chatStore.clearComposerRequests.collectAsState()
+    LaunchedEffect(clearRequests) {
+        if (clearRequests > 0) {
+            if (VoiceInput.enabled.value) VoiceInput.enabled.value = false
+            showAttachments = false
+            runCatching { composerClearFocus("blankTap") }
+                .exceptionOrNull()?.let { DebugLog.exception("input", it) }
+        }
+    }
     var cameraFile by remember { mutableStateOf<java.io.File?>(null) }
     val takePicture = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.TakePicture()

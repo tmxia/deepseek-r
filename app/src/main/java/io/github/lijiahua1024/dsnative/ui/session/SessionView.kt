@@ -530,10 +530,11 @@ fun SessionView(
             }
             Box(Modifier.weight(1f).fillMaxWidth()
                 .clickable(
-                    enabled = editTarget != null,
                     indication = null,
                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                ) { exitEdit() }) {
+                ) {
+                    if (editTarget != null) exitEdit() else chatStore.requestClearComposer()
+                }) {
             // 最新一轮判定基准只算一次，避免每个条目组合都整表扫描 visible。
             val lastUserIdx = visible.indexOfLast { it is Message.User }
             // 列表只承载 shown；条目内的一切下标都要换算回 visible 的绝对坐标
