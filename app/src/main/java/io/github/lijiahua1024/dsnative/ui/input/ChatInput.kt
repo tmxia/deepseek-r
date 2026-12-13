@@ -387,10 +387,10 @@ fun ChatInput(
                         "focused=$focused editing=$editing viewFocused=${e?.isFocused} " +
                         "kb=$keyboardOpen textLen=${text.length} " +
                         "attached=${e?.isAttachedToWindow} cursor=${e?.isCursorVisible} win=$winFocus winThis=$winThis accepting=${imm.isAcceptingText()}")
-                    // 官方输入链前后台零生命周期干预：焦点与输入连接由框架在正确 focusable
-                    // 配置下自动保留重连。此处仅作弱补偿——离开前曾聚焦、回前台后原生 View 焦
-                    // 确被系统断开（!isFocused）时，延迟一帧补取焦并关联输入法；框架已交还
-                    // 焦点则不干预，不做无条件 restartInput，避免与框架重连竞争。
+                    // 对齐官方输入链：前后台零生命周期干预，焦点与输入连接完全交框架自动保留重连，
+                    // 不在 resume 后补 requestFocus/showSoftInput——补偿落在框架焦点/连接重连
+                    // 窗口期易误判，二次拉起键盘、重设焦点会与框架竞争，造成光标/键盘二次弹收、
+                    // 卡片二次上抬的跳闪。250ms 后仅观测焦点/连接状态，不做任何取焦干预。
                     if (focused && e != null) {
                         inputScope.launch {
                             kotlinx.coroutines.delay(250)
@@ -399,11 +399,6 @@ fun ChatInput(
                             DebugLog.log("input", "resume-lag viewFocused=${v?.isFocused} " +
                                 "attached=${v?.isAttachedToWindow} cursor=${v?.isCursorVisible} " +
                                 "winThis=${af === v} accepting=${imm.isAcceptingText()}")
-                            if (focused && v != null && !v.isFocused) {
-                                v.requestFocus()
-                                imm.showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-                                DebugLog.log("input", "refocus after resume viewFocused=${v.isFocused}")
-                            }
                         }
                     }
                 }
