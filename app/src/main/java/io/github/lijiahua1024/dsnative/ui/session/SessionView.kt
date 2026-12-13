@@ -464,6 +464,25 @@ fun SessionView(
                 }
             }
         }
+        // 临时定位（验证后撤回）：收/弹键盘前后列表滚动位置与视口尺寸，定性“窗口上移”
+        // 是列表被主动滚动，还是仅视口高度变化引起的布局重排。
+        val diagIme = WindowInsets.ime
+        val diagDensity = LocalDensity.current
+        LaunchedEffect(Unit) {
+            snapshotFlow {
+                val imePx = diagIme.getBottom(diagDensity)
+                (imePx > 0) to imePx
+            }.collect { (open, imePx) ->
+                val i0 = listState.layoutInfo
+                DebugLog.log("kbLayout", "open=$open ime=$imePx before idx=${listState.firstVisibleItemIndex} " +
+                    "off=${listState.firstVisibleItemScrollOffset} end=${i0.viewportEndOffset} vp=${i0.viewportSize.height}")
+                withFrameNanos { }
+                withFrameNanos { }
+                val i1 = listState.layoutInfo
+                DebugLog.log("kbLayout", "open=$open ime=$imePx after  idx=${listState.firstVisibleItemIndex} " +
+                    "off=${listState.firstVisibleItemScrollOffset} end=${i1.viewportEndOffset} vp=${i1.viewportSize.height}")
+            }
+        }
         if (visible.isEmpty()) {
             Welcome(
                 Modifier.weight(1f),
