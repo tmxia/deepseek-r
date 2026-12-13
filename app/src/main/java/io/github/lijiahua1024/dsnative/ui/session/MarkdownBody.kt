@@ -763,6 +763,18 @@ private fun RenderBlock(
     when (node) {
         is Paragraph -> {
             val annotated = remember(node, c.dark, uriHandler) { inlineText(node, c, uriHandler) }
+            if (DebugLog.enabled) {
+                val plain = nodePlainText(node)
+                val kids = buildString {
+                    var k: Node? = node.firstChild
+                    while (k != null) {
+                        val lit = (k as? CText)?.literal ?: (k as? Code)?.literal
+                        append(k.javaClass.simpleName).append(':').append(lit?.take(24)).append('|')
+                        k = k.next
+                    }
+                }
+                DebugLog.logDebug("paraNode", "plain=[$plain] ann=[${annotated.text.take(80)}] kids=[$kids]")
+            }
             Box(Modifier.onSizeChanged {
                 FrameTrace.recordHeight("para", it.height, "len=${nodePlainText(node).length}")
             }) {
@@ -1198,7 +1210,7 @@ private fun RenderParagraph(
 private fun dumpParagraphAnnotated(a: AnnotatedString) {
     val spans = a.spanStyles.joinToString(";") { r ->
         val s = r.item
-        "[${r.start}-${r.end}]c=${s.color}fam=${s.fontFamily}w=${s.fontWeight}"
+        "[${r.start}-${r.end}]c=${s.color}fam=${s.fontFamily}w=${s.fontWeight}it=${s.fontStyle}dec=${s.textDecoration}"
     }
     io.github.lijiahua1024.dsnative.data.DebugLog.logDebug(
         "para",
