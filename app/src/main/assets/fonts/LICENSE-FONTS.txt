@@ -16,6 +16,21 @@ risk is borne entirely by this project; see the notice below.
   Plangothic and other sources.
 
 =====================================================================
+1b. Merged body cut for the native input field  (body_regular.ttf)
+=====================================================================
+- Weight: wght 450 (regular) only; the input field carries no bold/italic.
+- Source: the same PingFang-SF merged VF 450 static instance, subsetted in a
+  single cut to the combined body character set: Latin/Greek/Cyrillic,
+  punctuation, arrows, mathematical and technical symbols, plus GB2312 hanzi
+  and common CJK punctuation.
+- Reason: the native EditText bridge runs on the Android Typeface API; on
+  minSdk 23 there is no API 29+ CustomFallbackBuilder multi-font fallback
+  chain, so unlike the Compose body family it cannot carry two cuts and fall
+  back by missing glyph. One merged cut lets both Latin/digits and CJK hit
+  bundled outlines; rare/extended characters still fall back to the system
+  font.
+
+=====================================================================
 2. SF Pro-derived Latin cuts  (sfpro_regular / medium / bold .ttf)
 =====================================================================
 - Weights: wght 450 / 550 / 750.

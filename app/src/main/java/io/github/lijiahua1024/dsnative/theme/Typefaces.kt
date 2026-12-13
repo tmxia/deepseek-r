@@ -48,16 +48,17 @@ fun monoFontFamily(pref: FontFamilyPreference): FontFamily =
 
 /**
  * 原生输入框（EditText 桥接）使用的正文 Typeface。
- * 取打包苹方中文正文档（轴值 450）；缺字形（西文、希腊、生僻字等）由系统 Paint 自动回退。
+ * 取打包中西文合并正文档（`body_regular`，轴值 450）：同一枚内同时含西文/数字/希腊
+ * （SF Pro 轮廓）与简体中文（苹方轮廓）。原生 Typeface 在 minSdk23 下没有 29+
+ * CustomFallbackBuilder 多字体回退链，无法像 Compose 族那样挂两枚按缺字回退，故用合并枚
+ * 让西文与中文都命中打包轮廓；仍缺的生僻字/扩展字形由系统 Paint 自动回退。
  * 返回 null 时调用方使用 Typeface.DEFAULT。
- * 注：29+ 的 CustomFallbackBuilder 自定义回退链在当前编译 stub 下不可用，
- * 原生输入框字族一致性列入真机复核。
  */
 @Composable
 fun bodyTypeface(pref: FontFamilyPreference): Typeface? {
     if (pref != FontFamilyPreference.IOS) return null
     val ctx = LocalContext.current
     return remember(pref) {
-        runCatching { ResourcesCompat.getFont(ctx, R.font.pf_sc_regular) }.getOrNull()
+        runCatching { ResourcesCompat.getFont(ctx, R.font.body_regular) }.getOrNull()
     }
 }

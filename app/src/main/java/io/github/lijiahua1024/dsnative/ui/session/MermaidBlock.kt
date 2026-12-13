@@ -80,6 +80,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -92,6 +93,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.lijiahua1024.dsnative.R
 import io.github.lijiahua1024.dsnative.data.FrameTrace
+import io.github.lijiahua1024.dsnative.theme.DsTheme
 import io.github.lijiahua1024.dsnative.theme.DsColors
 import io.github.lijiahua1024.dsnative.theme.Strings
 import io.github.lijiahua1024.dsnative.ui.excludeFromDrawerGesture
@@ -161,14 +163,15 @@ fun MermaidCodeBlock(
     val actionTint = if (c.dark) c.labelSecondary else Color(0xFF888A90)
 
     val cardPalette = remember(c.dark) { mermaidPalette(dark = c.dark) }
-    val measuredLayout = remember(parsed, streaming, cardPalette, density.density, density.fontScale) {
+    val bodyFamily = DsTheme.fontFamily
+    val measuredLayout = remember(parsed, streaming, cardPalette, density.density, density.fontScale, bodyFamily) {
         // 流式期不跑图表布局测量：残片尚在生长，逐帧 layout 排版（节点文字测量 + 坐标计算）
         // 属无谓主线程开销；直接置 null 走加载占位，待落定（streaming=false）后再布局出图。
         if (streaming) {
             null
         } else {
             val t0 = System.nanoTime()
-            val l = parsed?.let { layoutMermaidDiagram(it, cardPalette, measurer, density) }
+            val l = parsed?.let { layoutMermaidDiagram(it, cardPalette, measurer, density, bodyFamily) }
             FrameTrace.record("mermaidLayout", System.nanoTime() - t0)
             l
         }
@@ -187,7 +190,7 @@ fun MermaidCodeBlock(
         val exportDensity = Density(3f, 1f)
         val exportPalette = mermaidPalette(dark = false)
         val exportMeasurer = TextMeasurer(fontFamilyResolver, exportDensity, LayoutDirection.Ltr)
-        val exportLayout = layoutMermaidDiagram(diagram, exportPalette, exportMeasurer, exportDensity)
+        val exportLayout = layoutMermaidDiagram(diagram, exportPalette, exportMeasurer, exportDensity, bodyFamily)
         val ok = renderAndSaveMermaidPng(context, exportLayout, exportDensity, Color.White)
         DsToast.show(Strings.get(if (ok) "androidImageSaved" else "androidImageSaveFailed"))
     }
@@ -423,8 +426,9 @@ internal fun MermaidFullscreenPage(
     val measurer = rememberTextMeasurer()
     val palette = remember { mermaidPalette(dark = false) }
     val diagram = remember(raw, lang) { parseMermaidCached(raw, lang) }
-    val layout = remember(diagram, density.density, density.fontScale) {
-        diagram?.let { layoutMermaidDiagram(it, palette, measurer, density) }
+    val bodyFamily = DsTheme.fontFamily
+    val layout = remember(diagram, density.density, density.fontScale, bodyFamily) {
+        diagram?.let { layoutMermaidDiagram(it, palette, measurer, density, bodyFamily) }
     }
     if (diagram == null || layout == null) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.85f)))
@@ -439,7 +443,7 @@ internal fun MermaidFullscreenPage(
         val exportDensity = Density(3f, 1f)
         val exportPalette = mermaidPalette(dark = false)
         val exportMeasurer = TextMeasurer(fontFamilyResolver, exportDensity, LayoutDirection.Ltr)
-        val exportLayout = layoutMermaidDiagram(d, exportPalette, exportMeasurer, exportDensity)
+        val exportLayout = layoutMermaidDiagram(d, exportPalette, exportMeasurer, exportDensity, bodyFamily)
         val ok = renderAndSaveMermaidPng(context, exportLayout, exportDensity, Color.White)
         DsToast.show(Strings.get(if (ok) "androidImageSaved" else "androidImageSaveFailed"))
     }
@@ -1347,11 +1351,12 @@ private fun layoutMermaidDiagram(
     palette: MermaidPalette,
     measurer: TextMeasurer,
     density: Density,
+    fontFamily: FontFamily,
 ): MeasuredMermaidDiagram = when (diagram) {
-    is MermaidDiagram.Flowchart -> layoutFlowchart(diagram, palette, measurer, density)
-    is MermaidDiagram.Sequence -> layoutSequence(diagram, palette, measurer, density)
-    is MermaidDiagram.Pie -> layoutPie(diagram, palette, measurer, density)
-    is MermaidDiagram.XyChart -> layoutXyChart(diagram, palette, measurer, density)
+    is MermaidDiagram.Flowchart -> layoutFlowchart(diagram, palette, measurer, density, fontFamily)
+    is MermaidDiagram.Sequence -> layoutSequence(diagram, palette, measurer, density, fontFamily)
+    is MermaidDiagram.Pie -> layoutPie(diagram, palette, measurer, density, fontFamily)
+    is MermaidDiagram.XyChart -> layoutXyChart(diagram, palette, measurer, density, fontFamily)
 }
 
 private fun layoutFlowchart(
@@ -1359,12 +1364,13 @@ private fun layoutFlowchart(
     p: MermaidPalette,
     measurer: TextMeasurer,
     density: Density,
+    fontFamily: FontFamily,
 ): MeasuredMermaidDiagram {
     val d = density.density
     val pxPerSp = d * density.fontScale
-    val textStyle = TextStyle(color = p.text, fontSize = 14.sp, lineHeight = 18.sp)
-    val edgeTextStyle = TextStyle(color = p.text, fontSize = 12.sp, lineHeight = 15.sp)
-    val clusterTitleStyle = TextStyle(color = p.clusterText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    val textStyle = TextStyle(color = p.text, fontSize = 14.sp, lineHeight = 18.sp, fontFamily = fontFamily)
+    val edgeTextStyle = TextStyle(color = p.text, fontSize = 12.sp, lineHeight = 15.sp, fontFamily = fontFamily)
+    val clusterTitleStyle = TextStyle(color = p.clusterText, fontSize = 13.sp, fontWeight = FontWeight.Medium, fontFamily = fontFamily)
 
     
     val textLayouts = HashMap<String, TextLayoutResult>()
@@ -1809,10 +1815,11 @@ private fun layoutSequence(
     p: MermaidPalette,
     measurer: TextMeasurer,
     density: Density,
+    fontFamily: FontFamily,
 ): MeasuredMermaidDiagram {
     val d = density.density
-    val actorStyle = TextStyle(color = p.text, fontSize = 13.5f.sp, fontWeight = FontWeight.Medium)
-    val msgStyle = TextStyle(color = p.text, fontSize = 12.5f.sp)
+    val actorStyle = TextStyle(color = p.text, fontSize = 13.5f.sp, fontWeight = FontWeight.Medium, fontFamily = fontFamily)
+    val msgStyle = TextStyle(color = p.text, fontSize = 12.5f.sp, fontFamily = fontFamily)
     val pad = 16f * d
     val actorLayouts = seq.participants.map {
         measurer.measure(AnnotatedString(it.label), style = actorStyle, constraints = Constraints(maxWidth = (120f * d).roundToInt()))
@@ -1923,6 +1930,7 @@ private fun layoutPie(
     p: MermaidPalette,
     measurer: TextMeasurer,
     density: Density,
+    fontFamily: FontFamily,
 ): MeasuredMermaidDiagram {
     val d = density.density
     val colors = listOf(
@@ -1936,7 +1944,7 @@ private fun layoutPie(
     val total = pie.slices.sumOf { it.value.toDouble() }.toFloat().coerceAtLeast(1f)
     val legendLayouts = pie.slices.map { s ->
         val pct = ((s.value / total) * 100f).roundToInt()
-        measurer.measure(AnnotatedString("${s.label} ($pct%)"), TextStyle(color = p.text, fontSize = 12.5f.sp))
+        measurer.measure(AnnotatedString("${s.label} ($pct%)"), TextStyle(color = p.text, fontSize = 12.5f.sp, fontFamily = fontFamily))
     }
     val pad = 16f * d
     val radius = 78f * d
@@ -1948,7 +1956,7 @@ private fun layoutPie(
     val titleLayout = pie.title?.let {
         measurer.measure(
             AnnotatedString(it),
-            TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+            TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = fontFamily),
             constraints = Constraints(maxWidth = bodyW.roundToInt()),
         )
     }
@@ -2005,6 +2013,7 @@ private fun layoutXyChart(
     p: MermaidPalette,
     measurer: TextMeasurer,
     density: Density,
+    fontFamily: FontFamily,
 ): MeasuredMermaidDiagram {
     val d = density.density
     val pad = 16f * d
@@ -2032,9 +2041,9 @@ private fun layoutXyChart(
     }
     val span = (yMax - yMin).coerceAtLeast(0.0001f)
 
-    val titleStyle = TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-    val axisStyle = TextStyle(color = p.edge, fontSize = 11.sp)
-    val labelStyle = TextStyle(color = p.text, fontSize = 11.sp)
+    val titleStyle = TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = fontFamily)
+    val axisStyle = TextStyle(color = p.edge, fontSize = 11.sp, fontFamily = fontFamily)
+    val labelStyle = TextStyle(color = p.text, fontSize = 11.sp, fontFamily = fontFamily)
 
     val labelLayouts = labels.map { lab ->
         measurer.measure(AnnotatedString(lab), labelStyle)

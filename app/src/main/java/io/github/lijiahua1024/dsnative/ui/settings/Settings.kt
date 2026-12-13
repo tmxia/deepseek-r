@@ -113,7 +113,7 @@ fun ApiKeyScreen(settings: SettingsStore) {
                 value = key, onValueChange = { key = it; error = null },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
-                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = c.labelPrimary),
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = c.labelPrimary, fontFamily = DsTheme.fontFamily),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(c.brandPrimary),
                 modifier = Modifier.fillMaxWidth(),
                 decorationBox = { inner ->
@@ -951,7 +951,7 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
                 value = draftName,
                 onValueChange = { if (it.length <= 40) draftName = it },
                 singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = c.labelPrimary),
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = c.labelPrimary, fontFamily = DsTheme.fontFamily),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(c.brandPrimary),
                 modifier = Modifier.weight(1f),
                 decorationBox = { inner ->
@@ -993,7 +993,7 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
                         onValueChange = { value = it; error = null },
                         singleLine = true,
                         enabled = !verifying,
-                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = c.labelPrimary),
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = c.labelPrimary, fontFamily = DsTheme.fontFamily),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(c.brandPrimary),
                         modifier = Modifier.weight(1f),
                         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
@@ -1080,7 +1080,7 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
                     value = draftModel,
                     onValueChange = { draftModel = it; testError = null; testOkMs = null },
                     singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = c.labelPrimary),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = c.labelPrimary, fontFamily = DsTheme.fontFamily),
                     cursorBrush = androidx.compose.ui.graphics.SolidColor(c.brandPrimary),
                     modifier = Modifier.weight(1f),
                     decorationBox = { inner ->
@@ -1120,7 +1120,7 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
                         value = draftOrigin,
                         onValueChange = { draftOrigin = it; testError = null; testOkMs = null },
                         singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = c.labelPrimary),
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = c.labelPrimary, fontFamily = DsTheme.fontFamily),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(c.brandPrimary),
                         modifier = Modifier.weight(1f),
                         decorationBox = { inner ->
@@ -2492,7 +2492,7 @@ private fun MemoryDialog(onDismiss: () -> Unit) {
                     value = draft,
                     onValueChange = { if (it.length <= 500) draft = it },
                     singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = c.labelPrimary),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = c.labelPrimary, fontFamily = DsTheme.fontFamily),
                     cursorBrush = androidx.compose.ui.graphics.SolidColor(c.brandPrimary),
                     modifier = Modifier.weight(1f),
                     decorationBox = { inner ->
@@ -2649,7 +2649,7 @@ private fun MemoryRoleEditorDialog(
                 onValueChange = { if (it.length <= 500) text = it },
                 minLines = 2,
                 maxLines = 4,
-                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, color = c.labelPrimary),
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, color = c.labelPrimary, fontFamily = DsTheme.fontFamily),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(c.brandPrimary),
                 modifier = Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
@@ -2983,7 +2983,7 @@ private fun RoleEditDialog(
                 value = name,
                 onValueChange = { if (it.length <= RoleStore.MAX_NAME_LENGTH) name = it },
                 singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, color = c.labelPrimary),
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, color = c.labelPrimary, fontFamily = DsTheme.fontFamily),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(c.brandPrimary),
                 modifier = Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp)).background(rowBg).padding(12.dp),
@@ -3003,7 +3003,7 @@ private fun RoleEditDialog(
                 onValueChange = { if (it.length <= RoleStore.MAX_DIRECTIVE_LENGTH) directive = it },
                 minLines = 3,
                 maxLines = 6,
-                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, color = c.labelPrimary),
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, color = c.labelPrimary, fontFamily = DsTheme.fontFamily),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(c.brandPrimary),
                 modifier = Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp)).background(rowBg).padding(12.dp),

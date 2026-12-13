@@ -276,7 +276,7 @@ fun Sider(
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                             capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
                             imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = c.labelPrimary),
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = c.labelPrimary, fontFamily = DsTheme.fontFamily),
                         modifier = Modifier.fillMaxSize().onFocusChanged { st ->
                             if (st.isFocused && !isWideLayout && !searchExpanded) {
                                 onSearchExpandedChange(true)
