@@ -1,6 +1,9 @@
 package io.github.lijiahua1024.dsnative.ui.input
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.annotation.SuppressLint
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
@@ -340,9 +343,30 @@ fun ChatInput(
     val keyboardOpen by remember(density, imeInsets) {
         derivedStateOf { imeInsets.getBottom(density) > 0 }
     }
+    // 前后台标记：后台切换时 IME 断开、insets 回落，不属于用户主动收键盘，不清焦。
+    // 对齐官方 Compose BasicTextField：焦点在生命周期内保留，不在 onPause 路径
+    // clearFocus；回前台也不主动 requestFocus / 弹键盘，键盘重现交给系统与点击。
+    val inputLifecycleOwner = LocalLifecycleOwner.current
+    var inBackground by remember { mutableStateOf(false) }
+    DisposableEffect(inputLifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> inBackground = true
+                Lifecycle.Event.ON_RESUME -> {
+                    inBackground = false
+                    val e = editTextRef.value
+                    DebugLog.logDebug("input", "resume focused=$focused editing=$editing " +
+                        "viewFocused=${e?.isFocused} kb=$keyboardOpen")
+                }
+                else -> {}
+            }
+        }
+        inputLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { inputLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var previousKeyboardOpen by remember { mutableStateOf(false) }
     LaunchedEffect(keyboardOpen) {
-        if (previousKeyboardOpen && !keyboardOpen && focused) composerClearFocus()
+        if (previousKeyboardOpen && !keyboardOpen && focused && !inBackground) composerClearFocus()
         previousKeyboardOpen = keyboardOpen
     }
     val cardShape = InputCardShape
