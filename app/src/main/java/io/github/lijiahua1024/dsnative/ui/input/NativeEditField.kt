@@ -123,9 +123,16 @@ internal fun NativeEditField(
             if (edit != null) {
                 externalText.value = text
                 val current = edit.text
+                // 原生正处于输入法组合（composing）中间态时，外部值与原生的差异来自 IME 逐
+                // 击键本身，并非 Compose 主动变更。此时跳过回填：回前台重组或草稿流回灌空值
+                // 时，避免 clearComposingText + setText 把尚未上屏的拼音组合清空且不恢复。
+                // 对齐官方 z63.c：仅在非编辑回环的情况下才把外部文本写回原生框。
+                val hasComposing = current.getSpans(0, current.length, Any::class.java)
+                    .any { current.getSpanFlags(it) and android.text.Spanned.SPAN_COMPOSING != 0 }
                 // 先比长度：不等直接判定需回填，省掉整段长文本 toString 拷贝；等长才逐字比较，
                 // 与原 toString().equals(text) 结果完全等价。
-                if (current.length != text.length || current.toString() != text) {
+                if (!hasComposing &&
+                    (current.length != text.length || current.toString() != text)) {
                     edit.clearComposingText()
                     edit.setText(text)
                     if (text.isNotEmpty()) edit.setSelection(text.length)
