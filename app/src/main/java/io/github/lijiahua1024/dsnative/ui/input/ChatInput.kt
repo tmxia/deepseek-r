@@ -290,21 +290,32 @@ fun ChatInput(
         }
     }
     val focusRequests by chatStore.focusComposerRequests.collectAsState()
+    // 请求计数流是 StateFlow（带 replay）：输入框重新进入组合（切层/组件重建）时会拿到
+    // 历史计数，初始基线不是新事件，不能据此取焦弹键盘。记录已处理基线，仅计数真正
+    // 自增后才响应，避免打开历史会话误弹键盘。
+    val focusHandled = remember { mutableStateOf(focusRequests) }
     LaunchedEffect(focusRequests) {
-        if (focusRequests > 0) {
-            if (VoiceInput.enabled.value) VoiceInput.enabled.value = false
-            showAttachments = false
-            runCatching { composerRequestFocus() }
-                .exceptionOrNull()?.let { DebugLog.exception("input", it) }
+        if (focusRequests != focusHandled.value) {
+            focusHandled.value = focusRequests
+            if (focusRequests > 0) {
+                if (VoiceInput.enabled.value) VoiceInput.enabled.value = false
+                showAttachments = false
+                runCatching { composerRequestFocus() }
+                    .exceptionOrNull()?.let { DebugLog.exception("input", it) }
+            }
         }
     }
     val clearRequests by chatStore.clearComposerRequests.collectAsState()
+    val clearHandled = remember { mutableStateOf(clearRequests) }
     LaunchedEffect(clearRequests) {
-        if (clearRequests > 0) {
-            if (VoiceInput.enabled.value) VoiceInput.enabled.value = false
-            showAttachments = false
-            runCatching { composerClearFocus("blankTap") }
-                .exceptionOrNull()?.let { DebugLog.exception("input", it) }
+        if (clearRequests != clearHandled.value) {
+            clearHandled.value = clearRequests
+            if (clearRequests > 0) {
+                if (VoiceInput.enabled.value) VoiceInput.enabled.value = false
+                showAttachments = false
+                runCatching { composerClearFocus("blankTap") }
+                    .exceptionOrNull()?.let { DebugLog.exception("input", it) }
+            }
         }
     }
     var cameraFile by remember { mutableStateOf<java.io.File?>(null) }
