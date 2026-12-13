@@ -1,7 +1,6 @@
-Font Software bundled with this app (res/font/*.ttf) is licensed under the
-SIL Open Font License, Version 1.1 (OFL-1.1). The bundled fonts are open-source
-substitutes with an iOS look; no Apple-proprietary font (PingFang, SF Pro,
-New York, SF Mono) is included.
+The following bundled font is licensed under the SIL Open Font License,
+Version 1.1 (OFL-1.1). The PingFang-derived CJK cuts are NOT OFL; see
+LICENSE-FONTS.txt for their copyright and risk notice.
 
 Reserved Font Names and copyright notices:
 

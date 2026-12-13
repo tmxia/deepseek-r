@@ -332,7 +332,7 @@ object Strings {
             "fontFamilySystem" -> pick("系统默认", "System default")
             "fontFamilySystemDesc" -> pick("使用设备自带字体", "Use the device default font")
             "fontFamilyIos" -> pick("iOS 观感", "iOS look")
-            "fontFamilyIosDesc" -> pick("Onest · 系统默认", "Onest · System default")
+            "fontFamilyIosDesc" -> pick("Onest 西文 · 苹方中文", "Onest latin · PingFang CJK")
             "fontFamilyPreviewBody" -> pick("The quick brown fox jumps over 敏捷的棕色狐狸 12345", "The quick brown fox jumps over 敏捷的棕色狐狸 12345")
             "exportFailed" -> pick("导出失败，请稍后重试", "Export failed. Please try again.")
             "debugLogTitle" -> pick("调试日志", "Debug log")

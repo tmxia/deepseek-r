@@ -1,0 +1,30 @@
+PingFang-derived CJK cuts bundled with this app (res/font/pf_sc_*.ttf):
+
+- pf_sc_regular.ttf  (wght 450, body)
+- pf_sc_medium.ttf   (wght 550, emphasis)
+- pf_sc_bold.ttf     (wght 750, bold)
+
+Source and composition:
+- These cuts were instantiated from the third-party merged variable font
+  "PingFang SF" (GitHub: Juwan-Hwang/PingFang-SF), pinning the `wdth` axis
+  to 100 and the `wght` axis to 450 / 550 / 750 respectively, then subsetted
+  to GB2312 hanzi and common CJK punctuation. Half-width Latin letters and
+  Arabic digits were removed from these cuts; Latin/digits are rendered by
+  Onest or the system font.
+- The merged font's CJK outlines derive from PingFang UI (© Apple Inc.,
+  rebuilt as a variable version by ACT-02/PingFangUI-VF). It also carries
+  SF Pro (© Apple Inc.) and supplementary outlines from MiSans, Source Han
+  Sans, Plangothic and other sources. See the upstream NOTICE.md for the
+  full per-face rights list.
+
+Copyright and risk notice:
+- PingFang, SF Pro and other Apple typefaces are proprietary; they are NOT
+  covered by the SIL Open Font License. The upstream merged font is released
+  for personal, non-commercial study only and states it must not be embedded
+  in software/products; its SF Pro component is separately licensed to
+  prohibit embedding/redistribution.
+- This project bundles these cuts under its own decision. Apple and the
+  other upstream right holders reserve all rights. Any embedding,
+  redistribution licensing and copyright/infringement risk is borne entirely
+  by this project. Rare/extended hanzi not in the subset fall back to the
+  system font.
