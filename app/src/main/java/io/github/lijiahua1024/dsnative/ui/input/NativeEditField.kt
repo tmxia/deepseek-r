@@ -122,7 +122,10 @@ internal fun NativeEditField(
             val edit = layout.getChildAt(0) as? EditText
             if (edit != null) {
                 externalText.value = text
-                if (edit.text.toString() != text) {
+                val current = edit.text
+                // 先比长度：不等直接判定需回填，省掉整段长文本 toString 拷贝；等长才逐字比较，
+                // 与原 toString().equals(text) 结果完全等价。
+                if (current.length != text.length || current.toString() != text) {
                     edit.clearComposingText()
                     edit.setText(text)
                     if (text.isNotEmpty()) edit.setSelection(text.length)
