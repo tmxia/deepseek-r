@@ -175,6 +175,10 @@ fun ChatInput(
         if (editing) {
             runCatching { composerRequestFocus() }
                 .exceptionOrNull()?.let { DebugLog.exception("input", it) }
+            // 重建还原编辑态时原生 View 可能尚未附着，延迟一帧补取一次焦点与键盘。
+            kotlinx.coroutines.delay(120)
+            if (editing) runCatching { composerRequestFocus() }
+                .exceptionOrNull()?.let { DebugLog.exception("input", it) }
         }
     }
     
@@ -344,8 +348,8 @@ fun ChatInput(
         derivedStateOf { imeInsets.getBottom(density) > 0 }
     }
     // 前后台标记：后台切换时 IME 断开、insets 回落，不属于用户主动收键盘，不清焦。
-    // 对齐官方 Compose BasicTextField：焦点在生命周期内保留，不在 onPause 路径
-    // clearFocus；回前台也不主动 requestFocus / 弹键盘，键盘重现交给系统与点击。
+    // 存活路径下焦点在生命周期内保留；回前台仅对「离开前曾聚焦、View 层焦被断开」的
+    // 情况延迟一帧补回焦点与键盘。冷启动重建后 focused 为 false，不主动弹键盘。
     val inputLifecycleOwner = LocalLifecycleOwner.current
     var inBackground by remember { mutableStateOf(false) }
     DisposableEffect(inputLifecycleOwner) {
@@ -354,14 +358,28 @@ fun ChatInput(
                 Lifecycle.Event.ON_PAUSE -> {
                     inBackground = true
                     val e = editTextRef.value
-                    DebugLog.log("input", "pause focused=$focused editing=$editing " +
-                        "viewFocused=${e?.isFocused} kb=$keyboardOpen textLen=${text.length}")
+                    DebugLog.log("input", "pause pid=${android.os.Process.myPid()} " +
+                        "focused=$focused editing=$editing viewFocused=${e?.isFocused} " +
+                        "kb=$keyboardOpen textLen=${text.length}")
                 }
                 Lifecycle.Event.ON_RESUME -> {
                     inBackground = false
                     val e = editTextRef.value
-                    DebugLog.log("input", "resume focused=$focused editing=$editing " +
-                        "viewFocused=${e?.isFocused} kb=$keyboardOpen textLen=${text.length}")
+                    DebugLog.log("input", "resume pid=${android.os.Process.myPid()} " +
+                        "focused=$focused editing=$editing viewFocused=${e?.isFocused} " +
+                        "kb=$keyboardOpen textLen=${text.length}")
+                    // 存活路径兜底：离开前曾聚焦，回前台若原生 View 焦被系统/IME 断开清掉，
+                    // 等一帧 View 附着后补回焦点与键盘；focused=false（重建或本就无焦）不弹。
+                    if (focused && e != null && !e.isFocused) {
+                        inputScope.launch {
+                            kotlinx.coroutines.delay(120)
+                            val v = editTextRef.value
+                            if (focused && v != null && !v.isFocused) {
+                                v.requestFocus()
+                                imm.showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                            }
+                        }
+                    }
                 }
                 else -> {}
             }

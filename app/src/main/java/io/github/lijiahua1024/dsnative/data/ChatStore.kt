@@ -739,6 +739,7 @@ class ChatStore(
 
     fun newChat() {
         ReadAloud.stop()
+        clearEditTarget()
         _activeId.value = null
         _newChatRequests.value += 1
     }
@@ -755,6 +756,7 @@ class ChatStore(
 
     fun selectSession(id: String) {
         ReadAloud.stop()
+        clearEditTarget()
         _activeId.value = id
     }
 
@@ -871,6 +873,7 @@ class ChatStore(
 
     fun removeSession(id: String) {
         titleSessions.remove(id)
+        clearEditTarget()
         scope.launch {
             var orphans = emptySet<String>()
             mutex.withLock {
@@ -903,6 +906,7 @@ class ChatStore(
 
     fun removeAllSessions() {
         titleSessions.clear()
+        clearEditTarget()
         scope.launch {
             _importingHistory.value = true
             try {
