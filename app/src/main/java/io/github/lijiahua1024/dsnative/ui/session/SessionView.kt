@@ -312,6 +312,20 @@ fun SessionView(
             visibleIds.mapNotNull { byId[it] }
         }
         val curVisible by rememberUpdatedState(visible)
+        // 进程/Activity 被回收冷启动重建后，内存 editTarget 随组合丢失；按持久化的消息 id
+        // 在当前会话全量消息里找回原 User 消息，还原编辑态（草稿本身已从 MMKV 读回）。
+        // 找不到说明原消息已被裁剪/删除，清除残留。存活路径下 store 与内存一致，不会重复置位。
+        LaunchedEffect(activeId, msgs) {
+            if (editTarget != null) return@LaunchedEffect
+            val mid = chatStore.editTargetMessageId(activeId) ?: return@LaunchedEffect
+            val found = msgs?.firstOrNull { it.id == mid } as? Message.User
+            if (found != null) {
+                DebugLog.log("edit", "restore id=$mid session=$activeId")
+                editTarget = found
+            } else {
+                chatStore.clearEditTarget()
+            }
+        }
         // 长会话分段加载：默认只挂载最近 HISTORY_PAGE_SIZE 条，往上游到顶部再补一批。
         // 此前是全量塞进 LazyColumn——虽然只组合可视区，但上千条消息对象连同它们的派生状态
         // 全部常驻，长会话的内存与首帧成本随历史线性上涨。
@@ -819,7 +833,7 @@ fun SessionView(
             settings = settings,
             chatStore = chatStore,
             editTarget = editTarget,
-            onExitEdit = { DebugLog.log("edit", "exit id=${editTarget?.id}"); editTarget = null },
+            onExitEdit = { DebugLog.log("edit", "exit id=${editTarget?.id}"); chatStore.clearEditTarget(); editTarget = null },
             onPreviewRequest = onPreviewRequest,
         )
     }
@@ -895,6 +909,7 @@ fun SessionView(
                     MenuOption(Strings.get("androidEditMessage"), R.drawable.ic_edit, c.labelPrimary) {
                         bubbleMenu = null
                         DebugLog.log("edit", "enter id=${bmsg.id}")
+                        chatStore.setEditTarget(activeId, bmsg.id)
                         editTarget = bmsg
                     }
                     MenuOption(Strings.get("share"), R.drawable.ic_share, c.labelPrimary) {

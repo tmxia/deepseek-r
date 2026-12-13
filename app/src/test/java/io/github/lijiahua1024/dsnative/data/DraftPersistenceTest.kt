@@ -52,4 +52,13 @@ class DraftPersistenceTest {
         val back = decoded.items[NEW_DRAFT_KEY]!!.first()
         assertEquals(att, back)
     }
+
+    @Test
+    fun `编辑目标 JSON 往返保留会话与消息 id`() {
+        val saved = SavedEditTarget("sess-1", "msg-9")
+        val encoded = json.encodeToString(SavedEditTarget.serializer(), saved)
+        val decoded = json.decodeFromString(SavedEditTarget.serializer(), encoded)
+        assertEquals("sess-1", decoded.sessionId)
+        assertEquals("msg-9", decoded.messageId)
+    }
 }

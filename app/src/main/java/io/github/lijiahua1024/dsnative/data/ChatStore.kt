@@ -100,6 +100,7 @@ internal fun shouldPersistStreamSnapshot(
 internal const val NEW_DRAFT_KEY = "__new__"
 private const val KEY_DRAFT_TEXTS = "draft-texts"
 private const val KEY_DRAFT_ATTACHMENTS = "draft-attachments"
+private const val KEY_EDIT_TARGET = "edit-target"
 internal fun draftStorageKey(sessionId: String?): String = sessionId ?: NEW_DRAFT_KEY
 internal fun draftSessionId(storageKey: String): String? =
     if (storageKey == NEW_DRAFT_KEY) null else storageKey
@@ -114,6 +115,9 @@ internal fun draftTextsFromStorage(items: Map<String, String>): Map<String?, Str
 
 @Serializable
 internal data class SavedDraftAttachments(val items: Map<String, List<DraftAttachment>>)
+
+@Serializable
+internal data class SavedEditTarget(val sessionId: String?, val messageId: String)
 
 
 
@@ -659,6 +663,8 @@ class ChatStore(
      */
     private fun persistDraftsBlocking() {
         try {
+            // draftKv.clear() 会连带清掉编辑目标；先取出，重写草稿后回填，避免切后台落盘丢失。
+            val savedEdit = draftKv.decodeString(KEY_EDIT_TARGET, null)
             val texts = draftTextsToStorage(_drafts.value)
             val atts = _draftAttachments.value
                 .mapKeys { draftStorageKey(it.key) }
@@ -674,6 +680,7 @@ class ChatStore(
             } else {
                 draftKv.remove(KEY_DRAFT_ATTACHMENTS)
             }
+            if (!savedEdit.isNullOrEmpty()) draftKv.encode(KEY_EDIT_TARGET, savedEdit)
         } catch (_: Throwable) {}
     }
 
@@ -777,6 +784,27 @@ class ChatStore(
     fun addDraftAttachments(sessionId: String?, items: List<DraftAttachment>) {
         _draftAttachments.value =
             _draftAttachments.value + (sessionId to (draftAttachments(sessionId) + items))
+    }
+
+    /** 记录正在编辑的消息并即时落 MMKV：进程/Activity 被回收重建后可据此还原编辑态。 */
+    fun setEditTarget(sessionId: String?, messageId: String) {
+        try {
+            draftKv.encode(KEY_EDIT_TARGET, json.encodeToString(SavedEditTarget(sessionId, messageId)))
+        } catch (_: Throwable) {}
+    }
+
+    /** 退出编辑（取消 / 提交 / 原消息已不存在）时清除持久化的编辑目标。 */
+    fun clearEditTarget() {
+        try { draftKv.remove(KEY_EDIT_TARGET) } catch (_: Throwable) {}
+    }
+
+    /** 读取当前会话待还原的编辑消息 id；会话不匹配或解析失败返回 null。 */
+    fun editTargetMessageId(sessionId: String?): String? {
+        return try {
+            val raw = draftKv.decodeString(KEY_EDIT_TARGET, null) ?: return null
+            val saved = json.decodeFromString<SavedEditTarget>(raw)
+            if (saved.sessionId == sessionId) saved.messageId else null
+        } catch (_: Throwable) { null }
     }
 
     private fun isManagedAttachPath(path: String): Boolean = try {
