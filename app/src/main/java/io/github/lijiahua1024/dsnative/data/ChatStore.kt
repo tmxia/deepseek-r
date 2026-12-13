@@ -527,6 +527,11 @@ class ChatStore(
     private val _sessionCache = MutableStateFlow<Map<String, Session>>(emptyMap())
     val sessionCache: StateFlow<Map<String, Session>> = _sessionCache
 
+    // 自上次落盘以来内存相对磁盘有变更的会话 id。onStop 兜底只同步写这些会话，
+    // 未变更的大会话跳过重复序列化 + fsync——浏览历史时 onStop 全量重写全部会话
+    // （本例 38 万字符 / 58 条）是后台段主线程连续掉帧与回前台迟滞跳闪的主因。
+    private val dirtyIds = ConcurrentHashMap.newKeySet<String>()
+
     private val _activeId = MutableStateFlow<String?>(null)
     val activeId: StateFlow<String?> = _activeId
 
@@ -645,8 +650,9 @@ class ChatStore(
             try {
                 val latest = _sessionCache.value[sessionId] ?: return@launch
                 writeSessionSync(latest)
+                dirtyIds.remove(sessionId)
             } catch (_: Throwable) {
-                
+
             }
         }
     }
@@ -654,12 +660,23 @@ class ChatStore(
     /**
      * 生命周期退出时同步兜底：把内存里所有会话快照落盘，不依赖异步协程。
      * onStop/onDestroy 后进程可能立即被杀，异步写盘来不及完成，这里同步写一遍，
-     * 避免结束态或流式渐进内容丢失。逐条加写锁，单条失败不影响其余会话。
+     * 避免结束态或流式渐进内容丢失。范围仅限 dirtyIds 内有变更的会话；逐条加写锁，
+     * 单条失败不影响其余会话。
      */
     fun persistAllBlocking() {
-        val snapshots = try { _sessionCache.value.values.toList() } catch (_: Throwable) { return }
-        snapshots.forEach { session ->
-            try { writeSessionSync(session) } catch (_: Throwable) {}
+        val cache = try { _sessionCache.value } catch (_: Throwable) {
+            persistDraftsBlocking()
+            return
+        }
+        // 只同步写自上次落盘以来有变更的会话；未变更的大会话磁盘已是最新，跳过重复
+        // 序列化 + fsync。脏但异步未落完的会话仍在此兜底同步写，进程被杀不丢数据。
+        val dirty = dirtyIds.toList()
+        dirty.forEach { id ->
+            val session = cache[id] ?: return@forEach
+            try {
+                writeSessionSync(session)
+                dirtyIds.remove(id)
+            } catch (_: Throwable) {}
         }
         persistDraftsBlocking()
     }
@@ -714,6 +731,7 @@ class ChatStore(
             val session = update(previous)
             if (session === previous) return@withLock
             _sessionCache.value = _sessionCache.value + (id to session)
+            dirtyIds.add(id)
             if (session.title != previous.title || session.updatedAt != previous.updatedAt) {
                 _sessions.value = sortSessions(
                     _sessions.value.map { if (it.id == id) session.toSummary() else it }
@@ -895,6 +913,7 @@ class ChatStore(
                 val removed = _sessionCache.value[id]
                 val nextSessions = _sessionCache.value - id
                 _sessionCache.value = nextSessions
+                dirtyIds.remove(id)
                 _sessions.value = _sessions.value.filter { it.id != id }
                 if (_activeId.value == id) _activeId.value = null
                 _drafts.value = _drafts.value - id
@@ -927,6 +946,7 @@ class ChatStore(
             try {
                 mutex.withLock {
                     _sessionCache.value = emptyMap()
+                    dirtyIds.clear()
                     _sessions.value = emptyList()
                     _activeId.value = null
                     _drafts.value = emptyMap()
@@ -2031,6 +2051,7 @@ class ChatStore(
                 for (s in newMap.values) {
                     writeSessionSync(s)
                 }
+                dirtyIds.clear()
                 settings.setPinnedSessions(parsed.pinnedIds.filter { it in newMap })
                 settings.setSessionOrder(emptyList())
                 return@withContext ImportOutcome.Replace(newMap.size)
@@ -2079,6 +2100,7 @@ class ChatStore(
                 val s = resultMap[sid] ?: continue
                 writeSessionSync(s)
             }
+            dirtyIds.clear()
             // 删除合并后未被引用的新解包图片文件
             val livePaths = buildSet {
                 resultMap.values.forEach { s ->
