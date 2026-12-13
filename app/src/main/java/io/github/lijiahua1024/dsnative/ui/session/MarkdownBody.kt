@@ -131,6 +131,7 @@ private val CITE_RE = Regex("\\[citation:(\\d+)\\]")
 // 尾部残骸剥除所用正则：高频调用，提为常量复用，避免每帧重复编译。
 private val TAIL_SUFFIX_RE = Regex("""[a-z0-9:\[\]]+$""")
 private val CITE_DEBRIS_RE = Regex("""citation|:\d|\[|\]|:""")
+private val DIGITS_RE = Regex("""\d+""")
 
 // 流式复用旧 AST 时，未覆盖的新增尾部走纯文本兜底；这一段常是被截断在半截的
 // citation 标记链（如 itation:70][citation:31]）。兜底文本不经过 inlineText 的角标
@@ -1555,7 +1556,7 @@ private fun RenderTableGrid(
                 val bodies = data.bodyRows.mapNotNull {
                     it.getOrNull(col)?.let { cell -> nodePlainText(cell).trim() }
                 }
-                bodies.isNotEmpty() && bodies.all { it.matches(Regex("\\d+")) }
+                bodies.isNotEmpty() && bodies.all { it.matches(DIGITS_RE) }
             }
         }
         val colMin = indexCol.map { if (it) 40.dp else 56.dp }
