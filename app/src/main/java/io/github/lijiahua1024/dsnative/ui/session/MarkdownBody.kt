@@ -776,7 +776,7 @@ private fun RenderBlock(
                 DebugLog.logDebug("paraNode", "plain=[$plain] ann=[${annotated.text.take(80)}] kids=[$kids]")
             }
             Box(Modifier.onSizeChanged {
-                FrameTrace.recordHeight("para", it.height, "len=${nodePlainText(node).length}")
+                if (DebugLog.enabled) FrameTrace.recordHeight("para", it.height, "len=${nodePlainText(node).length}")
             }) {
                 RenderParagraph(annotated, c, streaming, mathTokens)
             }
@@ -1042,7 +1042,7 @@ private fun RenderBlock(
             
             
             Box(Modifier.fillMaxWidth().onSizeChanged {
-                FrameTrace.recordHeight("bq", it.height, "len=${nodePlainText(node).length}")
+                if (DebugLog.enabled) FrameTrace.recordHeight("bq", it.height, "len=${nodePlainText(node).length}")
             }) {
                 Column(Modifier.padding(start = 14.dp)) {
                     IntrinsicHeightGuard {
@@ -1073,7 +1073,7 @@ private fun RenderBlock(
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.onSizeChanged {
-                    FrameTrace.recordHeight("ul", it.height, "items=${listItemCount(node)}")
+                    if (DebugLog.enabled) FrameTrace.recordHeight("ul", it.height, "items=${listItemCount(node)}")
                 },
             ) {
                 var item = node.firstChild
@@ -1101,7 +1101,7 @@ private fun RenderBlock(
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.onSizeChanged {
-                    FrameTrace.recordHeight("ol", it.height, "items=${listItemCount(node)}")
+                    if (DebugLog.enabled) FrameTrace.recordHeight("ol", it.height, "items=${listItemCount(node)}")
                 },
             ) {
                 var i = node.startNumber
@@ -1208,6 +1208,7 @@ private fun RenderParagraph(
 
 
 private fun dumpParagraphAnnotated(a: AnnotatedString) {
+    if (!DebugLog.enabled) return
     val spans = a.spanStyles.joinToString(";") { r ->
         val s = r.item
         "[${r.start}-${r.end}]c=${s.color}fam=${s.fontFamily}w=${s.fontWeight}it=${s.fontStyle}dec=${s.textDecoration}"
