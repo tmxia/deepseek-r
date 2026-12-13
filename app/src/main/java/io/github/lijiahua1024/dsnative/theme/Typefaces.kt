@@ -12,20 +12,25 @@ import io.github.lijiahua1024.dsnative.R
 import io.github.lijiahua1024.dsnative.data.FontFamilyPreference
 
 /**
- * iOS 观感套装：
- * - 西文/数字/半角标点：Onest（打包三档 400/500/700，x-height 贴近 SF Pro）
- * - 简体中文：打包苹方衍生三档（可变轴实例化 + GB2312 子集），同字重排在 Onest 之后回退命中
- *   正文 450（Regular+50）、强调 550（Medium+50）、粗体 750（Bold+50）
- * - 代码等宽：系统默认 Monospace（未打包等宽字体）
- * 注：苹方档为 Apple 专有字形衍生，版权风险由项目自行承担，见 assets/fonts/LICENSE-FONTS.txt。
+ * iOS 观感套装（三族均沿字重轴插值 +50，打包 450 / 550 / 750）：
+ * - 西文/数字/半角标点：SF Pro 轮廓（取自 PingFang-SF 合并可变字体的拉丁部分，沿 wght 轴实例化）
+ * - 简体中文：打包苹方衍生三档（可变轴实例化 + GB2312 子集），同字重排在西文之后回退命中
+ * - 代码等宽：打包 SF Mono 三档（自建 wght 轴：兼容字形轴插值，不兼容字形就近回退官方静态轮廓）
+ * 注：上述均为 Apple 专有字形衍生，版权风险由项目自行承担，见 assets/fonts/LICENSE-FONTS.txt。
  */
 private val iosBodyFamily = FontFamily(
-    Font(R.font.onest_regular, FontWeight.Normal),
+    Font(R.font.sfpro_regular, FontWeight.Normal),
     Font(R.font.pf_sc_regular, FontWeight.Normal),
-    Font(R.font.onest_medium, FontWeight.Medium),
+    Font(R.font.sfpro_medium, FontWeight.Medium),
     Font(R.font.pf_sc_medium, FontWeight.Medium),
-    Font(R.font.onest_bold, FontWeight.Bold),
+    Font(R.font.sfpro_bold, FontWeight.Bold),
     Font(R.font.pf_sc_bold, FontWeight.Bold),
+)
+
+private val iosMonoFamily = FontFamily(
+    Font(R.font.sf_mono_regular, FontWeight.Normal),
+    Font(R.font.sf_mono_medium, FontWeight.Medium),
+    Font(R.font.sf_mono_bold, FontWeight.Bold),
 )
 
 @Composable
@@ -33,7 +38,8 @@ fun bodyFontFamily(pref: FontFamilyPreference): FontFamily =
     if (pref == FontFamilyPreference.IOS) iosBodyFamily else FontFamily.Default
 
 @Composable
-fun monoFontFamily(pref: FontFamilyPreference): FontFamily = FontFamily.Monospace
+fun monoFontFamily(pref: FontFamilyPreference): FontFamily =
+    if (pref == FontFamilyPreference.IOS) iosMonoFamily else FontFamily.Monospace
 
 /**
  * 原生输入框（EditText 桥接）使用的正文 Typeface。

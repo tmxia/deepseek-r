@@ -1,30 +1,53 @@
-PingFang-derived CJK cuts bundled with this app (res/font/pf_sc_*.ttf):
+Fonts bundled with this app (res/font/). All are Apple-proprietary derived
+cuts and are NOT covered by the SIL Open Font License. Copyright/infringement
+risk is borne entirely by this project; see the notice below.
 
-- pf_sc_regular.ttf  (wght 450, body)
-- pf_sc_medium.ttf   (wght 550, emphasis)
-- pf_sc_bold.ttf     (wght 750, bold)
+=====================================================================
+1. PingFang-derived CJK cuts  (pf_sc_regular / medium / bold .ttf)
+=====================================================================
+- Weights: wght 450 (body) / 550 (emphasis) / 750 (bold).
+- Source: instantiated from the third-party merged variable font "PingFang
+  SF" (GitHub: Juwan-Hwang/PingFang-SF), pinning `wdth`=100 and `wght` to
+  450/550/750, then subsetted to GB2312 hanzi and common CJK punctuation.
+  Half-width Latin and Arabic digits were removed from these cuts.
+- CJK outlines derive from PingFang UI (© Apple Inc., rebuilt as a variable
+  version by ACT-02/PingFangUI-VF). The merged font also carries SF Pro
+  (© Apple) and supplementary outlines from MiSans, Source Han Sans,
+  Plangothic and other sources.
 
-Source and composition:
-- These cuts were instantiated from the third-party merged variable font
-  "PingFang SF" (GitHub: Juwan-Hwang/PingFang-SF), pinning the `wdth` axis
-  to 100 and the `wght` axis to 450 / 550 / 750 respectively, then subsetted
-  to GB2312 hanzi and common CJK punctuation. Half-width Latin letters and
-  Arabic digits were removed from these cuts; Latin/digits are rendered by
-  Onest or the system font.
-- The merged font's CJK outlines derive from PingFang UI (© Apple Inc.,
-  rebuilt as a variable version by ACT-02/PingFangUI-VF). It also carries
-  SF Pro (© Apple Inc.) and supplementary outlines from MiSans, Source Han
-  Sans, Plangothic and other sources. See the upstream NOTICE.md for the
-  full per-face rights list.
+=====================================================================
+2. SF Pro-derived Latin cuts  (sfpro_regular / medium / bold .ttf)
+=====================================================================
+- Weights: wght 450 / 550 / 750.
+- Source: the Latin/Greek/Cyrillic outlines of the same PingFang-SF merged
+  variable font (SF Pro © Apple Inc.), instantiated on the `wght` axis and
+  subsetted to Latin, Latin Extended, Greek, Cyrillic, punctuation, arrows,
+  mathematical and technical symbols. All CJK glyphs were removed.
 
-Copyright and risk notice:
-- PingFang, SF Pro and other Apple typefaces are proprietary; they are NOT
-  covered by the SIL Open Font License. The upstream merged font is released
-  for personal, non-commercial study only and states it must not be embedded
-  in software/products; its SF Pro component is separately licensed to
-  prohibit embedding/redistribution.
-- This project bundles these cuts under its own decision. Apple and the
-  other upstream right holders reserve all rights. Any embedding,
-  redistribution licensing and copyright/infringement risk is borne entirely
-  by this project. Rare/extended hanzi not in the subset fall back to the
+=====================================================================
+3. SF Mono-derived monospace cuts  (sf_mono_regular / medium / bold .ttf)
+=====================================================================
+- Weights: wght 450 / 550 / 750.
+- Source: Apple SF Mono official static family (Light 300 / Regular 400 /
+  Medium 500 / Semibold 600 / Bold 700 / Heavy 900; obtained via GitHub
+  mirror supercomputra/SF-Mono-Font). SF Mono ships no public weight axis,
+  so a wght variation axis was built locally: CFF outlines were converted
+  to quadratic glyf outlines and a variable font was constructed with
+  fontTools varLib. Glyphs whose masters share a compatible outline are
+  interpolated on the axis; glyphs with incompatible master outlines fall
+  back to the nearest official static cut (550 <- Medium 500, 750 <-
+  Bold 700). Subsetted to Latin/Greek/Cyrillic and common code symbols.
+
+=====================================================================
+Copyright and risk notice
+=====================================================================
+- PingFang, SF Pro, SF Mono and other Apple typefaces are proprietary; they
+  are NOT open-source and are NOT covered by the SIL OFL. The upstream
+  PingFang-SF merged font is released for personal, non-commercial study
+  only and states it must not be embedded in software/products; its SF Pro
+  component is separately licensed to prohibit embedding/redistribution.
+- This project bundles these cuts under its own decision. Apple and the other
+  upstream right holders reserve all rights. Any embedding, redistribution
+  licensing and copyright/infringement risk is borne entirely by this
+  project. Rare/extended characters not in each subset fall back to the
   system font.
