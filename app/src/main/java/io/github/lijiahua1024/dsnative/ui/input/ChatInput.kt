@@ -417,6 +417,7 @@ fun ChatInput(
     val cardBorder = if (c.dark) Color(0xFF333333) else Color.Black.copy(alpha = 0.055f)
     Column(
         Modifier.fillMaxWidth()
+            .imePadding()
             .padding(bottom = when {
                 keyboardOpen -> 11.dp
                 showAttachments -> 10.dp
