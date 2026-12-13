@@ -415,14 +415,14 @@ fun ChatInput(
     }
     val cardShape = InputCardShape
     val cardBorder = if (c.dark) Color(0xFF333333) else Color.Black.copy(alpha = 0.055f)
+    // 避让取 ime 与导航栏 inset 的较大值（union 不叠加双倍）：键盘弹起时由 ime 上推，
+    // 常态由导航栏 inset 托底；收键盘时两组 inset 随系统动画平滑交接，避免按
+    // keyboardOpen 二值在 11dp/27dp 间阶跃造成「先下坠再抬高」。
+    val avoidInsets = imeInsets.union(WindowInsets.navigationBars)
     Column(
         Modifier.fillMaxWidth()
-            .imePadding()
-            .padding(bottom = when {
-                keyboardOpen -> 11.dp
-                showAttachments -> 10.dp
-                else -> 27.dp
-            })
+            .windowInsetsPadding(avoidInsets)
+            .padding(bottom = if (showAttachments) 10.dp else 11.dp)
     ) {
     Column(
         Modifier.fillMaxWidth()
