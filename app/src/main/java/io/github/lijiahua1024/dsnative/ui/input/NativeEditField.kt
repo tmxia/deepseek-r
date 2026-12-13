@@ -60,6 +60,11 @@ internal fun NativeEditField(
         factory = { ctx ->
             val edit = EditText(ctx).apply {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                // 对齐官方 z63.factory：代码 new 出的 EditText 默认触摸模式不可聚焦
+                // （focusableInTouchMode 取决于 clickable），前后台回前台框架在触摸模式下
+                // 不把焦点/输入连接交还，残留 isFocused=true 但连接未重绑。显式置双可聚焦。
+                isFocusable = true
+                isFocusableInTouchMode = true
                 gravity = android.view.Gravity.TOP or android.view.Gravity.START
                 this.typeface = typeface ?: android.graphics.Typeface.DEFAULT
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp.toFloat())
