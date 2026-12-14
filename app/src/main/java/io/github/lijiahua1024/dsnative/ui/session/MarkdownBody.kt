@@ -287,7 +287,7 @@ private fun prefixIsClosed(text: String): Boolean {
 
 // 文本末尾是否仍处于未闭合的代码围栏内。流式中这段残留属于正在生长的代码，
 // 已由代码块折叠 / 占位遮蔽，不应再当作普通段落裸露在代码卡片下方。
-private fun trailingFenceOpen(text: String): Boolean {
+internal fun trailingFenceOpen(text: String): Boolean {
     var openFence: Char? = null
     for (line in text.lineSequence()) {
         val t = line.trimStart()

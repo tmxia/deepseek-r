@@ -1782,10 +1782,11 @@ fun AssistantView(
     }
 }
 
-/** 切段前缀增量缓存：记住上一份清洗后文本与其切段结果，供追加帧复用已闭合前段。 */
+/** 切段前缀增量缓存：记住上一份清洗后文本与其切段结果、围栏开放状态，供追加帧复用已闭合前段。 */
 private class ChunkShellCache(
     var text: String = "",
-    var chunks: List<String> = emptyList()
+    var chunks: List<String> = emptyList(),
+    var fenceOpen: Boolean = false
 )
 
 /** 相邻正文合并前缀增量缓存：记住上一份原始块列表与其折叠结果，供追加帧复用前段。 */
@@ -1832,11 +1833,12 @@ private fun AssistantTextBlock(
         val ch = remember(ct) {
             val t0 = System.nanoTime()
             val prev = chunkCache
-            val r = chunkMarkdownTextIncremental(prev.chunks, prev.text, ct)
+            val r = chunkMarkdownTextIncremental(prev.chunks, prev.text, ct, prev.fenceOpen)
             prev.text = ct
-            prev.chunks = r
+            prev.chunks = r.chunks
+            prev.fenceOpen = r.fenceOpen
             FrameTrace.record("chunkMs", System.nanoTime() - t0, "len=${ct.length}")
-            r
+            r.chunks
         }
         chunks = ch
     } else {
@@ -2362,23 +2364,49 @@ internal fun chunkMarkdownText(text: String, maxChars: Int = CHUNK_TARGET_CHARS)
  * 新文本不是旧文本前缀、历史只有单段、复用段拼接不是新文本前缀。
  * 与全量 [chunkMarkdownText] 输出口径一致，不改变切段边界与围栏/表格保护规则。
  */
+/** 增量切块返回：切段结果 + 末尾围栏是否仍未闭合（供下一帧复用判定，免重复扫描整篇）。 */
+internal data class ChunkIncResult(val chunks: List<String>, val fenceOpen: Boolean)
+
 internal fun chunkMarkdownTextIncremental(
     prevChunks: List<String>,
     prevText: String,
     newText: String,
+    prevFenceOpen: Boolean,
     maxChars: Int = CHUNK_TARGET_CHARS
-): List<String> {
+): ChunkIncResult {
     if (prevText.isEmpty() || newText.length < prevText.length ||
-        !newText.startsWith(prevText) || prevChunks.size <= 1
+        !newText.startsWith(prevText)
     ) {
-        return chunkMarkdownText(newText, maxChars)
+        return ChunkIncResult(chunkMarkdownText(newText, maxChars), trailingFenceOpen(newText))
+    }
+    // 单段开放围栏持续生长：旧文本围栏未闭合、本次追加未出现闭合/嵌套围栏行，切段边界不变，
+    // 整段直接复用，免对整篇长代码逐行重切。出现闭合围栏或新结构即回退全量重切兜底。
+    if (prevChunks.size <= 1 && newText.length > maxChars &&
+        prevFenceOpen && !deltaHasClosingFence(prevText, newText)
+    ) {
+        return ChunkIncResult(listOf(newText.trim('\n')), true)
+    }
+    if (prevChunks.size <= 1) {
+        return ChunkIncResult(chunkMarkdownText(newText, maxChars), trailingFenceOpen(newText))
     }
     val stable = prevChunks.subList(0, prevChunks.size - 1)
     val stableJoined = stable.joinToString("\n")
     if (!newText.startsWith(stableJoined)) {
-        return chunkMarkdownText(newText, maxChars)
+        return ChunkIncResult(chunkMarkdownText(newText, maxChars), trailingFenceOpen(newText))
     }
     val tailInput = newText.substring(stableJoined.length).trimStart('\n')
     val tailChunks = chunkMarkdownText(tailInput, maxChars)
-    return stable + tailChunks
+    return ChunkIncResult(stable + tailChunks, trailingFenceOpen(newText))
+}
+
+// 本次追加尾部是否出现围栏标记行（``` / ~~~）：开放围栏生长期间一旦出现即视为闭合或嵌套，
+// 放弃单段复用、回退全量重切。围栏内代码行其余前缀（# 注释、|、- 列表样态）不影响围栏状态。
+private fun deltaHasClosingFence(prevText: String, newText: String): Boolean {
+    if (newText.length <= prevText.length) return false
+    val added = newText.substring(prevText.length)
+    for (line in added.lineSequence()) {
+        val t = line.trimStart()
+        if (t.startsWith("```") || t.startsWith("~~~")) return true
+    }
+    return false
 }
