@@ -566,25 +566,6 @@ fun ChatInput(
                     if (hasFocus) {
                         focusAt = android.os.SystemClock.uptimeMillis()
                         showAttachments = false
-                        // 聚焦后延迟一帧读终态：原生 onFocusChanged 回调与 IME 连接建立、
-                        // 窗口焦点归属不在同一帧。分层读数判定光标缺失落在哪一层——
-                        // 连接未建(accepting=false) / 窗口焦点未归属本框(winThis=false) /
-                        // 选区无效(sel=-1) / 光标可见性或 drawable 异常。
-                        inputScope.launch {
-                            kotlinx.coroutines.delay(120)
-                            val v = editTextRef.value
-                            val af = (context as? android.app.Activity)?.window?.currentFocus
-                            val drawableOk = if (android.os.Build.VERSION.SDK_INT >= 29)
-                                v?.textCursorDrawable != null else "n/a"
-                            DebugLog.log(
-                                "input",
-                                "focus-lag viewFocused=${v?.isFocused} attached=${v?.isAttachedToWindow} " +
-                                    "cursor=${v?.isCursorVisible} sel=${v?.selectionStart}/${v?.selectionEnd} " +
-                                    "drawable=$drawableOk " +
-                                    "winThis=${af === v} win=${af?.javaClass?.simpleName} " +
-                                    "accepting=${imm.isAcceptingText()}"
-                            )
-                        }
                     }
                 },
                 onViewReady = { editTextRef.value = it },
