@@ -1929,13 +1929,11 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
     var ovSet by rememberSaveable(messageId) { mutableStateOf(false) }
     var ovVal by rememberSaveable(messageId) { mutableStateOf(false) }
     val override: Boolean? = if (ovSet) ovVal else null
-    // 答案仍在流式（status == STREAMING，无论是否已出首段正文）期间恒保持可见：即使残留
-    // 上一版写入的收起 override 也不生效。首个正文 chunk 刚落库、正文 trickle 尚未铺开的
-    // 过渡期内，若允许把思考区完全收起，清空思考区后下方会叠加流式高度保留（retainHeight），
-    // 整屏留白（白板）。完全收起/展开只在答案结束（DONE / STOPPED）后由 override 与默认值控制。
-    val streaming = status == ReplyStatus.STREAMING
-    val streamingThinking = streaming && !hasResponse
-    val expanded = if (streaming) true else (override ?: defaultThinkingExpanded(foldThinking, hasResponse))
+    // 纯思考阶段（流式且未出正文）恒保持可见，无视残留收起 override，避免思考区被清空留白；
+    // 已出正文 / 结束阶段回归基线口径：override 优先，否则按 foldThinking 默认折叠展开，
+    // 视口由会话级 answerLocked 顶部锚定与粘性跟随接管，思考块不在这里操纵列表滚动。
+    val previewActive = status == ReplyStatus.STREAMING && !hasResponse
+    val expanded = if (previewActive) true else (override ?: defaultThinkingExpanded(foldThinking, hasResponse))
     val title = when {
         status == ReplyStatus.STREAMING && !hasResponse -> Strings.get("messageThinking")
         status == ReplyStatus.STOPPED && !hasResponse -> Strings.get("messageThinkStopped")
@@ -1956,9 +1954,7 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
         androidx.compose.animation.core.tween(220, easing = discEase), label = "areaPad")
     // ref .titleText.shimmer: 流式未出正文时标题文本扫光
     // 1.5s linear infinite（gradient bg-position 100%->0，宽 400%）
-    val titleActive = streamingThinking
-    // ref ReplyArea.tsx: previewActive = android && thinking && titleActive（流式未出正文阶段）
-    val previewActive = titleActive
+    val titleActive = previewActive
     // 预览态是否已由用户点开为全文（previewFull）。与 override 解耦：override 只管整体收缩，
     // previewFull 只管「128dp 预览窗口」是否升级为全文，两者互不覆盖，任何一次点击都只改一个。
     var previewFull by rememberSaveable(messageId) { mutableStateOf(false) }
@@ -1966,10 +1962,9 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
     val scrollState = rememberScrollState()
     val previewHeightPx = with(LocalDensity.current) { 128.dp.toPx().toInt() }
     LaunchedEffect(previewActive) { if (!previewActive) previewFull = false }
-    // 预览态跟随滚动到最新思考（对齐 Web follow rAF 滚到底）。思考中恒展开可见，
-    // 不再用 override 拦截跟随（残留收起 override 在思考阶段本就不生效）。
-    LaunchedEffect(block.thinking, previewActive, previewFull) {
-        if (previewActive && !previewFull) scrollState.scrollTo(scrollState.maxValue)
+    // 预览态跟随滚动到最新思考（对齐 Web follow rAF 滚到底）。收起态（override=false）不跟随。
+    LaunchedEffect(block.thinking, previewActive, previewFull, override) {
+        if (previewActive && !previewFull && override != false) scrollState.scrollTo(scrollState.maxValue)
     }
     // 预览 → 全文展开后，等全文布局落定把列表主动置底，跟随流式最新思考。手动展开只改
     // 条目高度、不增长条数，粘性跟随协程不把这类「变高」补差贴底，停在预览旧位置，需这里
@@ -2039,20 +2034,19 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
         TextStyle(color = titleColor, fontSize = 14.sp)
     }
     Column {
-        // 点击 = 状态机。答案仍在流式（含刚出首段正文的过渡期）只在 预览(128dp) ↔ 全文 间切换，
-        // 不写 override、不进入完全收起空白态——正文尚未铺开时清空思考区会整屏留白（白板）。
-        // 完全收起/展开仅在答案结束（DONE / STOPPED）后生效。任何一次展开都复位预览升级，下次展开重新从预览开始。
+        // 点击 = 状态机。纯思考阶段(previewActive)只在 预览(128dp) ↔ 全文 间切换，不写 override、
+        // 不进入完全收起空白态；已出正文 / 结束阶段回归基线：展开 ↔ 完全收起，写 override。
+        // 任何一次展开都复位预览升级，下次展开重新从预览开始。
         // 关键修正：不再用 previewOverflow 当点击门控。它由 heightIn(128dp) 内部的 onSizeChanged
         // 回写，而该 Column 自身高度已被父约束钳在 128dp，取值随测量圆整/动画中间帧抖动，
         // 导致同一按钮「有时切全文、有时收起」，表现为时好时坏点不上。
         val foldController = LocalFoldAnchor.current
         val onToggle: () -> Unit = {
             when {
-                // 流式期：预览 ↔ 全文，保持可见，禁止完全收起。展开全文前先记下列表锚点；
-                // 折叠回预览时请求还原到展开前（预览态）位置，让标题行 + 128dp 预览窗回到
-                // 可视区——否则视口停在全文旧底部，叠加流式高度保留，标题与预览窗被留在视口
-                // 上方，视口内一片保留空白（白板）。
-                streaming -> {
+                // 纯思考阶段：预览 ↔ 全文，保持可见。展开全文前先记下列表锚点；折叠回预览时
+                // 请求还原到展开前（预览态）位置，让标题行 + 128dp 预览窗回到可视区——否则视口
+                // 停在全文旧底部，叠加流式高度保留，标题与预览窗被留在视口上方。
+                previewActive -> {
                     val expandingFull = !previewFull
                     if (expandingFull) {
                         listState?.let {
@@ -2064,7 +2058,7 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
                     }
                     previewFull = !previewFull
                 }
-                // 结束态：展开 → 完全收起，并复位预览升级。
+                // 非思考阶段：展开 → 完全收起，并复位预览升级。
                 expanded -> {
                     ovSet = true
                     ovVal = false
