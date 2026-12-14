@@ -1208,7 +1208,7 @@ fun UserBubble(
                                     detectTapGestures(onLongPress = { openMenu() })
                                 }
                                 .padding(horizontal = 14.93.dp, vertical = 10.13.dp)
-                                .then(if (needsFold && !collapsed) Modifier.padding(end = 30.dp) else Modifier),
+                                .then(if (needsFold && !collapsed) Modifier.padding(end = 14.dp) else Modifier),
                         ) {
                             Text(
                                 msg.content,
@@ -1218,12 +1218,18 @@ fun UserBubble(
                                 overflow = TextOverflow.Clip,
                             )
                         }
-                        // 展开态右上角线性折叠入口，样式对齐代码块头部收起按钮：34dp 点击区、14dp 朝上箭头、无底衬胶囊。
+                        // 展开态右上角线性折叠入口：紧凑 clickable 盒贴合 14dp 图标，热区不溢出压住首行文字。
                         if (needsFold && !collapsed) {
                             val foldTint = if (c.dark) c.labelSecondary else Color(0xFF7B7F85)
-                            IconButton(
-                                onClick = toggleFold,
-                                modifier = Modifier.align(Alignment.TopEnd).size(34.dp),
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(28.dp)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                    ) { toggleFold() },
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     painterResource(R.drawable.ic_chevron_down_14),
