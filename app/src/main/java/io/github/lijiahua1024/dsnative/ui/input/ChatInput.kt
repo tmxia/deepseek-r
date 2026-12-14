@@ -566,6 +566,23 @@ fun ChatInput(
                     if (hasFocus) {
                         focusAt = android.os.SystemClock.uptimeMillis()
                         showAttachments = false
+                        // 同步读聚焦回调时点终态（不挂协程延迟，避开连接重建窗口竞态）；
+                        // 连接建立时点读数见 NativeEditField.createInputConnection 日志。
+                        runCatching {
+                            val v = editTextRef.value
+                            val curFocus =
+                                (context as? android.app.Activity)?.window?.currentFocus
+                            DebugLog.log(
+                                "input",
+                                "focus-sync viewFocused=${v?.isFocused} " +
+                                    "attached=${v?.isAttachedToWindow} " +
+                                    "cursor=${v?.isCursorVisible} " +
+                                    "sel=${v?.selectionStart}/${v?.selectionEnd} " +
+                                    "winThis=${curFocus === v} " +
+                                    "win=${curFocus?.javaClass?.simpleName} " +
+                                    "accepting=${imm.isAcceptingText()}"
+                            )
+                        }.exceptionOrNull()?.let { DebugLog.exception("input", it) }
                     }
                 },
                 onViewReady = { editTextRef.value = it },

@@ -197,9 +197,22 @@ private class DiagnosticEditText(ctx: android.content.Context) : EditText(ctx) {
         outAttrs: android.view.inputmethod.EditorInfo
     ): android.view.inputmethod.InputConnection? {
         val ic = super.onCreateInputConnection(outAttrs)
+        // 连接建立时点的分层只读快照：选区/窗口焦点归属/输入法接受态/光标可见性。
+        // 全部只读查询，try/catch 包裹，任何读数异常都不影响 InputConnection 返回。
+        val snapshot = runCatching {
+            val activity = context as? android.app.Activity
+            val imm = context.getSystemService(
+                android.content.Context.INPUT_METHOD_SERVICE
+            ) as? android.view.inputmethod.InputMethodManager
+            val curFocus = activity?.window?.currentFocus
+            "sel=$selectionStart/$selectionEnd len=${length()} " +
+                "cursor=$isCursorVisible winThis=${curFocus === this} " +
+                "win=${curFocus?.javaClass?.simpleName} " +
+                "accepting=${imm?.isAcceptingText() == true}"
+        }.getOrElse { "snapshot-failed ${it.javaClass.simpleName}" }
         io.github.lijiahua1024.dsnative.data.DebugLog.log(
             tag, "edit createInputConnection conn=${ic != null} " +
-            "focused=$isFocused attached=$isAttachedToWindow")
+            "focused=$isFocused attached=$isAttachedToWindow $snapshot")
         return ic
     }
 }
