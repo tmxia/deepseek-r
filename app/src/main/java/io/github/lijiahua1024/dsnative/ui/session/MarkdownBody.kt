@@ -629,31 +629,16 @@ fun MarkdownBody(
     
     
     
+    
+    
+    
+    
+    
+    
     // heldText 仅用于取切点长度：累加各块长度即可，避免每重组把整段正文拼回成字符串。
     val heldLen = parsedChunks.sumOf { it.source.length }
     val rawTail = if (text.length > heldLen) text.substring(heldLen) else ""
-    // 诊断块类型串仅在调试模式下拼接；关闭调试时含 ** 的常规正文也不应每帧 flatMap+joinToString 拼串丢弃。
-    if (DebugLog.enabled && (text.contains("[citation:") || text.contains("**"))) {
-        val desc = parsedChunks.flatMap { it.blocks }.joinToString(",") { b ->
-            when (b) {
-                is TableBlock -> "T"
-                is Heading -> "H${b.level}"
-                is Paragraph -> "P"
-                is BulletList -> "UL"
-                is OrderedList -> "OL"
-                is FencedCodeBlock, is IndentedCodeBlock -> "C"
-                is BlockQuote -> "BQ"
-                else -> b.javaClass.simpleName
-            }
-        }
-        DebugLog.logDebug("tailDiag", "body len=${text.length} rawTail=${rawTail.length} tail=${rawTail.takeLast(50).replace('\n', ' ')} blocks=$desc")
-    }
-    
-    
-    
-    
-    
-    
+
     val content: @Composable () -> Unit = {
         IntrinsicHeightGuard {
         Column(
@@ -765,18 +750,6 @@ private fun RenderBlock(
     when (node) {
         is Paragraph -> {
             val annotated = remember(node, c.dark, uriHandler, monoFamily) { inlineText(node, c, uriHandler, monoFamily) }
-            if (DebugLog.enabled) {
-                val plain = nodePlainText(node)
-                val kids = buildString {
-                    var k: Node? = node.firstChild
-                    while (k != null) {
-                        val lit = (k as? CText)?.literal ?: (k as? Code)?.literal
-                        append(k.javaClass.simpleName).append(':').append(lit?.take(24)).append('|')
-                        k = k.next
-                    }
-                }
-                DebugLog.logDebug("paraNode", "plain=[$plain] ann=[${annotated.text.take(80)}] kids=[$kids]")
-            }
             Box(Modifier.onSizeChanged {
                 if (DebugLog.enabled) FrameTrace.recordHeight("para", it.height, "len=${nodePlainText(node).length}")
             }) {
@@ -846,12 +819,7 @@ private fun RenderBlock(
                 val needsFold = !static && codeLineCount > 5
                 // 真特长代码：仅主动轮流式阶段超过此行数的代码才默认折叠；未达阈值的主动轮
                 // 代码一律展开，不被强制收起。历史轮维持既有默认折叠减负口径。
-                val isLongCode = codeLineCount > LONG_CODE_FOLD_LINES
                 val initialCollapsed = defaultCodeBlockCollapsed(fresh, streaming, codeLineCount)
-                if (DebugLog.enabled) {
-                    DebugLog.log("codeFold", "lines=$codeLineCount fresh=$fresh streaming=$streaming " +
-                        "long=$isLongCode collapsed=$initialCollapsed key=$blockPath")
-                }
                 // null = 用户尚未手动干预，折叠态直接派生初始口径：随流式状态/行数重算，
                 // 主动轮代码在生成过程中超过超长阈值即真正折叠，生成结束再放开；一旦手动
                 // 展开/收起，记下覆盖值不再被初始口径刷新。锚点 save/restore 只在手动点击
@@ -870,9 +838,7 @@ private fun RenderBlock(
                     val curOff = blockListState?.firstVisibleItemScrollOffset ?: 0
                     if (wasCollapsed) {
                         foldController?.save(blockKey, curIdx to curOff)
-                        DebugLog.logDebug("foldAnchor", "code expand key=$blockKey recordAnchor=($curIdx,$curOff)")
                     } else {
-                        DebugLog.logDebug("foldAnchor", "code collapse key=$blockKey anchor=${foldController?.peek(blockKey)} cur=($curIdx,$curOff)")
                         foldController?.requestRestore(blockKey)
                     }
                     manualCollapsed = !wasCollapsed
@@ -1207,21 +1173,6 @@ private fun RenderParagraph(
     }
 }
 
-
-
-
-private fun dumpParagraphAnnotated(a: AnnotatedString) {
-    if (!DebugLog.enabled) return
-    val spans = a.spanStyles.joinToString(";") { r ->
-        val s = r.item
-        "[${r.start}-${r.end}]c=${s.color}fam=${s.fontFamily}w=${s.fontWeight}it=${s.fontStyle}dec=${s.textDecoration}"
-    }
-    io.github.lijiahua1024.dsnative.data.DebugLog.logDebug(
-        "para",
-        "len=${a.text.length} spans=${a.spanStyles.size} text=${a.text.take(60).replace('\n', ' ')} [$spans]"
-    )
-}
-
 @Composable
 private fun ParagraphText(
     str: AnnotatedString,
@@ -1230,7 +1181,6 @@ private fun ParagraphText(
     mono: FontFamily = FontFamily.Monospace,
 ) {
     val (styled, mathInlineContent) = rememberInlineMathPrepared(str, c, mathTokens, fontSizeSp = 15f, mono = mono)
-    dumpParagraphAnnotated(styled)
     val cite = citeContent(c)
     val inlineContent = remember(cite, mathInlineContent) {
         cite + mathInlineContent

@@ -43,7 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.lijiahua1024.dsnative.data.ChatStore
-import io.github.lijiahua1024.dsnative.data.DebugLog
+
 import io.github.lijiahua1024.dsnative.data.SettingsStore
 import io.github.lijiahua1024.dsnative.theme.DsTheme
 import io.github.lijiahua1024.dsnative.theme.Strings
@@ -299,7 +299,6 @@ fun DrawerFrame(
         fun settleTo(target: Float) {
             val t = target.coerceIn(0f, 1f)
             val start = progress
-            DebugLog.logDebug("drawer", "settleTo $t (start=$start)")
             settleJob?.cancel()
             if (kotlin.math.abs(t - start) < 0.001f) { progress = t; return }
             settleJob = settleScope.launch {
@@ -367,7 +366,6 @@ fun DrawerFrame(
                     val canScrollVertically = !curFreePan || g.startedOpen
                     if (canScrollVertically && dy >= slopPx && dy > horizontal) {
                         g.cancelled = true
-                        DebugLog.logDebug("drawer", "reject h=${horizontal.toInt()} dy=${dy.toInt()}")
                         return
                     }
                     if (horizontal <= slopPx || (canScrollVertically && horizontal < dy)) return
@@ -380,18 +378,13 @@ fun DrawerFrame(
                     if (!g.armed) {
                         g.armed = true
                         DrawerGestureBus.setConsuming(true)
-                        DebugLog.logDebug("drawer", "drag start x=${x.toInt()} startedOpen=${g.startedOpen}")
                     }
                 }
                 val distance = kotlin.math.sign(dx) * max(0f, horizontal - slopPx)
                 g.current = (g.start + (1.075f * distance) / edgePx).coerceIn(0f, 1f)
                 progress = g.current
-                DrawerGestureBus.trace.add(Triple(t, x, g.current))
             }
             DrawerGestureBus.handler = handler@{ ev ->
-                if (ev.actionMasked != android.view.MotionEvent.ACTION_MOVE) {
-                    DebugLog.logDebug("drawer", "action=${ev.actionMasked} x=${ev.x.toInt()} y=${ev.y.toInt()} nav=$nav blocked=${DrawerGestureBus.isBlocked()}")
-                }
                 if (nav != NavState.Chat || DrawerGestureBus.isBlocked()) {
                     val active = g
                     if (active != null && active.start >= 0f) settleTo(if (active.startedOpen) 1f else 0f)
@@ -405,7 +398,6 @@ fun DrawerFrame(
                         if (DrawerGestureBus.inExcludedZone(ev.x, ev.y)) return@handler
                         cur = Gesture()
                         g = cur
-                        DrawerGestureBus.trace.clear()
                         cur.downX = ev.x; cur.downY = ev.y
                         cur.startedOpen = progress >= 0.999f
                         cur.samples.add(ev.x to ev.eventTime)
@@ -434,7 +426,6 @@ fun DrawerFrame(
                                     flick -> velocity > 0
                                     else -> cur.current >= 0.5f
                                 }
-                                DebugLog.logDebug("drawer", "up current=${"%.2f".format(cur.current)} start=${"%.2f".format(cur.start)} cancelled=${cur.cancelled} span=${"%.2f".format(dragSpan)} flick=$flick vel=${"%.2f".format(velocity)} open=$open")
                                 settleTo(if (open) 1f else 0f)
                             }
                             DrawerGestureBus.setConsuming(false)
@@ -442,7 +433,6 @@ fun DrawerFrame(
                         }
                     }
                     android.view.MotionEvent.ACTION_CANCEL -> {
-                        DebugLog.logDebug("drawer", "cancel start=${"%.2f".format(cur.start)} current=${"%.2f".format(cur.current)}")
                         if (cur.start >= 0f) settleTo(if (cur.startedOpen) 1f else 0f)
                         DrawerGestureBus.setConsuming(false)
                         g = null
@@ -538,7 +528,6 @@ object DrawerGestureBus {
     @Volatile var lastDownAt = -1L
     @Volatile var lastDownX = -1f
     @Volatile var progressProbe: (() -> Float)? = null
-    val trace = java.util.concurrent.CopyOnWriteArrayList<Triple<Long, Float, Float>>()
     private val blockers = java.util.Collections.synchronizedSet(mutableSetOf<Any>())
     private val excludeNodes = java.util.concurrent.ConcurrentHashMap<Any, androidx.compose.ui.layout.LayoutCoordinates>()
 

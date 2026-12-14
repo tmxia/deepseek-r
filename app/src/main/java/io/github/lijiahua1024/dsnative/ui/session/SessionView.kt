@@ -76,8 +76,6 @@ import io.github.lijiahua1024.dsnative.ui.input.VoiceInput
 import io.github.lijiahua1024.dsnative.ui.input.VoiceOverlay
 
 
-private val FENCE_RE = Regex("```")
-
 
 private const val THINK_TRICKLE_INTERVAL_MS = 28L
 private const val THINK_TRICKLE_CHARS_PER_TICK = 2
@@ -196,10 +194,6 @@ fun SessionView(
             foldController.save("version", anchor)
             versionSwitchPending = true
             versionSwitchLock = true
-            DebugLog.logDebug("versionSwitch", "before anchor=(${anchor.first},${anchor.second}) " +
-                "total=${listState.layoutInfo.totalItemsCount} " +
-                "vis=${listState.layoutInfo.visibleItemsInfo.firstOrNull()?.index}.." +
-                "${listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index}")
             foldController.requestRestore("version")
         }
     }
@@ -385,102 +379,6 @@ fun SessionView(
                 kotlinx.coroutines.delay(5000)
                 PerfMonitor.snapshot("perf")
                 FrameTrace.snapshot()
-                if (DebugLog.enabled) {
-                    val last = curVisible.lastOrNull()
-                    val lastKind = when (last) {
-                        is Message.User -> "user"
-                        is Message.Assistant -> last.status.name
-                        null -> "none"
-                    }
-                    val onScreen = listState.layoutInfo.visibleItemsInfo.size
-                    DebugLog.log("perf", "thread=${curVisible.size} onScreen=$onScreen " +
-                        "streaming=${streaming.isNotEmpty()} last=$lastKind")
-                }
-            }
-        }
-        LaunchedEffect(activeId, visible.size) {
-            if (!DebugLog.enabled) return@LaunchedEffect
-            
-            
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                var user = 0
-                var assistant = 0
-                var chars = 0
-                var files = 0
-                var imgs = 0
-                var thinking = 0
-                var tool = 0
-                var text = 0
-                var codeFence = 0
-                var tableRow = 0
-                var mathBlock = 0
-                var mermaid = 0
-                for (m in visible) when (m) {
-                    is Message.User -> {
-                        user++
-                        chars += m.content.length
-                        files += m.files.size
-                        imgs += m.files.count { it.isImage }
-                    }
-                    is Message.Assistant -> {
-                        assistant++
-                        chars += replyText(m).length
-                        for (b in m.blocks) when (b) {
-                            is ReplyBlock.Thinking -> thinking++
-                            is ReplyBlock.Tool -> tool++
-                            is ReplyBlock.Text -> {
-                                text++
-                                codeFence += FENCE_RE.findAll(b.text).count()
-                                mermaid += if (b.text.contains("```mermaid")) 1 else 0
-                                mathBlock += b.text.split("$$").size - 1
-                                tableRow += b.text.lineSequence()
-                                    .count { it.trimStart().startsWith("|") }
-                            }
-                        }
-                    }
-                }
-                DebugLog.log("perf", "session=${activeId ?: "new"} msgs=${visible.size} " +
-                    "user=$user assistant=$assistant chars=$chars files=$files img=$imgs " +
-                    "think=$thinking tool=$tool text=$text code=$codeFence table=$tableRow " +
-                    "math=$mathBlock mermaid=$mermaid")
-            }
-        }
-        LaunchedEffect(activeId) {
-            var lastLogged = -1
-            snapshotFlow {
-                val info = listState.layoutInfo
-                Triple(
-                    info.totalItemsCount,
-                    info.visibleItemsInfo.firstOrNull()?.index ?: -1,
-                    info.visibleItemsInfo.lastOrNull()?.index ?: -1,
-                )
-            }.collect { (total, first, last) ->
-                kotlinx.coroutines.delay(700)
-                if (!DebugLog.enabled) return@collect
-                val key = first * 1000 + last
-                if (key != lastLogged) {
-                    lastLogged = key
-                    DebugLog.log("perf", "scroll total=$total visible=$first..$last")
-                }
-            }
-        }
-        // 临时定位（验证后撤回）：收/弹键盘前后列表滚动位置与视口尺寸，定性“窗口上移”
-        // 是列表被主动滚动，还是仅视口高度变化引起的布局重排。
-        val diagIme = WindowInsets.ime
-        val diagDensity = LocalDensity.current
-        LaunchedEffect(Unit) {
-            snapshotFlow {
-                val imePx = diagIme.getBottom(diagDensity)
-                (imePx > 0) to imePx
-            }.collect { (open, imePx) ->
-                val i0 = listState.layoutInfo
-                DebugLog.log("kbLayout", "open=$open ime=$imePx before idx=${listState.firstVisibleItemIndex} " +
-                    "off=${listState.firstVisibleItemScrollOffset} end=${i0.viewportEndOffset} vp=${i0.viewportSize.height}")
-                withFrameNanos { }
-                withFrameNanos { }
-                val i1 = listState.layoutInfo
-                DebugLog.log("kbLayout", "open=$open ime=$imePx after  idx=${listState.firstVisibleItemIndex} " +
-                    "off=${listState.firstVisibleItemScrollOffset} end=${i1.viewportEndOffset} vp=${i1.viewportSize.height}")
             }
         }
         if (visible.isEmpty()) {
@@ -689,15 +587,11 @@ fun SessionView(
                 if (restoreSeq == 0) return@LaunchedEffect
                 val key = restoreKey ?: return@LaunchedEffect
                 val a = bubbleAnchors[key]
-                DebugLog.logDebug("foldAnchor", "session restore key=$key anchor=$a " +
-                    "cur=(${listState.firstVisibleItemIndex},${listState.firstVisibleItemScrollOffset})")
                 try {
                     a?.let { (idx, off) -> listState.restorePreExpandAnchor(idx, off) }
                     bubbleAnchors.remove(key)
                     if (key == "version") {
                         versionSwitchLock = false
-                        DebugLog.logDebug("versionSwitch", "restore done " +
-                            "cur=(${listState.firstVisibleItemIndex},${listState.firstVisibleItemScrollOffset})")
                     }
                 } finally {
                     // 无论锚点是否命中都收起飞行锁，避免异常路径下跟随被永久冻结。
@@ -792,8 +686,6 @@ fun SessionView(
                             // 用户在历史轮手动展开/收起折叠区属于非增长且不在底部，
                             // 不强制拽回底部；视口交由折叠锚点还原与列表自然锚定处理，
                             // 否则收起后整块会被跳到底部，锚点还原协程也随条目滚出屏被中断。
-                            DebugLog.logDebug("versionSwitch", "follow bottom nearBottom=$nearBottom grew=$grew " +
-                                "size=$size growth=$growth lock=$versionSwitchLock")
                             listState.scrollToItem(total - 1, Int.MAX_VALUE)
                         }
                     }
@@ -805,7 +697,6 @@ fun SessionView(
                 // 用户主动切换回复版本：锚点已在切换前存入还原协程，这里跳过回底，
                 // 视口保持在切换处，由还原协程把列表落回切换前位置。
                 if (versionSwitchPending) {
-                    DebugLog.logDebug("versionSwitch", "lastId effect: pending skip bottom")
                     versionSwitchPending = false
                     bottomPositioned = true
                     return@LaunchedEffect
@@ -817,8 +708,6 @@ fun SessionView(
                 // 进入 / 切换历史会话时末条是历史回复，id 不匹配，走回底分支。
                 val isOutgoing = visible.lastOrNull()?.id != null &&
                     visible.lastOrNull()?.id == outgoingReplyId
-                DebugLog.logDebug("anchor", "lastId=${visible.lastOrNull()?.id} outgoing=$outgoingReplyId " +
-                    "isOutgoing=$isOutgoing vis=${curVisible.size} shown=${msgs.size} windowStart=$windowStart")
                 if (isOutgoing && msgs.isNotEmpty()) {
                     // 主动发送 / 重生成：进入 Follow，思考窗随内容增长上滚、最新思考停在
                     // 可视区底部附近；一旦本轮开始输出正文答案，跟随协程先把正文开头带入可读
@@ -834,7 +723,6 @@ fun SessionView(
                         lastUserIdx >= 0 && questionShownIdx in msgs.indices -> questionShownIdx
                         else -> -1
                     }
-                    DebugLog.logDebug("anchor", "outgoing anchor target=$targetIdx replyShown=$replyShownIdx topExtra=$topExtra")
                     if (targetIdx >= 0) {
                         // 中部裁剪重排后目标条目下标 / 测量可能尚未就绪，先等两帧布局落定再定位，
                         // 否则 scrollToItem 落在旧下标上，视口停在被裁掉的旧内容处。
@@ -849,7 +737,6 @@ fun SessionView(
                     // 定位完成后解除首帧透明遮罩，否则列表保持 alpha=0 整屏空白。
                     bottomPositioned = true
                 } else {
-                    DebugLog.logDebug("anchor", "else bottom msgs=${msgs.size} topExtra=$topExtra")
                     // 进入 / 切换历史会话：回到底部并恢复 Follow；此前 Held 接管状态不再卡住。
                     viewportMode = ViewportMode.Follow
                     if (msgs.isNotEmpty()) {
@@ -1335,17 +1222,10 @@ fun UserBubble(
                                         // 当前为折叠态即即将展开：先记录展开前列表锚点，供收起时回滚。
                                         val curIdx = listState.firstVisibleItemIndex
                                         val curOff = listState.firstVisibleItemScrollOffset
-                                        val vis = listState.layoutInfo.visibleItemsInfo
                                         val expanding = collapsed
                                         if (expanding) {
                                             anchorMap[msg.id] = curIdx to curOff
-                                            DebugLog.logDebug("foldAnchor", "bubble expand idx=$itemIndex " +
-                                                "recordAnchor=($curIdx,$curOff) " +
-                                                "vis=${vis.firstOrNull()?.index}..${vis.lastOrNull()?.index}")
                                         } else {
-                                            DebugLog.logDebug("foldAnchor", "bubble collapse idx=$itemIndex " +
-                                                "anchor=${anchorMap[msg.id]} cur=($curIdx,$curOff) " +
-                                                "vis=${vis.firstOrNull()?.index}..${vis.lastOrNull()?.index}")
                                             foldController?.requestRestore(msg.id)
                                         }
                                         collapsed = !collapsed
@@ -1657,18 +1537,6 @@ fun AssistantView(
             markerCache.out = r
             FrameTrace.record("renderBlocks", System.nanoTime() - t0)
             r
-        }
-        if (msg.status != ReplyStatus.STREAMING && DebugLog.enabled) {
-            fun summ(i: Int, b: ReplyBlock): String = when (b) {
-                is ReplyBlock.Text -> "t$i(len=${b.text.length},cite=${b.citations.size},tpl=${b.isTemplate},h=${b.text.take(25)},tail=${b.text.takeLast(25)})"
-                is ReplyBlock.Thinking -> "think$i"
-                is ReplyBlock.Tool -> "tool$i"
-                else -> "?$i"
-            }
-            DebugLog.logDebug("tailDiag", "msg ${msg.id.take(8)} raw=${msg.blocks.size} " +
-                msg.blocks.mapIndexed(::summ).joinToString(" | "))
-            DebugLog.logDebug("tailDiag", "msg ${msg.id.take(8)} merged=${renderBlocks.size} " +
-                renderBlocks.mapIndexed(::summ).joinToString(" | "))
         }
         // 官方口径：检索/浏览步骤不在正文、也不在思考展开区显示；来源统一由正文末尾的
         // 来源条汇总回看。Tool 块整体跳过，不逐条铺开搜索/浏览过程。
