@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -210,6 +211,7 @@ private fun citeContent(c: io.github.lijiahua1024.dsnative.theme.DsColors): Map<
     }
 }
 
+@Immutable
 internal data class ParsedMarkdownChunk(
     val source: String,
     val tokens: Map<Int, ExtractedMathToken>,
@@ -572,7 +574,6 @@ fun MarkdownBody(
     anchorPrefix: String,
     static: Boolean = false,
 ) {
-    FrameTrace.recordRecomp("mdBody")
     val c = DsTheme.colors
 
     val recompT0 = System.nanoTime()
@@ -726,7 +727,6 @@ private fun RenderMarkdownChunk(
     static: Boolean,
     chunkIdx: Int = 0,
 ) {
-    FrameTrace.recordRecomp("chunk$chunkIdx")
     val blocks = chunk.blocks
     for (idx in blocks.indices) {
         val node = blocks[idx]
@@ -752,7 +752,6 @@ private fun RenderBlock(
     blockPath: String = "",
     static: Boolean = false,
 ) {
-    FrameTrace.recordRecomp("block:" + blockTypeLabel(node))
     val monoFamily = DsTheme.monoFamily
     when (node) {
         is Paragraph -> {
@@ -832,7 +831,6 @@ private fun RenderBlock(
                 // 展开/收起，记下覆盖值不再被初始口径刷新。锚点 save/restore 只在手动点击
                 // 时触发，自动派生切换不改视口锚点，避免折叠/放开来回滚动抖动。
                 var manualCollapsed by remember {
-                    FrameTrace.recordRecomp("codeAttach")
                     mutableStateOf<Boolean?>(null)
                 }
                 val collapsed = manualCollapsed ?: initialCollapsed
