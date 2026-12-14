@@ -1582,6 +1582,7 @@ fun AssistantView(
                     status = msg.status,
                     hasResponse = hasResponse,
                     foldThinking = foldThinking,
+                    listState = listState,
                 ).also { prevWasStep = true }
                 is ReplyBlock.Text -> {
                     AssistantTextBlock(
@@ -1919,7 +1920,7 @@ internal fun defaultThinkingExpanded(foldThinking: Boolean, hasResponse: Boolean
     !foldThinking || !hasResponse
 
 @Composable
-fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplyStatus, hasResponse: Boolean, foldThinking: Boolean = true) {
+fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplyStatus, hasResponse: Boolean, foldThinking: Boolean = true, listState: LazyListState? = null) {
     val recompT0 = System.nanoTime()
     val c = DsTheme.colors
     // override 用 rememberSaveable 双布尔：流式中条目可能被 LazyColumn 回收/重排，
@@ -2025,10 +2026,25 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
         // 关键修正：不再用 previewOverflow 当点击门控。它由 heightIn(128dp) 内部的 onSizeChanged
         // 回写，而该 Column 自身高度已被父约束钳在 128dp，取值随测量圆整/动画中间帧抖动，
         // 导致同一按钮「有时切全文、有时收起」，表现为时好时坏点不上。
+        val foldController = LocalFoldAnchor.current
         val onToggle: () -> Unit = {
             when {
-                // 流式期：预览 ↔ 全文，保持可见，禁止完全收起。
-                streaming -> previewFull = !previewFull
+                // 流式期：预览 ↔ 全文，保持可见，禁止完全收起。展开全文前先记下列表锚点；
+                // 折叠回预览时请求还原到展开前（预览态）位置，让标题行 + 128dp 预览窗回到
+                // 可视区——否则视口停在全文旧底部，叠加流式高度保留，标题与预览窗被留在视口
+                // 上方，视口内一片保留空白（白板）。
+                streaming -> {
+                    val expandingFull = !previewFull
+                    if (expandingFull) {
+                        listState?.let {
+                            foldController?.save(messageId,
+                                it.firstVisibleItemIndex to it.firstVisibleItemScrollOffset)
+                        }
+                    } else {
+                        foldController?.requestRestore(messageId)
+                    }
+                    previewFull = !previewFull
+                }
                 // 结束态：展开 → 完全收起，并复位预览升级。
                 expanded -> {
                     ovSet = true
