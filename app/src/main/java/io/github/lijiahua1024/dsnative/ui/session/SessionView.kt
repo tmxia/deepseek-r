@@ -1226,7 +1226,7 @@ fun UserBubble(
                             Box(
                                 Modifier
                                     .align(Alignment.TopEnd)
-                                    .padding(end = 3.dp, top = 2.dp)
+                                    .padding(end = 10.dp, top = 2.dp)
                                     .size(34.dp)
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
