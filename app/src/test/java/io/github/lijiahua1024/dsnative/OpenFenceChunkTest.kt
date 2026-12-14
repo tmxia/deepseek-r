@@ -32,6 +32,21 @@ class OpenFenceChunkTest {
     }
 
     @Test
+    fun openFenceLiteralIsExactBodyKeepingTrailingNewline() {
+        val raw = "```bash\necho a\necho b\n"
+        val chunk = tryBuildOpenFenceChunk(raw)!!
+        val node = chunk.blocks.single() as FencedCodeBlock
+        assertEquals("literal 应为去首行后的剩余原文，末尾换行保留", "echo a\necho b\n", node.literal)
+    }
+
+    @Test
+    fun openFenceNoCodeBodyLiteralIsEmpty() {
+        val chunk = tryBuildOpenFenceChunk("```bash")!!
+        val node = chunk.blocks.single() as FencedCodeBlock
+        assertEquals("仅围栏行无代码体时 literal 为空", "", node.literal)
+    }
+
+    @Test
     fun openTildeFenceBuildsCodeBlock() {
         val raw = "~~~python\nprint(1)\n"
         val chunk = tryBuildOpenFenceChunk(raw)

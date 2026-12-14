@@ -324,24 +324,28 @@ internal fun addedHasNewMarkup(prevText: String, rawChunk: String): Boolean {
 // 轻量代码块节点。代码块内部本就不解析 markdown，节点只需保留原文与语言；围栏一旦
 // 闭合、出现第二道围栏（嵌套），或首行不是围栏，返回 null 回退完整解析。
 internal fun tryBuildOpenFenceChunk(raw: String): ParsedMarkdownChunk? {
-    val lines = raw.split('\n')
-    if (lines.isEmpty()) return null
-    val first = lines[0].trimStart()
+    if (raw.isEmpty()) return null
+    val nl = raw.indexOf('\n')
+    val first = if (nl < 0) raw else raw.substring(0, nl)
+    val firstTrim = first.trimStart()
     val fenceChar = when {
-        first.startsWith("```") -> '`'
-        first.startsWith("~~~") -> '~'
+        firstTrim.startsWith("```") -> '`'
+        firstTrim.startsWith("~~~") -> '~'
         else -> return null
     }
-    val fenceMarkLen = first.takeWhile { it == fenceChar }.length
+    val fenceMarkLen = firstTrim.takeWhile { it == fenceChar }.length
     var fenceLines = 0
-    for (line in lines) {
+    for (line in raw.lineSequence()) {
         val t = line.trimStart()
         if (t.startsWith("```") || t.startsWith("~~~")) fenceLines++
     }
     // 仅整片只有这一道开启围栏（未闭合、无嵌套）才介入；其余情况走完整 parse。
     if (fenceLines != 1) return null
-    val info = first.substring(fenceMarkLen).trim()
-    val literal = lines.drop(1).joinToString("\n")
+    val info = firstTrim.substring(fenceMarkLen).trim()
+    // 代码体即首行围栏之后的剩余原文：一次 substring 直取，免 split('\n') 建行数组再
+    // joinToString 两遍搬运整片代码（开放围栏每帧几万行，属冗余分配）。行集与原
+    // split/join 逐字等价，末尾换行同样保留。
+    val literal = if (nl < 0) "" else raw.substring(nl + 1)
     val block = FencedCodeBlock().apply {
         setFenceCharacter(fenceChar.toString())
         setOpeningFenceLength(fenceMarkLen)
