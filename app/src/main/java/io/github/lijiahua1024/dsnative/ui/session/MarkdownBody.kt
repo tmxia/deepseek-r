@@ -764,7 +764,7 @@ private fun RenderBlock(
     val monoFamily = DsTheme.monoFamily
     when (node) {
         is Paragraph -> {
-            val annotated = remember(node, c.dark, uriHandler) { inlineText(node, c, uriHandler, monoFamily) }
+            val annotated = remember(node, c.dark, uriHandler, monoFamily) { inlineText(node, c, uriHandler, monoFamily) }
             if (DebugLog.enabled) {
                 val plain = nodePlainText(node)
                 val kids = buildString {
@@ -790,7 +790,7 @@ private fun RenderBlock(
                 3 -> 18.sp to 28.sp
                 else -> 16.sp to 25.sp
             }
-            val hAnnotated = remember(node, c.dark, uriHandler) { inlineText(node, c, uriHandler, monoFamily) }
+            val hAnnotated = remember(node, c.dark, uriHandler, monoFamily) { inlineText(node, c, uriHandler, monoFamily) }
             val (hStr, hInline) = rememberInlineMathPrepared(
                 hAnnotated, c, mathTokens, fontSizeSp = size.value, mono = monoFamily,
             )
@@ -1186,7 +1186,7 @@ private fun RenderParagraph(
                 KaTeXMath(math, streaming, c) { fallbackTex ->
                     val measurer = rememberTextMeasurer(cacheSize = 32)
                     val density = androidx.compose.ui.platform.LocalDensity.current
-                    val measured = remember(fallbackTex, c.dark, density) {
+                    val measured = remember(fallbackTex, c.dark, density, mono) {
                         measureInlineLatexFormula(fallbackTex, 18f, c.labelPrimary, measurer, density, mono)
                     }
                     val fbScroll = rememberScrollState()
@@ -1610,7 +1610,7 @@ private fun RenderTableGrid(
                         ) {
                             IntrinsicHeightGuard {
                                 if (cell != null) {
-                                    val cellAnnotated = remember(cell, c.dark, uriHandler) {
+                                    val cellAnnotated = remember(cell, c.dark, uriHandler, monoFamily) {
                                         inlineText(cell, c, uriHandler, monoFamily)
                                     }
                                     val (cellStr, cellInline) = rememberInlineMathPrepared(
@@ -2125,7 +2125,7 @@ private fun rememberInlineMathPrepared(
     }
     val measurer = rememberTextMeasurer(cacheSize = 64)
     val density = androidx.compose.ui.platform.LocalDensity.current
-    return remember(str, c.dark, mathTokens, fontSizeSp, density) {
+    return remember(str, c.dark, mathTokens, fontSizeSp, density, mono) {
         val inlineMap = HashMap<String, InlineTextContent>()
         val built = buildAnnotatedString {
             var cursor = 0
