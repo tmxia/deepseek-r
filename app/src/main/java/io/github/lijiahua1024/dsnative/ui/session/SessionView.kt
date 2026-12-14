@@ -1234,8 +1234,8 @@ fun UserBubble(
                             }
                         }
                     }
-                    // 折叠态底部圆形胶囊展开入口（对齐代码块预览底部展开胶囊）；展开态收起入口移到右上角线性按钮。
-                    if (needsFold && collapsed) {
+                    // 底部圆形胶囊入口全态保留：折叠态朝下展开，展开态朝上收起；右上角线性按钮为附加快捷入口。
+                    if (needsFold) {
                         Row(
                             Modifier.fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -1255,9 +1255,10 @@ fun UserBubble(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    painterResource(R.drawable.ic_chevron_down_14), Strings.get("expandBlock"),
+                                    painterResource(R.drawable.ic_chevron_down_14),
+                                    Strings.get(if (collapsed) "expandBlock" else "collapseBlock"),
                                     tint = c.labelSecondary,
-                                    modifier = Modifier.size(17.dp).rotate(0f),
+                                    modifier = Modifier.size(17.dp).rotate(if (collapsed) 0f else 180f),
                                 )
                             }
                         }
