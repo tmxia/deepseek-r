@@ -1928,7 +1928,11 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
     var ovSet by rememberSaveable(messageId) { mutableStateOf(false) }
     var ovVal by rememberSaveable(messageId) { mutableStateOf(false) }
     val override: Boolean? = if (ovSet) ovVal else null
-    val expanded = override ?: defaultThinkingExpanded(foldThinking, hasResponse)
+    // 思考进行中（未出正文）恒保持可见：即使残留上一版写入的收起 override 也不生效，
+    // 否则答案还没产出时思考区被收成标题行、下方整屏留白（白板）。完全收起/展开只在
+    // 非思考阶段（已出正文 / 结束）由 override 与默认值控制。
+    val streamingThinking = status == ReplyStatus.STREAMING && !hasResponse
+    val expanded = if (streamingThinking) true else (override ?: defaultThinkingExpanded(foldThinking, hasResponse))
     val title = when {
         status == ReplyStatus.STREAMING && !hasResponse -> Strings.get("messageThinking")
         status == ReplyStatus.STOPPED && !hasResponse -> Strings.get("messageThinkStopped")
@@ -1949,7 +1953,7 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
         androidx.compose.animation.core.tween(220, easing = discEase), label = "areaPad")
     // ref .titleText.shimmer: 流式未出正文时标题文本扫光
     // 1.5s linear infinite（gradient bg-position 100%->0，宽 400%）
-    val titleActive = status == ReplyStatus.STREAMING && !hasResponse
+    val titleActive = streamingThinking
     // ref ReplyArea.tsx: previewActive = android && thinking && titleActive（流式未出正文阶段）
     val previewActive = titleActive
     // 预览态是否已由用户点开为全文（previewFull）。与 override 解耦：override 只管整体收缩，
@@ -1959,9 +1963,10 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
     val scrollState = rememberScrollState()
     val previewHeightPx = with(LocalDensity.current) { 128.dp.toPx().toInt() }
     LaunchedEffect(previewActive) { if (!previewActive) previewFull = false }
-    // 预览态跟随滚动到最新思考（对齐 Web follow rAF 滚到底）
-    LaunchedEffect(block.thinking, previewActive, previewFull, override) {
-        if (previewActive && !previewFull && override != false) scrollState.scrollTo(scrollState.maxValue)
+    // 预览态跟随滚动到最新思考（对齐 Web follow rAF 滚到底）。思考中恒展开可见，
+    // 不再用 override 拦截跟随（残留收起 override 在思考阶段本就不生效）。
+    LaunchedEffect(block.thinking, previewActive, previewFull) {
+        if (previewActive && !previewFull) scrollState.scrollTo(scrollState.maxValue)
     }
     // 思考小步渐进释放（对齐官方 trickle）：store 全文是快速累积的目标值，这里按 tick 逐批
     // 追赶已显示长度，平稳期小步呈现、积压时加速追平；非流式 / 历史消息直接显示全文。
@@ -2012,32 +2017,26 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
         TextStyle(color = titleColor, fontSize = 14.sp)
     }
     Column {
-        // 点击 = 状态机。思考进行中(previewActive)为 预览(128dp) → 全文 → 完全收起 三档循环；
-        // 收起同样写 override，思考中也能把思考区收进标题行，不必等出正文。非思考阶段（已出正文 /
-        // 结束后）为 展开 ↔ 完全收起 两档。任何一次展开都复位预览升级，下次展开重新从预览开始。
+        // 点击 = 状态机。思考进行中(previewActive)只在 预览(128dp) ↔ 全文 间切换，不写 override、
+        // 不进入完全收起空白态——答案未出时清空思考区会整屏留白（白板）。完全收起/展开仅在
+        // 非思考阶段（已出正文 / 结束后）生效。任何一次展开都复位预览升级，下次展开重新从预览开始。
         // 关键修正：不再用 previewOverflow 当点击门控。它由 heightIn(128dp) 内部的 onSizeChanged
         // 回写，而该 Column 自身高度已被父约束钳在 128dp，取值随测量圆整/动画中间帧抖动，
         // 导致同一按钮「有时切全文、有时收起」，表现为时好时坏点不上。
         val onToggle: () -> Unit = {
             when {
-                // 收起态：点击展开。思考中回到预览窗，非思考阶段直接展开全文。
-                !expanded -> {
-                    ovSet = true
-                    ovVal = true
-                    previewFull = false
-                }
-                // 思考进行中：预览 → 全文；全文 → 完全收起。
-                previewActive -> if (!previewFull) {
-                    previewFull = true
-                } else {
+                // 思考进行中：预览 ↔ 全文，保持可见。
+                previewActive -> previewFull = !previewFull
+                // 非思考阶段：展开 → 完全收起，并复位预览升级。
+                expanded -> {
                     ovSet = true
                     ovVal = false
                     previewFull = false
                 }
-                // 非思考阶段：展开 → 完全收起。
+                // 收起 → 展开。
                 else -> {
                     ovSet = true
-                    ovVal = false
+                    ovVal = true
                     previewFull = false
                 }
             }
@@ -2134,6 +2133,33 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
                                             1f to c.bgBase
                                         )
                                     )
+                                )
+                            }
+                        }
+                    }
+                    // 全文展开态底部折叠胶囊：长思考不必滚回顶部标题行，滚到底即可折回预览窗
+                    // （思考中）或完全收起（出正文后）。预览态不显示，顶部双箭头负责开全文。
+                    if (expanded && !inPreview) {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val pillSrc = remember { MutableInteractionSource() }
+                            Box(
+                                Modifier
+                                    .shadow(1.5.dp, androidx.compose.foundation.shape.RoundedCornerShape(50))
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                                    .background(c.buttonElevatedFill)
+                                    .clickable(pillSrc, indication = null) { toggle() }
+                                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_chevron_down_14), null,
+                                    tint = c.labelSecondary,
+                                    modifier = Modifier.size(17.dp).rotate(180f),
                                 )
                             }
                         }
