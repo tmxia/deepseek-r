@@ -1219,13 +1219,20 @@ fun UserBubble(
                         }
                         // 展开态右上角线性折叠入口：34dp 点击区、14dp 朝上箭头、无底衬胶囊。
                         // 按钮仅作浮层叠在右上角，不给文字收窄 end 内边距——否则展开态全行宽度
-                        // 变小、换行点左移，与折叠态排版不一致。按钮右缘对齐文字内边距。
+                        // 变小、换行点左移，与折叠态排版不一致。可见图标靠热区右上角，与首行
+                        // 行尾水平错开留间隙，不贴成命令的一部分；34dp 热区保证点按面积。
                         if (needsFold && !collapsed) {
                             val foldTint = if (c.dark) c.labelSecondary else Color(0xFF7B7F85)
-                            IconButton(
-                                onClick = toggleFold,
-                                modifier = Modifier.align(Alignment.TopEnd)
-                                    .padding(end = 14.93.dp).size(34.dp),
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(end = 3.dp, top = 2.dp)
+                                    .size(34.dp)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                    ) { toggleFold() },
+                                contentAlignment = Alignment.TopEnd,
                             ) {
                                 Icon(
                                     painterResource(R.drawable.ic_chevron_down_14),
