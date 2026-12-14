@@ -1207,8 +1207,7 @@ fun UserBubble(
                                 .pointerInput(msg.id) {
                                     detectTapGestures(onLongPress = { openMenu() })
                                 }
-                                .padding(horizontal = 14.93.dp, vertical = 10.13.dp)
-                                .then(if (needsFold && !collapsed) Modifier.padding(end = 30.dp) else Modifier),
+                                .padding(horizontal = 14.93.dp, vertical = 10.13.dp),
                         ) {
                             Text(
                                 msg.content,
@@ -1219,11 +1218,14 @@ fun UserBubble(
                             )
                         }
                         // 展开态右上角线性折叠入口：34dp 点击区、14dp 朝上箭头、无底衬胶囊。
+                        // 按钮仅作浮层叠在右上角，不给文字收窄 end 内边距——否则展开态全行宽度
+                        // 变小、换行点左移，与折叠态排版不一致。按钮右缘对齐文字内边距。
                         if (needsFold && !collapsed) {
                             val foldTint = if (c.dark) c.labelSecondary else Color(0xFF7B7F85)
                             IconButton(
                                 onClick = toggleFold,
-                                modifier = Modifier.align(Alignment.TopEnd).size(34.dp),
+                                modifier = Modifier.align(Alignment.TopEnd)
+                                    .padding(end = 14.93.dp).size(34.dp),
                             ) {
                                 Icon(
                                     painterResource(R.drawable.ic_chevron_down_14),
