@@ -229,6 +229,16 @@ private fun cleanProse(line: String): String {
     return head + collapseWhitespace(replaced.removePrefix(head))
 }
 
+// 闭合围栏廉价预判：行首前导空白后是否连续 ≥3 个围栏字符；仅作快速粗筛，命中后仍由
+// [isClosingFence] 正则权威确认（前导空格上限、围栏字符一致、无 info string），不漏判。
+private fun looksPotentialClosingFence(line: String, ch: Char): Boolean {
+    var i = 0
+    while (i < line.length && (line[i] == ' ' || line[i] == '\t')) i++
+    var j = i
+    while (j < line.length && line[j] == ch) j++
+    return j - i >= 3
+}
+
 /**
  * 生成结果里不应保留当前工程名署名/前缀（如标题行 "deepseek-r 全面架构…"）。
  * 渲染富文本与纯文本出口统一调用本函数剔除；兼容大小写、下划线/空格/各类连字符变体。
@@ -237,6 +247,10 @@ private fun cleanProse(line: String): String {
  *
  * 围栏代码块（``` / ~~~）内部原样保留：缩进空格、tab 与代码内容都不参与空白折叠和
  * 工程名替换，否则 YAML/代码的多级缩进会被压成单个空格，层级塌陷。行内反引号片段不在豁免范围。
+ *
+ * 围栏内代码整块提取：开放/已闭合围栏之间的代码区间一次 substring 搬运，闭合围栏行再做
+ * 正则确认；避免流式长代码（数万字符、上千行）逐行 substring 建临时串、逐行跑闭合正则。
+ * 输出与逐行实现逐字一致（行内换行、前导空白、闭合行原样保留）。
  */
 internal fun stripProjectName(raw: String): String {
     val sb = StringBuilder(raw.length)
@@ -245,9 +259,11 @@ internal fun stripProjectName(raw: String): String {
     // 惰性按 '\n' 索引逐行处理：避免 split 一次性建成整份行列表数组；分隔仍只认 '\n'，
     // '\r' 等其它字符原样保留，围栏开闭、行首缩进与空行口径与原 split 实现逐行一致。
     var start = 0
+    val n = raw.length
     while (true) {
         val nl = raw.indexOf('\n', start)
-        val line = if (nl < 0) raw.substring(start) else raw.substring(start, nl)
+        val lineEnd = if (nl < 0) n else nl
+        val line = raw.substring(start, lineEnd)
         if (!inFence) {
             val ch = fenceChar(line)
             if (ch != null) {
@@ -258,12 +274,39 @@ internal fun stripProjectName(raw: String): String {
                 sb.append(cleanProse(line))
             }
         } else {
-            sb.append(line)
-            if (isClosingFence(line, fenceCh)) inFence = false
+            // 围栏内：扫描到闭合围栏行或文本末尾，代码区间整块透传；只对预判像闭合围栏的
+            // 行跑一次正则确认，其余代码行不做逐行 substring 搬运与闭合判断。
+            var cur = start
+            var closing = -1
+            while (true) {
+                val n2 = raw.indexOf('\n', cur)
+                val e2 = if (n2 < 0) n else n2
+                val l2 = raw.substring(cur, e2)
+                if (looksPotentialClosingFence(l2, fenceCh) && isClosingFence(l2, fenceCh)) {
+                    closing = cur
+                    break
+                }
+                if (n2 < 0) break
+                cur = n2 + 1
+            }
+            if (closing >= 0) {
+                val closeNl = raw.indexOf('\n', closing)
+                val closeEnd = if (closeNl < 0) n else closeNl
+                if (closing > start) sb.append(raw, start, closing)
+                sb.append(raw, closing, closeEnd)
+                inFence = false
+                if (closeNl < 0) break
+                sb.append('\n')
+                start = closeEnd + 1
+                continue
+            } else {
+                sb.append(raw, start, n)
+                break
+            }
         }
         if (nl < 0) break
         sb.append('\n')
-        start = nl + 1
+        start = lineEnd + 1
     }
     return sb.toString()
 }

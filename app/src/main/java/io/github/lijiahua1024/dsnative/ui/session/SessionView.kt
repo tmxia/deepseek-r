@@ -2276,8 +2276,45 @@ private fun LoadEarlierRow(remaining: Int, onLoad: () -> Unit) {
     }
 }
 
+/**
+ * 识别「整片就是一道未闭合围栏」的文本：首行是围栏标记（``` / ~~~），且其余行不再出现
+ * 第二道围栏标记（无闭合围栏、无嵌套）。命中返回原文，否则返回 null 回退逐行切段。
+ * 字符级扫描行首围栏前缀，不为每行建 trimStart 子串；判定口径与 [chunkMarkdownText] 逐行态一致。
+ */
+private fun singleOpenFenceChunk(text: String): String? {
+    if (text.isEmpty()) return null
+    val nl = text.indexOf('\n')
+    val first = if (nl < 0) text else text.substring(0, nl)
+    val trimmed = first.trimStart()
+    if (!trimmed.startsWith("```") && !trimmed.startsWith("~~~")) return null
+    if (nl < 0) return text
+    if (hasAnotherFenceLine(text, nl + 1)) return null
+    return text
+}
+
+// 从 from（某行行首）起扫描，是否还存在行首围栏标记行；字符级跳过前导空格/tab 后判三连字符。
+private fun hasAnotherFenceLine(text: String, from: Int): Boolean {
+    var i = from
+    val n = text.length
+    while (i < n) {
+        var j = i
+        while (j < n && (text[j] == ' ' || text[j] == '\t')) j++
+        if (j + 2 < n &&
+            ((text[j] == '`' && text[j + 1] == '`' && text[j + 2] == '`') ||
+                (text[j] == '~' && text[j + 1] == '~' && text[j + 2] == '~'))
+        ) return true
+        while (i < n && text[i] != '\n') i++
+        if (i < n) i++
+    }
+    return false
+}
+
 internal fun chunkMarkdownText(text: String, maxChars: Int = CHUNK_TARGET_CHARS): List<String> {
     if (text.length <= maxChars) return listOf(text)
+    // 整片就是一道未闭合围栏（首行围栏、其余行无第二道围栏标记）：代码整体保留在同一段，
+    // 不在围栏内部下刀。流式开放代码尾片走此快路径，跳过逐行 trimStart / 表格状态扫描与
+    // StringBuilder 逐行搬运；识别不到单一开放围栏时回退下方逐行切段，边界与口径不变。
+    singleOpenFenceChunk(text)?.let { return listOf(it.trim('\n')) }
     val out = ArrayList<String>()
     val sb = StringBuilder()
     // 当前开启围栏的标记字符（` 或 ~）；null 表示不在围栏内。

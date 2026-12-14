@@ -2,6 +2,7 @@ package io.github.lijiahua1024.dsnative
 
 import io.github.lijiahua1024.dsnative.data.stripProjectName
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProjectNameStripTest {
@@ -53,5 +54,22 @@ class ProjectNameStripTest {
     @Test
     fun plainTextUntouched() {
         assertEquals("普通正文没有工程名", stripProjectName("普通正文没有工程名"))
+    }
+
+    @Test
+    fun openFenceBodyIsPassedThroughWhole() {
+        // 未闭合围栏：代码整块透传，缩进/tab/行内工程名变体都不被清洗。
+        val raw = "前置说明 deepseek-r。\n\n```bash\n  cd deepseek-r\n\techo \"deepseek-r\"\n"
+        val out = stripProjectName(raw)
+        assertTrue("围栏内代码原样保留", out.contains("  cd deepseek-r"))
+        assertTrue("围栏内 tab 保留", out.contains("\techo \"deepseek-r\""))
+    }
+
+    @Test
+    fun closedFenceBodyKeptIndent() {
+        val md = "标题 deepseek-r 报告。\n\n```yaml\non:\n  push:\n    branches:\n      - main\n```\n"
+        val out = stripProjectName(md)
+        assertTrue("围栏内两级缩进保留", out.contains("  push:\n    branches:"))
+        assertTrue("围栏外工程名被剥", !out.contains("deepseek-r"))
     }
 }

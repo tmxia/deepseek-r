@@ -86,6 +86,21 @@ class ChunkMarkdownTextTest {
     }
 
     @Test
+    fun openFenceTailStaysSingleWholeChunk() {
+        // 整片就是一道未闭合围栏（流式开放代码尾片）：快路径整体保留单段，内容不丢、不下刀。
+        val body = buildString {
+            append("```bash\n")
+            repeat(600) { append("line$it \"代码内容\"\n") }
+        }
+        val chunks = chunkMarkdownText(body, 2000)
+        assertEquals("开放围栏尾片应整体留在同一段", 1, chunks.size)
+        val rebuilt = chunks[0]
+        assertTrue(rebuilt.contains("line0 "))
+        assertTrue(rebuilt.contains("line599 "))
+        assertEquals(body.trim('\n'), rebuilt)
+    }
+
+    @Test
     fun chunkContentIsPreserved() {
         val lines = (0 until 900).map { "行$it 内容内容内容内容" }
         val text = lines.joinToString("\n")
