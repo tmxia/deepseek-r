@@ -1193,7 +1193,13 @@ fun UserBubble(
                 Column(
                     Modifier.align(Alignment.TopEnd)
                         .clip(bubbleShape)
-                        .background(c.bubble),
+                        .background(c.bubble)
+                        // 长按检测器挂在整张卡片本体：文字内边距、底部胶囊行等背景空白处长按也能
+                        // 唤起菜单，不再只有按到文字笔画才有效。仅注册长按，不注册 tap；折叠/胶囊
+                        // 按钮作为子节点 clickable 优先消费点击，与之互不竞争。
+                        .pointerInput(msg.id) {
+                            detectTapGestures(onLongPress = { openMenu() })
+                        },
                 ) {
                     Box(
                         Modifier
@@ -1202,11 +1208,6 @@ fun UserBubble(
                     ) {
                         Box(
                             Modifier
-                                // 仅挂长按检测器弹菜单，不注册 tap 检测器；与折叠按钮 clickable 互不竞争
-                                // （对齐 Web：气泡本体只响应长按 contextmenu，折叠按钮 stopPropagation）。
-                                .pointerInput(msg.id) {
-                                    detectTapGestures(onLongPress = { openMenu() })
-                                }
                                 .padding(horizontal = 14.93.dp, vertical = 10.13.dp),
                         ) {
                             Text(
