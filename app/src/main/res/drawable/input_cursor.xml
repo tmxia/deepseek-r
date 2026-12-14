@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 输入框光标竖条：复刻 framework text_cursor_material 结构（inset 包裹矩形，
+     solid 白、tint colorControlActivated）。颜色由 AppTheme 的 colorControlActivated
+     提供亮/暗品牌蓝，尺寸 2dp×2dp，内禀宽高与框架默认一致。
+     走主题解析路径：EditText 构造时由框架读 textCursorDrawable 进入 Editor 初始
+     缓存，避免运行期 setTextCursorDrawable 回写 Editor 缓存不同步的竞态。 -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:inset="2dp">
+    <shape
+        android:shape="rectangle"
+        android:tint="?android:attr/colorControlActivated">
+        <size
+            android:width="2dp"
+            android:height="2dp" />
+        <solid android:color="@android:color/white" />
+    </shape>
+</inset>

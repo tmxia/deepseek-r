@@ -6,5 +6,9 @@
         <item name="android:windowBackground">#FFFFFF</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <!-- 输入框光标/文本手柄 tint 走主题色（品牌蓝），并显式提供光标 drawable，
+             由框架构造时解析进 Editor 缓存，避免运行期 setter 回写不同步。 -->
+        <item name="android:colorControlActivated">#FF3964FE</item>
+        <item name="android:textCursorDrawable">@drawable/input_cursor</item>
     </style>
 </resources>

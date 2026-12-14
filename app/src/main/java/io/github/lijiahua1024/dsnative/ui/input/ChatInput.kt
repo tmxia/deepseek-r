@@ -557,7 +557,6 @@ fun ChatInput(
                 textColor = c.labelPrimary,
                 hint = fieldHint,
                 hintColor = c.labelCaption,
-                cursorColor = c.brandText,
                 typeface = DsTheme.bodyTypeface,
                 maxLines = if (editing) EDIT_FIELD_MAX_LINES else 7,
                 onFocusChanged = { hasFocus ->

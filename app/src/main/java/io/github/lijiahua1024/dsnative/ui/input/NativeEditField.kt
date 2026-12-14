@@ -42,7 +42,6 @@ internal fun NativeEditField(
     textColor: Color,
     hint: String,
     hintColor: Color,
-    cursorColor: Color,
     fontSizeSp: Int = 15,
     lineHeightSp: Int = 24,
     maxLines: Int,
@@ -105,21 +104,10 @@ internal fun NativeEditField(
                     onFocusChanged(hasFocus)
                 }
                 isCursorVisible = true
-                // factory 阶段主题 textCursorDrawable 尚未 lazy 解析，getter 返回 null，直接
-                // setTint 是空操作；attach 后框架才解析默认光标，部分 ROM/主题下默认光标对比
-                // 不足或被清，表现为获焦、键盘已开但不画光标。显式构造一枚确定颜色/宽度的竖条
-                // 挂上，不依赖主题默认光标。宽度 intrinsicWidth 决定光标粗细，高度绘制时由
-                // TextView 按当前行高 setBounds，不读 intrinsicHeight。
-                val cursorDensity = ctx.resources.displayMetrics.density
-                val cursorDrawable = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                    setColor(cursorColor.toArgb())
-                    cornerRadius = 1f * cursorDensity
-                    setSize((2f * cursorDensity).toInt(), 1)
-                }
-                if (android.os.Build.VERSION.SDK_INT >= 29) {
-                    setTextCursorDrawable(cursorDrawable)
-                }
+                // 光标 drawable 走主题路径：AppTheme 的 android:textCursorDrawable 解析
+                // @drawable/input_cursor，颜色 tint colorControlActivated（亮/暗品牌蓝），
+                // 由框架在构造时读入 Editor 初始缓存。不在运行期 setTextCursorDrawable 回写，
+                // 规避 setter 与 Editor 内部缓存不同步导致画的仍是旧/默认 drawable。
             }
             val layout = FocusSearchBlockLayout(ctx)
             // 对齐官方 WorkaroundFocusSearchLayout：宽 MATCH_PARENT、高 WRAP_CONTENT，
