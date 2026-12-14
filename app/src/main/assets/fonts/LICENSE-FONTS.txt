@@ -3,12 +3,12 @@ cuts and are NOT covered by the SIL Open Font License. Copyright/infringement
 risk is borne entirely by this project; see the notice below.
 
 =====================================================================
-1. PingFang-derived CJK cuts  (pf_sc_regular / medium / bold .ttf)
+1. PingFang-derived CJK cuts  (pf_sc_regular / medium / semibold / bold .ttf)
 =====================================================================
-- Weights: wght 450 (body) / 550 (emphasis) / 750 (bold).
+- Weights: wght 450 (body) / 550 (medium) / 600 (semibold) / 750 (bold).
 - Source: instantiated from the third-party merged variable font "PingFang
   SF" (GitHub: Juwan-Hwang/PingFang-SF), pinning `wdth`=100 and `wght` to
-  450/550/750, then subsetted to GB2312 hanzi and common CJK punctuation.
+  450/550/600/750, then subsetted to GB2312 hanzi and common CJK punctuation.
   Half-width Latin and Arabic digits were removed from these cuts.
 - CJK outlines derive from PingFang UI (© Apple Inc., rebuilt as a variable
   version by ACT-02/PingFangUI-VF). The merged font also carries SF Pro
@@ -31,9 +31,9 @@ risk is borne entirely by this project; see the notice below.
   font.
 
 =====================================================================
-2. SF Pro-derived Latin cuts  (sfpro_regular / medium / bold .ttf)
+2. SF Pro-derived Latin cuts  (sfpro_regular / medium / semibold / bold .ttf)
 =====================================================================
-- Weights: wght 450 / 550 / 750.
+- Weights: wght 450 / 550 / 600 / 750.
 - Source: the Latin/Greek/Cyrillic outlines of the same PingFang-SF merged
   variable font (SF Pro © Apple Inc.), instantiated on the `wght` axis and
   subsetted to Latin, Latin Extended, Greek, Cyrillic, punctuation, arrows,

@@ -12,9 +12,9 @@ import io.github.lijiahua1024.dsnative.R
 import io.github.lijiahua1024.dsnative.data.FontFamilyPreference
 
 /**
- * iOS 观感套装（三族均沿字重轴插值 +50，打包 450 / 550 / 750）：
+ * iOS 观感套装（比例体沿 wght 轴实例化 450 / 550 / 600 / 750 四档；等宽 450 / 550 / 750）：
  * - 西文/数字/半角标点：SF Pro 轮廓（取自 PingFang-SF 合并可变字体的拉丁部分，沿 wght 轴实例化）
- * - 简体中文：打包苹方衍生三档（可变轴实例化 + GB2312 子集），同字重排在西文之后回退命中
+ * - 简体中文：打包苹方衍生四档（可变轴实例化 + GB2312 子集），同字重排在西文之后回退命中
  * - 代码等宽：打包 SF Mono 三档（相邻官方静态档双档 CFF2 可变轴真插值 450/550/750；
  *   个别轮廓拓扑冲突字形回退相邻官方静态轮廓）
  * 注：上述均为 Apple 专有字形衍生，版权风险由项目自行承担，见 assets/fonts/LICENSE-FONTS.txt。
@@ -24,9 +24,9 @@ private val iosBodyFamily = FontFamily(
     Font(R.font.pf_sc_regular, FontWeight.Normal),
     Font(R.font.sfpro_medium, FontWeight.Medium),
     Font(R.font.pf_sc_medium, FontWeight.Medium),
-    // SemiBold 复用中粗档：避免请求 600 时族内无对应条目，平局落到 Bold 粗档而被二次加粗。
-    Font(R.font.sfpro_medium, FontWeight.SemiBold),
-    Font(R.font.pf_sc_medium, FontWeight.SemiBold),
+    // SemiBold(600) 独立档：实例化自合并 VF wght=600，西文 pf 成对，介于 medium 550 与 bold 750 之间。
+    Font(R.font.sfpro_semibold, FontWeight.SemiBold),
+    Font(R.font.pf_sc_semibold, FontWeight.SemiBold),
     Font(R.font.sfpro_bold, FontWeight.Bold),
     Font(R.font.pf_sc_bold, FontWeight.Bold),
 )
