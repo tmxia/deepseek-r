@@ -104,8 +104,21 @@ internal fun NativeEditField(
                 onFocusChangeListener = android.view.View.OnFocusChangeListener { _, hasFocus ->
                     onFocusChanged(hasFocus)
                 }
+                isCursorVisible = true
+                // factory 阶段主题 textCursorDrawable 尚未 lazy 解析，getter 返回 null，直接
+                // setTint 是空操作；attach 后框架才解析默认光标，部分 ROM/主题下默认光标对比
+                // 不足或被清，表现为获焦、键盘已开但不画光标。显式构造一枚确定颜色/宽度的竖条
+                // 挂上，不依赖主题默认光标。宽度 intrinsicWidth 决定光标粗细，高度绘制时由
+                // TextView 按当前行高 setBounds，不读 intrinsicHeight。
+                val cursorDensity = ctx.resources.displayMetrics.density
+                val cursorDrawable = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                    setColor(cursorColor.toArgb())
+                    cornerRadius = 1f * cursorDensity
+                    setSize((2f * cursorDensity).toInt(), 1)
+                }
                 if (android.os.Build.VERSION.SDK_INT >= 29) {
-                    textCursorDrawable?.setTint(cursorColor.toArgb())
+                    setTextCursorDrawable(cursorDrawable)
                 }
             }
             val layout = FocusSearchBlockLayout(ctx)
