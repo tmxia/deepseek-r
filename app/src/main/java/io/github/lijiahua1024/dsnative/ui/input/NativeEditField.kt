@@ -179,9 +179,17 @@ private class FocusSearchBlockLayout(ctx: android.content.Context) : FrameLayout
  */
 private class DiagnosticEditText(ctx: android.content.Context) : EditText(ctx) {
     private val tag = "input"
+    private fun snapshot(reason: String): String {
+        val drawableOk = if (android.os.Build.VERSION.SDK_INT >= 29)
+            textCursorDrawable != null else "n/a"
+        return "edit $reason focused=$isFocused attached=$isAttachedToWindow " +
+        "enabled=$isEnabled shown=$isShown cursor=$isCursorVisible " +
+        "sel=$selectionStart/$selectionEnd " +
+        "cursorDrawable=$drawableOk " +
+        "inputType=$inputType textLen=${length()}"
+    }
     override fun onAttachedToWindow() {
-        io.github.lijiahua1024.dsnative.data.DebugLog.log(
-            tag, "edit attach focused=$isFocused attached=$isAttachedToWindow")
+        io.github.lijiahua1024.dsnative.data.DebugLog.log(tag, snapshot("attach"))
         super.onAttachedToWindow()
     }
     override fun onDetachedFromWindow() {
@@ -192,6 +200,15 @@ private class DiagnosticEditText(ctx: android.content.Context) : EditText(ctx) {
         io.github.lijiahua1024.dsnative.data.DebugLog.log(
             tag, "edit windowFocus=$hasFocus focused=$isFocused")
         super.onWindowFocusChanged(hasFocus)
+    }
+    override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        io.github.lijiahua1024.dsnative.data.DebugLog.log(tag, snapshot("focusChanged gain=$gainFocus"))
+    }
+    override fun onSelectionChanged(selStart: Int, selEnd: Int) {
+        super.onSelectionChanged(selStart, selEnd)
+        io.github.lijiahua1024.dsnative.data.DebugLog.log(
+            tag, "edit selection $selStart/$selEnd")
     }
     override fun onCreateInputConnection(
         outAttrs: android.view.inputmethod.EditorInfo
