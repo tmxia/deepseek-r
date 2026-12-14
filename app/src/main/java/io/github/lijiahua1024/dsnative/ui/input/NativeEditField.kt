@@ -141,7 +141,12 @@ internal fun NativeEditField(
                     (current.length != text.length || current.toString() != text)) {
                     edit.clearComposingText()
                     edit.setText(text)
-                    if (text.isNotEmpty()) edit.setSelection(text.length)
+                    // 有内容落末尾；空文本也显式落 0。退出编辑清空后若不显式复位，
+                    // 编辑态残留的无效选区(-1/-1)会留在框内，Editor 在选区无效时不画光标。
+                    edit.setSelection(if (text.isNotEmpty()) text.length else 0)
+                } else if (edit.selectionStart < 0 || edit.selectionEnd < 0) {
+                    // 未走进回填分支时，无效选区(-1/-1)兜底复位到 0，避免首聚焦无落点。
+                    edit.setSelection(0)
                 }
                 edit.setTextColor(textColor.toArgb())
                 edit.setHintTextColor(hintColor.toArgb())
