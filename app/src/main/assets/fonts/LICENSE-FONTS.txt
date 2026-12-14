@@ -25,16 +25,17 @@ risk is borne entirely by this project; see the notice below.
   mathematical and technical symbols. All CJK glyphs were removed.
 
 =====================================================================
-3. SF Mono-derived monospace cuts  (sf_mono_regular / medium / bold .ttf)
+3. SF Mono-derived monospace cuts  (sf_mono_regular / medium / semibold / bold .ttf)
 =====================================================================
-- Weights: wght 450 / 550 / 750.
+- Weights: wght 450 / 550 / 600 / 750.
 - Source: Apple SF Mono official static family (Light 300 / Regular 400 /
   Medium 500 / Semibold 600 / Bold 700 / Heavy 900; obtained via GitHub
   mirror supercomputra/SF-Mono-Font). SF Mono ships no public weight axis,
   so each cut was built from an adjacent static pair as a two-master CFF2
   variation font with fontTools varLib, then instantiated on the wght axis
-  to 450 / 550 / 750: 450 between Regular 400 and Medium 500, 550 between
-  Medium 500 and Semibold 600, 750 between Bold 700 and Heavy 900. Glyphs
+  to 450 / 550 / 600 / 750: 450 between Regular 400 and Medium 500,
+  550 between Medium 500 and Semibold 600, 600 at the Semibold 600 master,
+  750 between Bold 700 and Heavy 900. Glyphs
   whose two masters share a compatible outline are interpolated on the axis;
   the small number of topologically conflicting glyphs fall back to the
   adjacent official static cut. Instances were subsetted to Latin/Greek/
