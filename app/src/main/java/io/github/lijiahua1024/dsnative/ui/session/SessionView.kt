@@ -1309,6 +1309,7 @@ fun UserBubble(
                         Text(
                             msg.content,
                             fontSize = 15.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal, color = c.labelPrimary,
+                            fontFamily = DsTheme.fontFamily,
                             maxLines = if (needsFold && collapsed) 4 else Int.MAX_VALUE,
                             overflow = TextOverflow.Clip,
                         )
