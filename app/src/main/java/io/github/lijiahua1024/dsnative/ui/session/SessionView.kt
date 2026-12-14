@@ -1173,6 +1173,18 @@ fun UserBubble(
             // key 只取消息 id：重发生成全新消息 id，新气泡按自身内容取默认态，不继承旧手动态。
             var collapsed by rememberSaveable(msg.id) { mutableStateOf(needsFold) }
             val foldController = LocalFoldAnchor.current
+            // 折叠/收起共用：即将展开时先记录展开前列表锚点，供收起时回滚；收起时请求还原锚点。
+            val toggleFold: () -> Unit = {
+                val curIdx = listState.firstVisibleItemIndex
+                val curOff = listState.firstVisibleItemScrollOffset
+                val expanding = collapsed
+                if (expanding) {
+                    anchorMap[msg.id] = curIdx to curOff
+                } else {
+                    foldController?.requestRestore(msg.id)
+                }
+                collapsed = !collapsed
+            }
             // 展开前锚点存会话级 [anchorMap]，收起后的还原协程也挂在会话级常驻作用域：
             // 条目被窗口化回收 / 子树重建都不会打断还原，锚点不随条目丢失。
             // 官方安卓气泡四角等圆角；不再沿用 web 版右下角 4dp 尖角尾。
@@ -1186,24 +1198,44 @@ fun UserBubble(
                     Box(
                         Modifier
                             .onPlaced { coordsRef.coords = it }
-                            // 仅挂长按检测器弹菜单，不注册 tap 检测器；与折叠按钮 clickable 互不竞争
-                            // （对齐 Web：气泡本体只响应长按 contextmenu，折叠按钮 stopPropagation）。
-                            .pointerInput(msg.id) {
-                                detectTapGestures(onLongPress = { openMenu() })
-                            }
-                            .padding(horizontal = 14.93.dp, vertical = 10.13.dp),
+                            .fillMaxWidth(),
                     ) {
-                        Text(
-                            msg.content,
-                            fontSize = 15.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal, color = c.labelPrimary,
-                            fontFamily = DsTheme.fontFamily,
-                            maxLines = if (needsFold && collapsed) 4 else Int.MAX_VALUE,
-                            overflow = TextOverflow.Clip,
-                        )
+                        Box(
+                            Modifier
+                                // 仅挂长按检测器弹菜单，不注册 tap 检测器；与折叠按钮 clickable 互不竞争
+                                // （对齐 Web：气泡本体只响应长按 contextmenu，折叠按钮 stopPropagation）。
+                                .pointerInput(msg.id) {
+                                    detectTapGestures(onLongPress = { openMenu() })
+                                }
+                                .padding(horizontal = 14.93.dp, vertical = 10.13.dp)
+                                .then(if (needsFold && !collapsed) Modifier.padding(end = 30.dp) else Modifier),
+                        ) {
+                            Text(
+                                msg.content,
+                                fontSize = 15.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal, color = c.labelPrimary,
+                                fontFamily = DsTheme.fontFamily,
+                                maxLines = if (needsFold && collapsed) 4 else Int.MAX_VALUE,
+                                overflow = TextOverflow.Clip,
+                            )
+                        }
+                        // 展开态右上角线性折叠入口，样式对齐代码块头部收起按钮：34dp 点击区、14dp 朝上箭头、无底衬胶囊。
+                        if (needsFold && !collapsed) {
+                            val foldTint = if (c.dark) c.labelSecondary else Color(0xFF7B7F85)
+                            IconButton(
+                                onClick = toggleFold,
+                                modifier = Modifier.align(Alignment.TopEnd).size(34.dp),
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_chevron_down_14),
+                                    Strings.get("collapseBlock"),
+                                    tint = foldTint,
+                                    modifier = Modifier.size(14.dp).rotate(180f),
+                                )
+                            }
+                        }
                     }
-                    // ref .foldToggle：整行可点、右对齐；白色圆形纯图标按钮，方向随展开态翻转。
-                    // 所有轮次均显示按钮，手动展开/收起自由切换，不被最新/历史轮次限制。
-                    if (needsFold) {
+                    // 折叠态底部圆形胶囊展开入口（对齐代码块预览底部展开胶囊）；展开态收起入口移到右上角线性按钮。
+                    if (needsFold && collapsed) {
                         Row(
                             Modifier.fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -1218,25 +1250,14 @@ fun UserBubble(
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null,
-                                    ) {
-                                        // 当前为折叠态即即将展开：先记录展开前列表锚点，供收起时回滚。
-                                        val curIdx = listState.firstVisibleItemIndex
-                                        val curOff = listState.firstVisibleItemScrollOffset
-                                        val expanding = collapsed
-                                        if (expanding) {
-                                            anchorMap[msg.id] = curIdx to curOff
-                                        } else {
-                                            foldController?.requestRestore(msg.id)
-                                        }
-                                        collapsed = !collapsed
-                                    }
+                                    ) { toggleFold() }
                                     .padding(horizontal = 4.dp, vertical = 1.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    painterResource(R.drawable.ic_chevron_down_14), null,
+                                    painterResource(R.drawable.ic_chevron_down_14), Strings.get("expandBlock"),
                                     tint = c.labelSecondary,
-                                    modifier = Modifier.size(17.dp).rotate(if (collapsed) 0f else 180f),
+                                    modifier = Modifier.size(17.dp).rotate(0f),
                                 )
                             }
                         }
