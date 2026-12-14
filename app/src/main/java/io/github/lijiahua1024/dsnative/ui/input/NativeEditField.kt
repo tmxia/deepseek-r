@@ -77,6 +77,11 @@ internal fun NativeEditField(
                 minLines = 1
                 // 对齐官方 z63.b：关闭 TextView 自带的字体上下留白，避免行高被额外撑松。
                 includeFontPadding = false
+                // 框架主题给 EditText 带默认上下（及左右）内边距：探针实测 padT=10/padB=7，
+                // 这部分叠加在文字行高之上，wrap 测量时超出 Compose 卡片预留的输入区，把卡片
+                // 在聚焦/出字时顶高。垂直间距完全由外层卡片 padding(top16/bottom10) 控制，
+                // 这里清零原生内边距，与原 Compose BasicTextField 零内边距口径对齐。
+                setPadding(0, 0, 0, 0)
                 // 对齐官方 scrollbar_style：限高内竖向滚动，超长代码在框内滚动而不是把卡片撑高。
                 movementMethod = android.text.method.ScrollingMovementMethod.getInstance()
                 isVerticalScrollBarEnabled = true
