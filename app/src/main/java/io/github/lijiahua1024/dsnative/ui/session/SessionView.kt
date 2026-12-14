@@ -2012,25 +2012,32 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
         TextStyle(color = titleColor, fontSize = 14.sp)
     }
     Column {
-        // 点击 = 状态机。思考进行中(previewActive)只在 预览 ↔ 全文 间切换，不写 override；
-        // 完全收起/展开仅在非思考阶段（已出正文 / 结束后）生效。
+        // 点击 = 状态机。思考进行中(previewActive)为 预览(128dp) → 全文 → 完全收起 三档循环；
+        // 收起同样写 override，思考中也能把思考区收进标题行，不必等出正文。非思考阶段（已出正文 /
+        // 结束后）为 展开 ↔ 完全收起 两档。任何一次展开都复位预览升级，下次展开重新从预览开始。
         // 关键修正：不再用 previewOverflow 当点击门控。它由 heightIn(128dp) 内部的 onSizeChanged
         // 回写，而该 Column 自身高度已被父约束钳在 128dp，取值随测量圆整/动画中间帧抖动，
         // 导致同一按钮「有时切全文、有时收起」，表现为时好时坏点不上。
         val onToggle: () -> Unit = {
             when {
-                // 思考进行中：预览 ↔ 全文，保持可见，不进入完全收起空白态
-                previewActive -> previewFull = !previewFull
-                // 非思考阶段：真正的收起，并复位预览升级，下次展开重新从预览开始
-                expanded -> {
+                // 收起态：点击展开。思考中回到预览窗，非思考阶段直接展开全文。
+                !expanded -> {
+                    ovSet = true
+                    ovVal = true
+                    previewFull = false
+                }
+                // 思考进行中：预览 → 全文；全文 → 完全收起。
+                previewActive -> if (!previewFull) {
+                    previewFull = true
+                } else {
                     ovSet = true
                     ovVal = false
                     previewFull = false
                 }
-                // 收起：展开
+                // 非思考阶段：展开 → 完全收起。
                 else -> {
                     ovSet = true
-                    ovVal = true
+                    ovVal = false
                     previewFull = false
                 }
             }
