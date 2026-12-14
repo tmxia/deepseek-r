@@ -1973,12 +1973,14 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
     }
     // 预览 → 全文展开后，等全文布局落定把列表主动置底，跟随流式最新思考。手动展开只改
     // 条目高度、不增长条数，粘性跟随协程不把这类「变高」补差贴底，停在预览旧位置，需这里
-    // 主动跳一次到底；之后 trickle 增长由 Follow 跟随接管。仅流式期展开置底，结束态展开
-    // 走折叠锚点还原，不强制回底。
+    // 主动跳一次到底；之后 trickle 增长由 Follow 跟随接管。
+    // 仅限纯思考阶段（previewActive = 流式且未出正文）：答案一旦露头，answerLocked 会把本轮
+    // 回复锚到结果顶部并锁定，此时展开思考不能再强制拽到底，否则会覆盖这个顶部定位。结束态
+    // 展开走折叠锚点还原，也不强制回底。
     // 两段式对齐回底钮：先 scrollToItem 把末条拉进窗口完成测量，再 animateScrollToItem
     // 滚到底——直接带 MAX_OFFSET 跳转时末条仍是预览旧高度，偏移被 clamp 到旧高度，落点偏上。
-    LaunchedEffect(previewFull, streaming) {
-        if (streaming && previewFull) {
+    LaunchedEffect(previewFull, previewActive) {
+        if (previewActive && previewFull) {
             withFrameNanos { }
             withFrameNanos { }
             val total = listState?.layoutInfo?.totalItemsCount ?: 0
