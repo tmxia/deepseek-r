@@ -208,13 +208,25 @@ private class DiagnosticEditText(ctx: android.content.Context) : EditText(ctx) {
             "sel=$selectionStart/$selectionEnd len=${length()} " +
                 "cursor=$isCursorVisible winThis=${curFocus === this} " +
                 "win=${curFocus?.javaClass?.simpleName} " +
-                "accepting=${imm?.isAcceptingText() == true}"
+                "accepting=${imm?.isAcceptingText() == true} " +
+                describeCursorDrawable() + " touch=$isInTouchMode"
         }.getOrElse { "snapshot-failed ${it.javaClass.simpleName}" }
         io.github.lijiahua1024.dsnative.data.DebugLog.log(
             tag, "edit createInputConnection conn=${ic != null} " +
             "focused=$isFocused attached=$isAttachedToWindow $snapshot")
         return ic
     }
+
+    /** 反射读最终生效的光标 drawable：非空/类名/内禀宽高。29 以下方法不存在则记 reflect-*，
+     *  运行期反射查找，不在字节码直接引用该方法符号，规避低版本类加载链接校验。 */
+    private fun describeCursorDrawable(): String = runCatching {
+        val method = javaClass.getMethod("getTextCursorDrawable")
+        val d = method.invoke(this) as? android.graphics.drawable.Drawable
+        when (d) {
+            null -> "cursorDr=null"
+            else -> "cursorDr=${d.javaClass.simpleName} w=${d.intrinsicWidth} h=${d.intrinsicHeight}"
+        }
+    }.getOrElse { "cursorDr=reflect-${it.javaClass.simpleName}" }
 }
 
 private fun resolveInputType(
