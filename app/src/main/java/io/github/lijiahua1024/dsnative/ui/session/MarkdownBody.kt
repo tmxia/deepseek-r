@@ -572,6 +572,7 @@ fun MarkdownBody(
     anchorPrefix: String,
     static: Boolean = false,
 ) {
+    FrameTrace.recordRecomp("mdBody")
     val c = DsTheme.colors
 
     val recompT0 = System.nanoTime()
@@ -725,6 +726,7 @@ private fun RenderMarkdownChunk(
     static: Boolean,
     chunkIdx: Int = 0,
 ) {
+    FrameTrace.recordRecomp("chunk$chunkIdx")
     val blocks = chunk.blocks
     for (idx in blocks.indices) {
         val node = blocks[idx]
@@ -750,6 +752,7 @@ private fun RenderBlock(
     blockPath: String = "",
     static: Boolean = false,
 ) {
+    FrameTrace.recordRecomp("block:" + blockTypeLabel(node))
     val monoFamily = DsTheme.monoFamily
     when (node) {
         is Paragraph -> {
