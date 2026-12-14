@@ -1971,6 +1971,23 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
     LaunchedEffect(block.thinking, previewActive, previewFull) {
         if (previewActive && !previewFull) scrollState.scrollTo(scrollState.maxValue)
     }
+    // 预览 → 全文展开后，等全文布局落定把列表主动置底，跟随流式最新思考。手动展开只改
+    // 条目高度、不增长条数，粘性跟随协程不把这类「变高」补差贴底，停在预览旧位置，需这里
+    // 主动跳一次到底；之后 trickle 增长由 Follow 跟随接管。仅流式期展开置底，结束态展开
+    // 走折叠锚点还原，不强制回底。
+    // 两段式对齐回底钮：先 scrollToItem 把末条拉进窗口完成测量，再 animateScrollToItem
+    // 滚到底——直接带 MAX_OFFSET 跳转时末条仍是预览旧高度，偏移被 clamp 到旧高度，落点偏上。
+    LaunchedEffect(previewFull, streaming) {
+        if (streaming && previewFull) {
+            withFrameNanos { }
+            withFrameNanos { }
+            val total = listState?.layoutInfo?.totalItemsCount ?: 0
+            if (total > 0) {
+                listState?.scrollToItem(total - 1)
+                listState?.animateScrollToItem(total - 1, Int.MAX_VALUE)
+            }
+        }
+    }
     // 思考小步渐进释放（对齐官方 trickle）：store 全文是快速累积的目标值，这里按 tick 逐批
     // 追赶已显示长度，平稳期小步呈现、积压时加速追平；非流式 / 历史消息直接显示全文。
     // 思考全文入库时已清洗，此处幂等兜底；包 remember 避免重组时重复跑累积全文正则。
