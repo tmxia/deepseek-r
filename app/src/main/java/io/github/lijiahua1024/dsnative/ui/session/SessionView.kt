@@ -1928,11 +1928,13 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
     var ovSet by rememberSaveable(messageId) { mutableStateOf(false) }
     var ovVal by rememberSaveable(messageId) { mutableStateOf(false) }
     val override: Boolean? = if (ovSet) ovVal else null
-    // 思考进行中（未出正文）恒保持可见：即使残留上一版写入的收起 override 也不生效，
-    // 否则答案还没产出时思考区被收成标题行、下方整屏留白（白板）。完全收起/展开只在
-    // 非思考阶段（已出正文 / 结束）由 override 与默认值控制。
-    val streamingThinking = status == ReplyStatus.STREAMING && !hasResponse
-    val expanded = if (streamingThinking) true else (override ?: defaultThinkingExpanded(foldThinking, hasResponse))
+    // 答案仍在流式（status == STREAMING，无论是否已出首段正文）期间恒保持可见：即使残留
+    // 上一版写入的收起 override 也不生效。首个正文 chunk 刚落库、正文 trickle 尚未铺开的
+    // 过渡期内，若允许把思考区完全收起，清空思考区后下方会叠加流式高度保留（retainHeight），
+    // 整屏留白（白板）。完全收起/展开只在答案结束（DONE / STOPPED）后由 override 与默认值控制。
+    val streaming = status == ReplyStatus.STREAMING
+    val streamingThinking = streaming && !hasResponse
+    val expanded = if (streaming) true else (override ?: defaultThinkingExpanded(foldThinking, hasResponse))
     val title = when {
         status == ReplyStatus.STREAMING && !hasResponse -> Strings.get("messageThinking")
         status == ReplyStatus.STOPPED && !hasResponse -> Strings.get("messageThinkStopped")
@@ -2017,17 +2019,17 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
         TextStyle(color = titleColor, fontSize = 14.sp)
     }
     Column {
-        // 点击 = 状态机。思考进行中(previewActive)只在 预览(128dp) ↔ 全文 间切换，不写 override、
-        // 不进入完全收起空白态——答案未出时清空思考区会整屏留白（白板）。完全收起/展开仅在
-        // 非思考阶段（已出正文 / 结束后）生效。任何一次展开都复位预览升级，下次展开重新从预览开始。
+        // 点击 = 状态机。答案仍在流式（含刚出首段正文的过渡期）只在 预览(128dp) ↔ 全文 间切换，
+        // 不写 override、不进入完全收起空白态——正文尚未铺开时清空思考区会整屏留白（白板）。
+        // 完全收起/展开仅在答案结束（DONE / STOPPED）后生效。任何一次展开都复位预览升级，下次展开重新从预览开始。
         // 关键修正：不再用 previewOverflow 当点击门控。它由 heightIn(128dp) 内部的 onSizeChanged
         // 回写，而该 Column 自身高度已被父约束钳在 128dp，取值随测量圆整/动画中间帧抖动，
         // 导致同一按钮「有时切全文、有时收起」，表现为时好时坏点不上。
         val onToggle: () -> Unit = {
             when {
-                // 思考进行中：预览 ↔ 全文，保持可见。
-                previewActive -> previewFull = !previewFull
-                // 非思考阶段：展开 → 完全收起，并复位预览升级。
+                // 流式期：预览 ↔ 全文，保持可见，禁止完全收起。
+                streaming -> previewFull = !previewFull
+                // 结束态：展开 → 完全收起，并复位预览升级。
                 expanded -> {
                     ovSet = true
                     ovVal = false
