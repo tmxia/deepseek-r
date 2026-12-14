@@ -1,9 +1,6 @@
 package io.github.lijiahua1024.dsnative.ui.input
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.annotation.SuppressLint
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
@@ -38,7 +35,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.platform.LocalDensity
 import io.github.lijiahua1024.dsnative.theme.dsPainterResource as painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -116,11 +112,8 @@ fun ChatInput(
         e?.requestFocus()
         imm.showSoftInput(e, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
     }
-    fun composerClearFocus(reason: String = "unknown") {
+    fun composerClearFocus() {
         val e = editTextRef.value
-        val stack = Thread.currentThread().stackTrace.drop(3).take(6)
-            .joinToString("|") { "${it.className.substringAfterLast('.')}.${it.methodName}" }
-        DebugLog.log("input", "clearFocus reason=$reason focused=$focused stack=$stack")
         val activity = context as? android.app.Activity
         // 对齐官方 CustomEditText / fw：先清焦，再隐藏输入法。若先 hide 后 clearFocus，
         // 清焦触发的焦点重分配会把输入法重新挂回，导致键盘收不下去。
@@ -135,7 +128,7 @@ fun ChatInput(
     
     val sendDraftAndHide: (String) -> Unit = { draft ->
         val teardown = runCatching {
-            composerClearFocus("send")
+            composerClearFocus()
         }.exceptionOrNull()
         if (teardown != null) DebugLog.exception("input", teardown)
         chatStore.setDraft(activeId, draft)
@@ -168,7 +161,7 @@ fun ChatInput(
         })
     }
     fun cancelEdit() {
-        runCatching { composerClearFocus("cancelEdit") }
+        runCatching { composerClearFocus() }
         chatStore.clearDraft(activeId)
         onExitEdit()
     }
@@ -186,7 +179,7 @@ fun ChatInput(
         } else if (wasEditing) {
             // 编辑态回落（返回键 / 点正文 / 提交）：统一清焦并收回键盘，避免焦点与软键盘残留。
             wasEditing = false
-            runCatching { composerClearFocus("editExit") }
+            runCatching { composerClearFocus() }
                 .exceptionOrNull()?.let { DebugLog.exception("input", it) }
         }
     }
@@ -201,7 +194,7 @@ fun ChatInput(
                 d.toFileAttachment(len)
             }
         }
-        runCatching { composerClearFocus("submitEdit") }
+        runCatching { composerClearFocus() }
         chatStore.editMessage(sid, t.id, text.trim(), nextFiles)
         chatStore.clearDraft(sid)
         onExitEdit()
@@ -313,7 +306,7 @@ fun ChatInput(
             if (clearRequests > 0) {
                 if (VoiceInput.enabled.value) VoiceInput.enabled.value = false
                 showAttachments = false
-                runCatching { composerClearFocus("blankTap") }
+                runCatching { composerClearFocus() }
                     .exceptionOrNull()?.let { DebugLog.exception("input", it) }
             }
         }
@@ -371,59 +364,12 @@ fun ChatInput(
         }
     }
 
-    val density = LocalDensity.current
     val imeInsets = WindowInsets.ime
-    val keyboardOpen by remember(density, imeInsets) {
-        derivedStateOf { imeInsets.getBottom(density) > 0 }
-    }
-    // 生命周期观测：pause/resume 打点；回前台仅对「离开前曾聚焦、View 层焦被断开」的
-    // 情况延迟一帧弱补焦点与键盘。焦点/连接本身交给框架，不做 insets 驱动的清焦。
-    val inputLifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(inputLifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            val activity = context as? android.app.Activity
-            val e = editTextRef.value
-            val curFocus = activity?.window?.currentFocus
-            val winThis = curFocus === e
-            val winFocus = curFocus?.javaClass?.simpleName
-            when (event) {
-                Lifecycle.Event.ON_PAUSE -> {
-                    DebugLog.log("input", "pause pid=${android.os.Process.myPid()} " +
-                        "focused=$focused editing=$editing viewFocused=${e?.isFocused} " +
-                        "kb=$keyboardOpen textLen=${text.length} " +
-                        "attached=${e?.isAttachedToWindow} cursor=${e?.isCursorVisible} win=$winFocus winThis=$winThis accepting=${imm.isAcceptingText()}")
-                }
-                Lifecycle.Event.ON_RESUME -> {
-                    DebugLog.log("input", "resume pid=${android.os.Process.myPid()} " +
-                        "focused=$focused editing=$editing viewFocused=${e?.isFocused} " +
-                        "kb=$keyboardOpen textLen=${text.length} " +
-                        "attached=${e?.isAttachedToWindow} cursor=${e?.isCursorVisible} win=$winFocus winThis=$winThis accepting=${imm.isAcceptingText()}")
-                    // 对齐官方输入链：前后台零生命周期干预，焦点与输入连接完全交框架自动保留重连，
-                    // 不在 resume 后补 requestFocus/showSoftInput——补偿落在框架焦点/连接重连
-                    // 窗口期易误判，二次拉起键盘、重设焦点会与框架竞争，造成光标/键盘二次弹收、
-                    // 卡片二次上抬的跳闪。250ms 后仅观测焦点/连接状态，不做任何取焦干预。
-                    if (focused && e != null) {
-                        inputScope.launch {
-                            kotlinx.coroutines.delay(250)
-                            val v = editTextRef.value
-                            val af = activity?.window?.currentFocus
-                            DebugLog.log("input", "resume-lag viewFocused=${v?.isFocused} " +
-                                "attached=${v?.isAttachedToWindow} cursor=${v?.isCursorVisible} " +
-                                "winThis=${af === v} accepting=${imm.isAcceptingText()}")
-                        }
-                    }
-                }
-                else -> {}
-            }
-        }
-        inputLifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { inputLifecycleOwner.lifecycle.removeObserver(observer) }
-    }
     val cardShape = InputCardShape
     val cardBorder = if (c.dark) Color(0xFF333333) else Color.Black.copy(alpha = 0.055f)
     // 避让取 ime 与导航栏 inset 的较大值（union 不叠加双倍）：键盘弹起时由 ime 上推，
     // 常态由导航栏 inset 托底；收键盘时两组 inset 随系统动画平滑交接，避免按
-    // keyboardOpen 二值在 11dp/27dp 间阶跃造成「先下坠再抬高」。
+    // 键盘开合二值在 11dp/27dp 间阶跃造成「先下坠再抬高」。
     val avoidInsets = imeInsets.union(WindowInsets.navigationBars)
     Column(
         Modifier.fillMaxWidth()
@@ -565,23 +511,6 @@ fun ChatInput(
                     if (hasFocus) {
                         focusAt = android.os.SystemClock.uptimeMillis()
                         showAttachments = false
-                        // 同步读聚焦回调时点终态（不挂协程延迟，避开连接重建窗口竞态）；
-                        // 连接建立时点读数见 NativeEditField.createInputConnection 日志。
-                        runCatching {
-                            val v = editTextRef.value
-                            val curFocus =
-                                (context as? android.app.Activity)?.window?.currentFocus
-                            DebugLog.log(
-                                "input",
-                                "focus-sync viewFocused=${v?.isFocused} " +
-                                    "attached=${v?.isAttachedToWindow} " +
-                                    "cursor=${v?.isCursorVisible} " +
-                                    "sel=${v?.selectionStart}/${v?.selectionEnd} " +
-                                    "winThis=${curFocus === v} " +
-                                    "win=${curFocus?.javaClass?.simpleName} " +
-                                    "accepting=${imm.isAcceptingText()}"
-                            )
-                        }.exceptionOrNull()?.let { DebugLog.exception("input", it) }
                     }
                 },
                 onViewReady = { editTextRef.value = it },
@@ -687,7 +616,7 @@ fun ChatInput(
                     .clickable(attSrc, null) {
                         if (!showAttachments) {
                             runCatching {
-                                composerClearFocus("attachments")
+                                composerClearFocus()
                             }.exceptionOrNull()?.let { DebugLog.exception("input", it) }
                         }
                         showAttachments = !showAttachments

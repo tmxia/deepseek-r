@@ -57,7 +57,7 @@ internal fun NativeEditField(
 
     AndroidView(
         factory = { ctx ->
-            val edit = DiagnosticEditText(ctx).apply {
+            val edit = EditText(ctx).apply {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 // 对齐官方 z63.factory：代码 new 出的 EditText 默认触摸模式不可聚焦
                 // （focusableInTouchMode 取决于 clickable），前后台回前台框架在触摸模式下
@@ -164,62 +164,6 @@ internal fun NativeEditField(
  */
 private class FocusSearchBlockLayout(ctx: android.content.Context) : FrameLayout(ctx) {
     override fun focusSearch(focused: View?, direction: Int): View? = null
-}
-
-/**
- * 诊断用 EditText：记录附着/分离、窗口焦点、输入连接创建时机，用于定位前后台
- * 回前台后「View 有焦但 IME 连接/光标未重连」落在哪一层。仅打日志，不改行为。
- */
-private class DiagnosticEditText(ctx: android.content.Context) : EditText(ctx) {
-    private val tag = "input"
-    override fun onAttachedToWindow() {
-        io.github.lijiahua1024.dsnative.data.DebugLog.log(
-            tag, "edit attach focused=$isFocused attached=$isAttachedToWindow")
-        super.onAttachedToWindow()
-    }
-    override fun onDetachedFromWindow() {
-        io.github.lijiahua1024.dsnative.data.DebugLog.log(tag, "edit detach")
-        super.onDetachedFromWindow()
-    }
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        io.github.lijiahua1024.dsnative.data.DebugLog.log(
-            tag, "edit windowFocus=$hasFocus focused=$isFocused")
-        super.onWindowFocusChanged(hasFocus)
-    }
-    override fun onCreateInputConnection(
-        outAttrs: android.view.inputmethod.EditorInfo
-    ): android.view.inputmethod.InputConnection? {
-        val ic = super.onCreateInputConnection(outAttrs)
-        // 连接建立时点的分层只读快照：选区/窗口焦点归属/输入法接受态/光标可见性。
-        // 全部只读查询，try/catch 包裹，任何读数异常都不影响 InputConnection 返回。
-        val snapshot = runCatching {
-            val activity = context as? android.app.Activity
-            val imm = context.getSystemService(
-                android.content.Context.INPUT_METHOD_SERVICE
-            ) as? android.view.inputmethod.InputMethodManager
-            val curFocus = activity?.window?.currentFocus
-            "sel=$selectionStart/$selectionEnd len=${length()} " +
-                "cursor=$isCursorVisible winThis=${curFocus === this} " +
-                "win=${curFocus?.javaClass?.simpleName} " +
-                "accepting=${imm?.isAcceptingText() == true} " +
-                describeCursorDrawable() + " touch=$isInTouchMode"
-        }.getOrElse { "snapshot-failed ${it.javaClass.simpleName}" }
-        io.github.lijiahua1024.dsnative.data.DebugLog.log(
-            tag, "edit createInputConnection conn=${ic != null} " +
-            "focused=$isFocused attached=$isAttachedToWindow $snapshot")
-        return ic
-    }
-
-    /** 反射读最终生效的光标 drawable：非空/类名/内禀宽高。29 以下方法不存在则记 reflect-*，
-     *  运行期反射查找，不在字节码直接引用该方法符号，规避低版本类加载链接校验。 */
-    private fun describeCursorDrawable(): String = runCatching {
-        val method = javaClass.getMethod("getTextCursorDrawable")
-        val d = method.invoke(this) as? android.graphics.drawable.Drawable
-        when (d) {
-            null -> "cursorDr=null"
-            else -> "cursorDr=${d.javaClass.simpleName} w=${d.intrinsicWidth} h=${d.intrinsicHeight}"
-        }
-    }.getOrElse { "cursorDr=reflect-${it.javaClass.simpleName}" }
 }
 
 private fun resolveInputType(
