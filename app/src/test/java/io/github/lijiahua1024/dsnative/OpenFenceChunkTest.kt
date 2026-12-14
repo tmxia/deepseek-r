@@ -1,5 +1,6 @@
 package io.github.lijiahua1024.dsnative
 
+import io.github.lijiahua1024.dsnative.ui.session.MathTokens
 import io.github.lijiahua1024.dsnative.ui.session.splitMarkdownChunks
 import io.github.lijiahua1024.dsnative.ui.session.tryBuildOpenFenceChunk
 import org.commonmark.node.FencedCodeBlock
@@ -28,7 +29,7 @@ class OpenFenceChunkTest {
         val node = chunk!!.blocks.single() as FencedCodeBlock
         assertEquals("bash", node.info)
         assertTrue("literal 保留代码内容", node.literal!!.contains("echo a") && node.literal!!.contains("echo b"))
-        assertEquals("轻量块不抽数学 token", emptyMap<Int, Any>(), chunk.tokens)
+        assertEquals("轻量块不抽数学 token", MathTokens.Empty, chunk.tokens)
     }
 
     @Test

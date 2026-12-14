@@ -1,6 +1,7 @@
 package io.github.lijiahua1024.dsnative
 
 import io.github.lijiahua1024.dsnative.ui.session.ExtractedMathToken
+import io.github.lijiahua1024.dsnative.ui.session.MathTokens
 import io.github.lijiahua1024.dsnative.ui.session.MARKDOWN_DEPTH_LIMIT
 import io.github.lijiahua1024.dsnative.ui.session.MARKDOWN_NODE_LIMIT
 import io.github.lijiahua1024.dsnative.ui.session.countMarkdownNodes
@@ -72,9 +73,9 @@ class MarkdownGuardFallbackTest {
     @Test
     fun fallbackKeepsRawTextAndNewlines() {
         val raw = "第一段正文\n第二段仍保留换行\n**不解析的标记**"
-        val chunk = plainTextFallbackChunk(raw, emptyMap())
+        val chunk = plainTextFallbackChunk(raw, MathTokens.Empty)
         assertEquals("source 保留原文", raw, chunk.source)
-        assertEquals("tokens 透传", emptyMap<Int, ExtractedMathToken>(), chunk.tokens)
+        assertEquals("tokens 透传", MathTokens.Empty, chunk.tokens)
         val block = chunk.blocks.single()
         assertTrue("降级为单段落", block is Paragraph)
         val text = block.firstChild
@@ -85,7 +86,7 @@ class MarkdownGuardFallbackTest {
     @Test
     fun fallbackTokensArePassedThrough() {
         val tokens = mapOf(1 to ExtractedMathToken(1, "x", "x", isBlock = false))
-        val chunk = plainTextFallbackChunk("x", tokens)
-        assertEquals("降级仍携带数学 token", tokens, chunk.tokens)
+        val chunk = plainTextFallbackChunk("x", MathTokens(tokens))
+        assertEquals("降级仍携带数学 token", MathTokens(tokens), chunk.tokens)
     }
 }

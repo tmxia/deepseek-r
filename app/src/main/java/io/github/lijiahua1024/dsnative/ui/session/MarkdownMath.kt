@@ -1,5 +1,6 @@
 package io.github.lijiahua1024.dsnative.ui.session
 
+import androidx.compose.runtime.Immutable
 
 
 
@@ -14,9 +15,27 @@ data class ExtractedMathToken(
         get() = if (isBlock) "$BLOCK_TOKEN_PREFIX$id$TOKEN_SUFFIX" else "$INLINE_TOKEN_PREFIX$id$TOKEN_SUFFIX"
 }
 
+/**
+ * 数学令牌集合的稳定封装：Compose 对 kotlin Map 判 unstable，直接把 Map 作 Composable 入参
+ * 会阻断块级 skip。封装为 @Immutable data class（对齐项目 ReplyBlock.Text 持 List 范式：
+ * 解析后一次性构造、字段只读、令牌子树复用），operator get 保持 `tokens[id]` 调用点不变。
+ */
+@Immutable
+data class MathTokens(
+    private val map: Map<Int, ExtractedMathToken>,
+) {
+    operator fun get(id: Int): ExtractedMathToken? = map[id]
+    fun isEmpty(): Boolean = map.isEmpty()
+    val values: Collection<ExtractedMathToken> get() = map.values
+
+    companion object {
+        val Empty: MathTokens = MathTokens(emptyMap())
+    }
+}
+
 data class PreprocessedMarkdown(
     val markdown: String,
-    val tokens: Map<Int, ExtractedMathToken>,
+    val tokens: MathTokens,
 )
 
 internal const val BLOCK_TOKEN_PREFIX = "\uE000DSMB"
@@ -274,7 +293,7 @@ private fun findClosingSingleDollar(s: String, from: Int): Int {
 
 fun preprocessMarkdownMath(input: String): PreprocessedMarkdown {
     if (!input.contains('$') && !input.contains('\\')) {
-        return PreprocessedMarkdown(input, emptyMap())
+        return PreprocessedMarkdown(input, MathTokens.Empty)
     }
     val tokens = LinkedHashMap<Int, ExtractedMathToken>()
     val out = StringBuilder(input.length)
@@ -426,7 +445,7 @@ fun preprocessMarkdownMath(input: String): PreprocessedMarkdown {
         atLineStart = ch == '\n'
         i++
     }
-    return PreprocessedMarkdown(out.toString(), tokens)
+    return PreprocessedMarkdown(out.toString(), MathTokens(tokens))
 }
 
 

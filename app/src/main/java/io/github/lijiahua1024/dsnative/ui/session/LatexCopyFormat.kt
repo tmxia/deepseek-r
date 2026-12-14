@@ -76,7 +76,7 @@ fun formattedAssistantCopyText(msg: Message.Assistant): String {
 
 private fun renderBlockForCopy(
     node: Node,
-    tokens: Map<Int, ExtractedMathToken>,
+    tokens: MathTokens,
     listDepth: Int,
 ): String? = when (node) {
     is Heading, is Paragraph -> renderInlines(node, tokens).trim()
@@ -126,7 +126,7 @@ private fun renderListForCopy(
     list: ListBlock,
     ordered: Boolean,
     startNum: Int,
-    tokens: Map<Int, ExtractedMathToken>,
+    tokens: MathTokens,
     depth: Int,
 ): String {
     val lines = ArrayList<String>()
@@ -176,7 +176,7 @@ private fun renderListForCopy(
     return lines.joinToString("\n")
 }
 
-private fun renderTableForCopy(table: TableBlock, tokens: Map<Int, ExtractedMathToken>): String {
+private fun renderTableForCopy(table: TableBlock, tokens: MathTokens): String {
     val rows = ArrayList<String>()
     var section = table.firstChild
     while (section != null) {
@@ -202,7 +202,7 @@ private fun renderTableForCopy(table: TableBlock, tokens: Map<Int, ExtractedMath
     return rows.joinToString("\n")
 }
 
-private fun renderInlines(parent: Node, tokens: Map<Int, ExtractedMathToken>): String {
+private fun renderInlines(parent: Node, tokens: MathTokens): String {
     val sb = StringBuilder()
     appendInlines(parent.firstChild, sb, tokens)
     return sb.toString()
@@ -211,7 +211,7 @@ private fun renderInlines(parent: Node, tokens: Map<Int, ExtractedMathToken>): S
 private fun appendInlines(
     firstChild: Node?,
     sb: StringBuilder,
-    tokens: Map<Int, ExtractedMathToken>,
+    tokens: MathTokens,
 ) {
     var node = firstChild
     while (node != null) {
@@ -220,7 +220,7 @@ private fun appendInlines(
                 val clean = node.literal.replace(COPY_CITE_RE, "")
                 val resolved = COPY_MATH_TOKEN_RE.replace(clean) { m ->
                     val id = m.groupValues[1].toIntOrNull()
-                    tokens[id]?.rawTex?.trim() ?: ""
+                    id?.let { tokens[it]?.rawTex?.trim() } ?: ""
                 }
                 sb.append(resolved)
             }

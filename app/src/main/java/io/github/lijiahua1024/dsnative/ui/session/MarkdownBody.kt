@@ -214,9 +214,31 @@ private fun citeContent(c: io.github.lijiahua1024.dsnative.theme.DsColors): Map<
 @Immutable
 internal data class ParsedMarkdownChunk(
     val source: String,
-    val tokens: Map<Int, ExtractedMathToken>,
+    val tokens: MathTokens,
     val blocks: List<Node>,
 )
+
+/**
+ * 链接打开动作的稳定封装：平台 [androidx.compose.ui.platform.UriHandler] 接口未标 @Stable，
+ * 直接作 Composable 入参会阻断块级 skip。这里不实现该接口、作为独立 @Immutable data class
+ * 承载 base 处理器 / 上下文 / 明暗态（组合期一次性捕获、只读复用），openUri 逻辑与原匿名
+ * 实现逐行一致，调用点 `uriHandler.openUri(...)` 不变。
+ */
+@Immutable
+internal data class LinkLauncher(
+    private val base: androidx.compose.ui.platform.UriHandler,
+    private val context: android.content.Context,
+    private val dark: Boolean,
+) {
+    fun openUri(uri: String) {
+        val sanitized = if (uri.matches(URI_SCHEME_RE)) uri else "https://$uri"
+        if (io.github.lijiahua1024.dsnative.SourceBrowserActivity.webUri(sanitized) != null) {
+            io.github.lijiahua1024.dsnative.SourceBrowserActivity.open(context, sanitized, dark)
+        } else {
+            try { base.openUri(uri) } catch (_: Exception) {}
+        }
+    }
+}
 
 
 
@@ -354,7 +376,7 @@ internal fun tryBuildOpenFenceChunk(raw: String): ParsedMarkdownChunk? {
         setInfo(info)
         setLiteral(literal)
     }
-    return ParsedMarkdownChunk(raw, emptyMap(), listOf(block))
+    return ParsedMarkdownChunk(raw, MathTokens.Empty, listOf(block))
 }
 
 /**
@@ -389,7 +411,7 @@ internal fun countMarkdownNodes(root: Node): Pair<Int, Int> {
  */
 internal fun plainTextFallbackChunk(
     raw: String,
-    tokens: Map<Int, ExtractedMathToken>,
+    tokens: MathTokens,
 ): ParsedMarkdownChunk {
     val para = Paragraph()
     para.appendChild(CText(raw))
@@ -583,17 +605,7 @@ fun MarkdownBody(
     
     
     val uriHandler = remember(baseUriHandler, linkCtx, dark) {
-        object : androidx.compose.ui.platform.UriHandler {
-            override fun openUri(uri: String) {
-                val sanitized = if (uri.matches(URI_SCHEME_RE)) uri
-                    else "https://$uri"
-                if (io.github.lijiahua1024.dsnative.SourceBrowserActivity.webUri(sanitized) != null) {
-                    io.github.lijiahua1024.dsnative.SourceBrowserActivity.open(linkCtx, sanitized, dark)
-                } else {
-                    try { baseUriHandler.openUri(uri) } catch (_: Exception) {}
-                }
-            }
-        }
+        LinkLauncher(baseUriHandler, linkCtx, dark)
     }
     
     
@@ -721,7 +733,7 @@ private fun blockTypeLabel(node: Node): String = when (node) {
 private fun RenderMarkdownChunk(
     chunk: ParsedMarkdownChunk,
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
-    uriHandler: androidx.compose.ui.platform.UriHandler,
+    uriHandler: LinkLauncher,
     streaming: Boolean,
     fresh: Boolean,
     static: Boolean,
@@ -745,9 +757,9 @@ private fun RenderMarkdownChunk(
 private fun RenderBlock(
     node: Node,
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
-    uriHandler: androidx.compose.ui.platform.UriHandler,
+    uriHandler: LinkLauncher,
     streaming: Boolean = false,
-    mathTokens: Map<Int, ExtractedMathToken> = emptyMap(),
+    mathTokens: MathTokens = MathTokens.Empty,
     fresh: Boolean = false,
     blockPath: String = "",
     static: Boolean = false,
@@ -1145,7 +1157,7 @@ private fun RenderParagraph(
     text: AnnotatedString,
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
     streaming: Boolean,
-    mathTokens: Map<Int, ExtractedMathToken>,
+    mathTokens: MathTokens,
     mono: FontFamily = FontFamily.Monospace,
 ) {
     // splitMath 内含两段正则全表扫描，纳入 remember：同一文本/数学令牌下重组不再重复扫描。
@@ -1185,7 +1197,7 @@ private fun RenderParagraph(
 private fun ParagraphText(
     str: AnnotatedString,
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
-    mathTokens: Map<Int, ExtractedMathToken> = emptyMap(),
+    mathTokens: MathTokens = MathTokens.Empty,
     mono: FontFamily = FontFamily.Monospace,
 ) {
     val (styled, mathInlineContent) = rememberInlineMathPrepared(str, c, mathTokens, fontSizeSp = 15f, mono = mono)
@@ -1205,6 +1217,7 @@ private fun ParagraphText(
     )
 }
 
+@Immutable
 internal data class ExtractedTableData(
     val headerRows: List<List<TableCell>>,
     val bodyRows: List<List<TableCell>>,
@@ -1218,8 +1231,8 @@ internal sealed class FullscreenContent {
     data class Html(val html: String) : FullscreenContent()
     data class Table(
         val data: ExtractedTableData,
-        val uriHandler: androidx.compose.ui.platform.UriHandler,
-        val mathTokens: Map<Int, ExtractedMathToken>,
+        val uriHandler: LinkLauncher,
+        val mathTokens: MathTokens,
     ) : FullscreenContent()
 }
 
@@ -1370,8 +1383,8 @@ private fun exportTableCsv(context: android.content.Context, csv: String): Boole
 private fun RenderTable(
     table: TableBlock,
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
-    uriHandler: androidx.compose.ui.platform.UriHandler,
-    mathTokens: Map<Int, ExtractedMathToken> = emptyMap(),
+    uriHandler: LinkLauncher,
+    mathTokens: MathTokens = MathTokens.Empty,
     static: Boolean = false,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -1472,8 +1485,8 @@ private fun RenderTable(
 private fun RenderTableGrid(
     data: ExtractedTableData,
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
-    uriHandler: androidx.compose.ui.platform.UriHandler,
-    mathTokens: Map<Int, ExtractedMathToken>,
+    uriHandler: LinkLauncher,
+    mathTokens: MathTokens,
     gridColor: Color,
 ) {
     val monoFamily = DsTheme.monoFamily
@@ -1991,8 +2004,8 @@ private fun HtmlFullscreenPage(
 @Composable
 private fun TableFullscreenPage(
     data: ExtractedTableData,
-    uriHandler: androidx.compose.ui.platform.UriHandler,
-    mathTokens: Map<Int, ExtractedMathToken>,
+    uriHandler: LinkLauncher,
+    mathTokens: MathTokens,
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
     onDismiss: () -> Unit,
 ) {
@@ -2036,7 +2049,7 @@ private fun TableFullscreenPage(
 /** 按块级公式占位符与 $$...$$ 拆分段落；返回 (styled, tex?) 列表。 */
 private fun splitMath(
     styled: AnnotatedString,
-    mathTokens: Map<Int, ExtractedMathToken>,
+    mathTokens: MathTokens,
 ): List<Pair<AnnotatedString, String?>> {
     val plain = styled.text
     val tokenMatches = BLOCK_TOKEN_REGEX.findAll(plain).toList()
@@ -2074,7 +2087,7 @@ private fun splitMath(
 private fun rememberInlineMathPrepared(
     str: AnnotatedString,
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
-    mathTokens: Map<Int, ExtractedMathToken>,
+    mathTokens: MathTokens,
     fontSizeSp: Float,
     mono: FontFamily = FontFamily.Monospace,
 ): Pair<AnnotatedString, Map<String, InlineTextContent>> {
@@ -2175,7 +2188,7 @@ private fun simpleAstToAnnotatedString(
 private fun AnnotatedString.Builder.appendEmphasis(
     node: Node,
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
-    uriHandler: androidx.compose.ui.platform.UriHandler,
+    uriHandler: LinkLauncher,
     mono: FontFamily = FontFamily.Monospace,
 ) {
     var sub = node.firstChild
@@ -2210,7 +2223,7 @@ private fun AnnotatedString.Builder.appendEmphasisText(literal: String) {
 private fun inlineText(
     node: Node,
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
-    uriHandler: androidx.compose.ui.platform.UriHandler,
+    uriHandler: LinkLauncher,
     mono: FontFamily = FontFamily.Monospace,
 ): AnnotatedString = buildAnnotatedString {
     var ch = node.firstChild
