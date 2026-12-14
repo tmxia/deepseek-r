@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  原生输入框（EditText 桥接）正文 Typeface 族，与正文 Compose bodyFamily 的 regular 档
+  引用同一批打包 ttf：西文/数字/希腊走 sfpro_regular，缺字回退简体中文 pf_sc_regular。
+  ResourcesCompat 按 SDK 分发：29+ CustomFallbackBuilder、26-28 WeightTypefaceApi26、
+  21-25 反射 framework 私有 FontFamily 累加多枚；缺字仍由系统 Paint 兜底。
+-->
+<font-family xmlns:android="http://schemas.android.com/apk/res/android">
+    <font
+        android:font="@font/sfpro_regular"
+        android:fontWeight="400"
+        android:fontStyle="normal" />
+    <font
+        android:font="@font/pf_sc_regular"
+        android:fontWeight="400"
+        android:fontStyle="normal" />
+</font-family>
