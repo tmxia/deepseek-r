@@ -1469,6 +1469,7 @@ private fun RenderTableGrid(
     gridColor: Color,
 ) {
     val monoFamily = DsTheme.monoFamily
+    val cite = citeContent(c)
     val headerBg = if (c.dark) c.markdownCodeBlock else Color(0xFFFAFAFA)
     val bodyBg = if (c.dark) c.bgBase else Color.White
     val tableScroll = rememberScrollState()
@@ -1577,7 +1578,7 @@ private fun RenderTableGrid(
                                         fontWeight = if (isHeader) FontWeight.Medium else FontWeight.Normal,
                                         style = cssLeading,
                                         color = c.labelPrimary,
-                                        inlineContent = citeContent(c) + cellInline,
+                                        inlineContent = cite + cellInline,
                                     )
                                 }
                             }
