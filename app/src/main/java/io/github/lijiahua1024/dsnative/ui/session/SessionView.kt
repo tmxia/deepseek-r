@@ -1227,7 +1227,7 @@ fun UserBubble(
                             ) {
                                 Icon(
                                     painterResource(R.drawable.ic_chevron_down_14),
-                                    Strings.get("collapseBlock"),
+                                    null,
                                     tint = foldTint,
                                     modifier = Modifier.size(14.dp).rotate(180f),
                                 )
@@ -1255,8 +1255,7 @@ fun UserBubble(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    painterResource(R.drawable.ic_chevron_down_14),
-                                    Strings.get(if (collapsed) "expandBlock" else "collapseBlock"),
+                                    painterResource(R.drawable.ic_chevron_down_14), null,
                                     tint = c.labelSecondary,
                                     modifier = Modifier.size(17.dp).rotate(if (collapsed) 0f else 180f),
                                 )
