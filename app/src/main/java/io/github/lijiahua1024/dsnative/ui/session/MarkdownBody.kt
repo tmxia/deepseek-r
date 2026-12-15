@@ -584,6 +584,13 @@ private fun bottomMargin(n: Node, isLast: Boolean): Int = when (n) {
 
 private val LocalListState = compositionLocalOf<LazyListState?> { null }
 
+/** 正文主文字色覆盖：null 时走主题 labelPrimary（消息正文）；非 null 时（如思考块）整体套用该色，代码高亮/链接/行内 code 等次级色不变。 */
+private val LocalBodyTextColor = compositionLocalOf<Color?> { null }
+
+@Composable
+private fun bodyTextColor(c: io.github.lijiahua1024.dsnative.theme.DsColors): Color =
+    LocalBodyTextColor.current ?: c.labelPrimary
+
 @Composable
 fun MarkdownBody(
     text: String,
@@ -591,9 +598,10 @@ fun MarkdownBody(
     streaming: Boolean = false,
     selectable: Boolean = false,
     fresh: Boolean = false,
-    listState: LazyListState,
+    listState: LazyListState? = null,
     anchorPrefix: String,
     static: Boolean = false,
+    bodyColor: Color? = null,
 ) {
     val c = DsTheme.colors
 
@@ -672,6 +680,7 @@ fun MarkdownBody(
     CompositionLocalProvider(
         LocalListState provides listState,
         LocalFoldScope provides foldScope,
+        LocalBodyTextColor provides bodyColor,
     ) {
         if (selectable) {
             SelectionContainer { content() }
@@ -732,7 +741,7 @@ private fun RenderBlock(
             )
             Text(hStr, fontSize = size,
                 lineHeight = lh, fontWeight = FontWeight.SemiBold,
-                style = cssLeading, color = c.labelPrimary,
+                style = cssLeading, color = bodyTextColor(c),
                 inlineContent = citeContent(c) + hInline)
         }
         is FencedCodeBlock, is IndentedCodeBlock -> {
@@ -1126,7 +1135,7 @@ private fun ParagraphText(
         cite + mathInlineContent
     }
     Text(
-        styled, fontSize = 15.sp, lineHeight = 24.sp, color = c.labelPrimary,
+        styled, fontSize = 15.sp, lineHeight = 24.sp, color = bodyTextColor(c),
         fontFamily = DsTheme.fontFamily,
         
         
@@ -1500,7 +1509,7 @@ private fun RenderTableGrid(
                                         lineHeight = 21.sp,
                                         fontWeight = if (isHeader) FontWeight.Medium else FontWeight.Normal,
                                         style = cssLeading,
-                                        color = c.labelPrimary,
+                                        color = bodyTextColor(c),
                                         inlineContent = cite + cellInline,
                                     )
                                 }

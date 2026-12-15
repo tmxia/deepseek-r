@@ -2097,11 +2097,16 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
                                     .then(if (inPreview) Modifier.verticalScroll(scrollState) else Modifier)
                                     .onSizeChanged { size -> previewOverflow = size.height > previewHeightPx }
                             ) {
-                                Text(
-                                    thinkingPlainText(visibleThinking),
-                                    fontSize = 13.sp, lineHeight = 20.sp, color = c.thinkingText,
-                                    softWrap = true,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+                                // 思考内容走与正文同一套结构化 markdown 渲染：代码块独立卡片 + 语法高亮 +
+                                // 等宽字体，编号列表/缩进/行内 code/加粗正常落排；正文色套用思考灰。
+                                // static=true 隐藏代码折叠/复制/全屏与表格操作行，预览态不建折叠作用域。
+                                MarkdownBody(
+                                    visibleThinking,
+                                    streaming = thinkingStreaming,
+                                    listState = listState,
+                                    anchorPrefix = messageId,
+                                    static = true,
+                                    bodyColor = c.thinkingText,
                                 )
                             }
                             // ref .previewFade：预览超出时底部渐变淡出到会话背景
@@ -2162,23 +2167,6 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
         }
         Spacer(Modifier.height(areaPad))
     }
-}
-
-/**
- * 思考正文纯文本平铺：剥离行内反引号与独立围栏行（```），避免 markdown 标记裸露；
- * 文字内容保留，由 Text 软换行自然落排。完整结构化 markdown 渲染待真机布局验证后接入。
- */
-private fun thinkingPlainText(raw: String): String {
-    if (raw.isEmpty()) return raw
-    val lines = raw.lineSequence().map { line ->
-        if (line.trimStart().startsWith("```")) {
-            ""
-        } else {
-            // 剥离加粗标记 ** 与行内反引号，避免 markdown 符号裸露；文字内容保留平铺
-            line.replace("**", "").replace("`", "")
-        }
-    }.toList()
-    return lines.joinToString("\n").trimEnd()
 }
 
 private fun errorText(e: ReplyError): String {
