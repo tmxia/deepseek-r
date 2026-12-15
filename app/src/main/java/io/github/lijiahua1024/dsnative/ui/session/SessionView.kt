@@ -2088,7 +2088,11 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
             // 竖线等高背景层：matchParentSize 跟随内容层尺寸（条目高度约束为无限时
             // fillMaxHeight 会退化为 minHeight=0 致竖条不显示）；Canvas 仅左侧画 1dp 竖线，不铺整行。
             Box(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(start = 24.dp)) {
+                Column(
+                    Modifier
+                        .padding(start = 24.dp)
+                        .then(if (expanded && !inPreview) Modifier.padding(bottom = 26.dp) else Modifier)
+                ) {
                     IntrinsicHeightGuard {
                         Box(
                             Modifier.then(
@@ -2129,33 +2133,6 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
                             }
                         }
                     }
-                    // 全文展开态底部折叠胶囊：长思考不必滚回顶部标题行，滚到底即可折回预览窗
-                    // （思考中）或完全收起（出正文后）。预览态不显示，顶部双箭头负责开全文。
-                    if (expanded && !inPreview) {
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            val pillSrc = remember { MutableInteractionSource() }
-                            Box(
-                                Modifier
-                                    .shadow(1.5.dp, androidx.compose.foundation.shape.RoundedCornerShape(50))
-                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-                                    .background(c.buttonElevatedFill)
-                                    .clickable(pillSrc, indication = null) { toggle() }
-                                    .padding(horizontal = 4.dp, vertical = 1.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    painterResource(R.drawable.ic_chevron_down_14), null,
-                                    tint = c.labelSecondary,
-                                    modifier = Modifier.size(17.dp).rotate(180f),
-                                )
-                            }
-                        }
-                    }
                 }
                 androidx.compose.foundation.Canvas(
                     Modifier.matchParentSize().align(Alignment.TopStart)
@@ -2168,6 +2145,33 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
                         end = androidx.compose.ui.geometry.Offset(x, size.height - top),
                         strokeWidth = 1.dp.toPx(),
                     )
+                }
+                // 全文展开态底部折叠胶囊：叠在外层 Box 底部对齐，不参与内容流测量——
+                // 流式文字逐行增长/末段换行时胶囊不被推着上下跳动；点击收起逻辑不变。
+                // 预览态不显示，顶部双箭头负责开全文。
+                if (expanded && !inPreview) {
+                    Row(
+                        Modifier.align(Alignment.BottomEnd)
+                            .padding(end = 16.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val pillSrc = remember { MutableInteractionSource() }
+                        Box(
+                            Modifier
+                                .shadow(1.5.dp, androidx.compose.foundation.shape.RoundedCornerShape(50))
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                                .background(c.buttonElevatedFill)
+                                .clickable(pillSrc, indication = null) { toggle() }
+                                .padding(horizontal = 4.dp, vertical = 1.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_chevron_down_14), null,
+                                tint = c.labelSecondary,
+                                modifier = Modifier.size(17.dp).rotate(180f),
+                            )
+                        }
+                    }
                 }
             }
         }
