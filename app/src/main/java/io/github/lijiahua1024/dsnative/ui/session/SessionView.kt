@@ -403,11 +403,12 @@ fun SessionView(
                         last.offset + last.size - info.viewportEndOffset < stickyPx
                 }
             }
-            // 置底悬浮按钮：仅用户上滑接管（Held）且离开底部时显示；Follow 自动跟随态不弹——
-            // 流式补差过程中末条短暂未贴底不触发，避免「正在思考」预览窗阶段误显示回到底部按钮。
+            // 置底悬浮按钮：末条不可见，或末条底部距视口底超过阈值时显示。显隐只看几何离底，
+            // 不绑定 Follow/Held 状态机——Held 仅用于挂起自动跟随，其进入判定方向若没对上，
+            // 不能把回底钮一起吞掉。44.8dp 阈值过滤流式补差过程中末条短暂未贴底的小偏差，
+            // 避免「正在思考」预览窗阶段误显回到底部按钮。
             val showJump by remember {
                 derivedStateOf {
-                    if (viewportMode != ViewportMode.Held) return@derivedStateOf false
                     val info = listState.layoutInfo
                     if (info.totalItemsCount == 0) return@derivedStateOf false
                     val last = info.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf true
