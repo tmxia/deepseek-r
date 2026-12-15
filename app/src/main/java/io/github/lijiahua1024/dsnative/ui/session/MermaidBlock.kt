@@ -53,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -92,7 +91,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.lijiahua1024.dsnative.R
-import io.github.lijiahua1024.dsnative.data.FrameTrace
 import io.github.lijiahua1024.dsnative.theme.DsTheme
 import io.github.lijiahua1024.dsnative.theme.DsColors
 import io.github.lijiahua1024.dsnative.theme.Strings
@@ -141,20 +139,14 @@ fun MermaidCodeBlock(
         var asyncParsed by remember { mutableStateOf<MermaidDiagram?>(null) }
         LaunchedEffect(literal, lang) {
             val p = withContext(Dispatchers.Default) {
-                val t0 = System.nanoTime()
-                val res = parseMermaidCached(literal, lang)
-                FrameTrace.record("mermaidParse", System.nanoTime() - t0)
-                res
+                parseMermaidCached(literal, lang)
             }
             asyncParsed = p
         }
         asyncParsed
     } else {
         remember(literal, lang) {
-            val t0 = System.nanoTime()
-            val p = parseMermaidCached(literal, lang)
-            FrameTrace.record("mermaidParse", System.nanoTime() - t0)
-            p
+            parseMermaidCached(literal, lang)
         }
     }
     val cardBg = if (c.dark) c.markdownCodeBlock else Color(0xFFFAFAFA)
@@ -170,19 +162,8 @@ fun MermaidCodeBlock(
         if (streaming) {
             null
         } else {
-            val t0 = System.nanoTime()
-            val l = parsed?.let { layoutMermaidDiagram(it, cardPalette, measurer, density, bodyFamily) }
-            FrameTrace.record("mermaidLayout", System.nanoTime() - t0)
-            l
+            parsed?.let { layoutMermaidDiagram(it, cardPalette, measurer, density, bodyFamily) }
         }
-    }
-
-    val typeName = when (parsed) {
-        is MermaidDiagram.Flowchart -> "flow"
-        is MermaidDiagram.Sequence -> "seq"
-        is MermaidDiagram.Pie -> "pie"
-        is MermaidDiagram.XyChart -> "xy"
-        null -> "fallback"
     }
 
     fun exportDiagramToGallery() {
@@ -207,15 +188,6 @@ fun MermaidCodeBlock(
     Column(
         Modifier
             .fillMaxWidth()
-            .onSizeChanged { box ->
-                val lay = measuredLayout
-                FrameTrace.recordHeight(
-                    "mermaid",
-                    box.height,
-                    "type=$typeName ok=${parsed != null}" +
-                        if (lay != null) " layW=${lay.widthPx.toInt()} layH=${lay.heightPx.toInt()}" else ""
-                )
-            }
             .clip(RoundedCornerShape(12.dp))
             .background(cardBg),
     ) {

@@ -24,11 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -61,8 +57,6 @@ import androidx.compose.ui.unit.dp
 import io.github.lijiahua1024.dsnative.theme.Strings
 import androidx.compose.ui.unit.sp
 import io.github.lijiahua1024.dsnative.theme.DsTheme
-import io.github.lijiahua1024.dsnative.data.FrameTrace
-import io.github.lijiahua1024.dsnative.data.DebugLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.commonmark.ext.autolink.AutolinkExtension
@@ -435,7 +429,6 @@ internal fun plainTextFallbackChunk(
 private fun getParsedMarkdownChunk(rawChunk: String, streaming: Boolean): ParsedMarkdownChunk {
     synchronized(markdownChunkCache) {
         markdownChunkCache.get(rawChunk)?.let {
-            FrameTrace.record("mdCacheHit", 1L)
             return it
         }
     }
@@ -450,24 +443,17 @@ private fun getParsedMarkdownChunk(rawChunk: String, streaming: Boolean): Parsed
                 prefixIsClosed(prevText) &&
                 !addedHasNewMarkup(prevText, rawChunk)
             ) {
-                FrameTrace.record("mdReuse", 1L)
                 return prevParsed
             }
         }
         // 开放围栏尾片：跳过 commonmark，轻量构造代码块节点。每帧原文都在变长，
         // 不入 LRU，按原文重建即可；围栏闭合后下一帧 fenceLines!=1 自动回退完整 parse。
         tryBuildOpenFenceChunk(rawChunk)?.let {
-            FrameTrace.record("mdOpenFence", 1L)
             return it
         }
     }
-    FrameTrace.record("mdCacheMiss", 1L)
-    val mathT0 = System.nanoTime()
     val prep = preprocessMarkdownMath(rawChunk)
-    FrameTrace.record("mdMathMs", System.nanoTime() - mathT0)
-    val parseT0 = System.nanoTime()
     val doc = parser.parse(prep.markdown)
-    FrameTrace.record("mdParseMs", System.nanoTime() - parseT0)
     val blocks = ArrayList<Node>()
     var cur = doc.firstChild
     while (cur != null) {
@@ -476,7 +462,6 @@ private fun getParsedMarkdownChunk(rawChunk: String, streaming: Boolean): Parsed
     }
     val (nodeCount, depth) = countMarkdownNodes(doc)
     val parsed = if (markdownNeedsFallback(nodeCount, depth)) {
-        FrameTrace.record("mdGuardFallback", 1L, "nodes=$nodeCount depth=$depth")
         plainTextFallbackChunk(rawChunk, prep.tokens)
     } else {
         ParsedMarkdownChunk(rawChunk, prep.tokens, blocks)
@@ -612,7 +597,6 @@ fun MarkdownBody(
 ) {
     val c = DsTheme.colors
 
-    val recompT0 = System.nanoTime()
     val baseUriHandler = LocalUriHandler.current
     val linkCtx = androidx.compose.ui.platform.LocalContext.current
     val dark = c.dark
@@ -633,16 +617,7 @@ fun MarkdownBody(
         var asyncChunks by remember { mutableStateOf<List<ParsedMarkdownChunk>?>(null) }
         LaunchedEffect(text, streaming) {
             val chunks = withContext(Dispatchers.Default) {
-                val bgT0 = System.nanoTime()
-                val splitT0 = System.nanoTime()
-                val parts = splitMarkdownChunks(text)
-                FrameTrace.record("mdSplitMs", System.nanoTime() - splitT0)
-                val mapT0 = System.nanoTime()
-                val res = parts.map { getParsedMarkdownChunk(it, streaming) }.also {
-                    FrameTrace.record("mdParseMapMs", System.nanoTime() - mapT0)
-                }
-                FrameTrace.record("mdBgParse", System.nanoTime() - bgT0, "len=${text.length}")
-                res
+                splitMarkdownChunks(text).map { getParsedMarkdownChunk(it, streaming) }
             }
             asyncChunks = chunks
         }
@@ -651,11 +626,7 @@ fun MarkdownBody(
         asyncChunks ?: emptyList()
     } else {
         remember(text) {
-            val t0 = System.nanoTime()
-            val chunks = splitMarkdownChunks(text).map { getParsedMarkdownChunk(it, false) }
-            FrameTrace.record("mdSyncParse", System.nanoTime() - t0,
-                "len=${text.length} chunks=${chunks.size}")
-            chunks
+            splitMarkdownChunks(text).map { getParsedMarkdownChunk(it, false) }
         }
     }
     
@@ -674,28 +645,7 @@ fun MarkdownBody(
     val content: @Composable () -> Unit = {
         IntrinsicHeightGuard {
         Column(
-            Modifier
-                .onSizeChanged {
-                    FrameTrace.recordHeight("mdBody", it.height,
-                        "chunks=${parsedChunks.size} len=${text.length}")
-                }
-                // measure/draw 分段观测：与组合阶段的 mdBodyRecompMs 并列，
-                // 用于把 jank 帧拆成「组合 / 布局测量 / 绘制」三段，定位剩余大头；
-                // 纯计时包裹，不改约束、摆放与绘制内容。
-                .layout { measurable, constraints ->
-                    val m0 = System.nanoTime()
-                    val placeable = measurable.measure(constraints)
-                    FrameTrace.record("mdBodyMeasure", System.nanoTime() - m0)
-                    layout(placeable.width, placeable.height) {
-                        placeable.place(0, 0)
-                    }
-                }
-                .drawWithContent {
-                    val d0 = System.nanoTime()
-                    drawContent()
-                    FrameTrace.record("mdBodyDraw", System.nanoTime() - d0)
-                }
-                .then(modifier),
+            Modifier.then(modifier),
         ) {
             parsedChunks.forEachIndexed { chunkIdx, chunk ->
                 if (chunkIdx > 0) {
@@ -729,18 +679,6 @@ fun MarkdownBody(
             content()
         }
     }
-    FrameTrace.record("mdBodyRecompMs", System.nanoTime() - recompT0)
-}
-
-private fun blockTypeLabel(node: Node): String = when (node) {
-    is Paragraph -> "P"
-    is Heading -> "H${node.level}"
-    is BulletList -> "UL"
-    is OrderedList -> "OL"
-    is TableBlock -> "T"
-    is FencedCodeBlock, is IndentedCodeBlock -> "C"
-    is BlockQuote -> "BQ"
-    else -> node.javaClass.simpleName
 }
 
 @Composable
@@ -759,11 +697,8 @@ private fun RenderMarkdownChunk(
         if (idx > 0) {
             Spacer(Modifier.height(maxOf(bottomMargin(blocks[idx - 1], false), topMargin(node)).dp))
         }
-        // 按块类型累计组合耗时：定位长消息重组时间落在段落/列表/表格/代码/图表哪一类。
-        val t0 = System.nanoTime()
         RenderBlock(node, c, uriHandler, streaming, chunk.tokens, fresh,
             blockPath = "c$chunkIdx.b$idx", static = static)
-        FrameTrace.record("block:${blockTypeLabel(node)}", System.nanoTime() - t0)
     }
 }
 
@@ -782,11 +717,7 @@ private fun RenderBlock(
     when (node) {
         is Paragraph -> {
             val annotated = remember(node, c.dark, uriHandler, monoFamily) { inlineText(node, c, uriHandler, monoFamily) }
-            Box(Modifier.onSizeChanged {
-                if (DebugLog.enabled) FrameTrace.recordHeight("para", it.height, "len=${nodePlainText(node).length}")
-            }) {
-                RenderParagraph(annotated, c, streaming, mathTokens, monoFamily)
-            }
+            RenderParagraph(annotated, c, streaming, mathTokens, monoFamily)
         }
         is Heading -> {
             val (size, lh) = when (node.level) {
@@ -802,10 +733,7 @@ private fun RenderBlock(
             Text(hStr, fontSize = size,
                 lineHeight = lh, fontWeight = FontWeight.SemiBold,
                 style = cssLeading, color = c.labelPrimary,
-                inlineContent = citeContent(c) + hInline,
-                modifier = Modifier.onSizeChanged {
-                    FrameTrace.recordHeight("head", it.height, "lvl=${node.level} len=${hStr.length}")
-                })
+                inlineContent = citeContent(c) + hInline)
         }
         is FencedCodeBlock, is IndentedCodeBlock -> {
             val literal = when (node) {
@@ -832,10 +760,6 @@ private fun RenderBlock(
             IntrinsicHeightGuard {
             Column(
                 Modifier
-                    .onSizeChanged {
-                        FrameTrace.recordHeight("codeBlock", it.height,
-                            "len=${literal.length} lang=$lang")
-                    }
                     .fillMaxWidth()
                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
                     .background(c.markdownCodeBlock, androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
@@ -964,22 +888,12 @@ private fun RenderBlock(
                     }
                     val syncHighlighted = remember(highlightSource, c.dark, lang) {
                         if (hidePreview || asyncLarge) null
-                        else {
-                            val t0 = System.nanoTime()
-                            val h = getHighlighted(highlightSource, c, lang)
-                            FrameTrace.record("codeHighlight", System.nanoTime() - t0,
-                                "len=${highlightSource.length}")
-                            h
-                        }
+                        else getHighlighted(highlightSource, c, lang)
                     }
                     LaunchedEffect(highlightSource, c.dark, lang) {
                         if (hidePreview || !asyncLarge) return@LaunchedEffect
                         val h = withContext(Dispatchers.Default) {
-                            val t0 = System.nanoTime()
-                            val res = getHighlighted(highlightSource, c, lang)
-                            FrameTrace.record("codeHighlight", System.nanoTime() - t0,
-                                "len=${highlightSource.length} bg=1")
-                            res
+                            getHighlighted(highlightSource, c, lang)
                         }
                         asyncHighlighted = h
                     }
@@ -1043,9 +957,7 @@ private fun RenderBlock(
             
             
             
-            Box(Modifier.fillMaxWidth().onSizeChanged {
-                if (DebugLog.enabled) FrameTrace.recordHeight("bq", it.height, "len=${nodePlainText(node).length}")
-            }) {
+            Box(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(start = 14.dp)) {
                     IntrinsicHeightGuard {
                         Column {
@@ -1074,9 +986,6 @@ private fun RenderBlock(
         is BulletList -> {
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.onSizeChanged {
-                    if (DebugLog.enabled) FrameTrace.recordHeight("ul", it.height, "items=${listItemCount(node)}")
-                },
             ) {
                 var item = node.firstChild
                 var li = 0
@@ -1102,9 +1011,6 @@ private fun RenderBlock(
         is OrderedList -> {
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.onSizeChanged {
-                    if (DebugLog.enabled) FrameTrace.recordHeight("ol", it.height, "items=${listItemCount(node)}")
-                },
             ) {
                 var i = node.startNumber
                 var item = node.firstChild
@@ -1403,11 +1309,7 @@ private fun RenderTable(
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val data = remember(table) {
-        val t0 = System.nanoTime()
-        val d = collectTableData(table)
-        FrameTrace.record("tableParse", System.nanoTime() - t0,
-            "rows=${d.headerRows.size + d.bodyRows.size}")
-        d
+        collectTableData(table)
     }
     val fullscreenHost = LocalFullscreenHost.current
 
@@ -1417,10 +1319,6 @@ private fun RenderTable(
 
     Column(
         Modifier
-            .onSizeChanged {
-                FrameTrace.recordHeight("table", it.height,
-                    "rows=${data.headerRows.size + data.bodyRows.size}")
-            }
             .fillMaxWidth()
             .clip(shape)
             .border(0.75.dp, gridColor, shape)
@@ -1875,36 +1773,24 @@ private fun CodeFullscreenPage(
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val vScroll = rememberScrollState()
     val hScroll = rememberScrollState()
-    val recompT0 = System.nanoTime()
     // 大段代码高亮移出主线程，与会话展开态同口径：后台协程算完回填，未就绪先用纯文本兜底；
     // 小段维持同步，避免回填闪烁。
     val asyncLarge = code.length > HIGHLIGHT_ASYNC_MIN_CHARS
     var asyncHighlighted by remember(code, c.dark, lang) { mutableStateOf<AnnotatedString?>(null) }
     val syncHighlighted = remember(code, c.dark, lang) {
-        if (asyncLarge) null else {
-            val t0 = System.nanoTime()
-            val h = getHighlighted(code, c, lang)
-            FrameTrace.record("codeHighlight", System.nanoTime() - t0, "len=${code.length}")
-            h
-        }
+        if (asyncLarge) null else getHighlighted(code, c, lang)
     }
     LaunchedEffect(code, c.dark, lang) {
         if (!asyncLarge) return@LaunchedEffect
         val h = withContext(Dispatchers.Default) {
-            val t0 = System.nanoTime()
-            val res = getHighlighted(code, c, lang)
-            FrameTrace.record("codeHighlight", System.nanoTime() - t0, "len=${code.length} bg=1")
-            res
+            getHighlighted(code, c, lang)
         }
         asyncHighlighted = h
     }
     val highlighted: AnnotatedString = syncHighlighted ?: asyncHighlighted ?: AnnotatedString(code)
     // 直切 chunk：不再先拆全行 AnnotatedString List 再分组，一次遍历按 chunk 边界出块。
     val chunks = remember(highlighted) {
-        val t0 = System.nanoTime()
-        val c = buildFullscreenCodeChunksDirect(highlighted, CODE_FULLSCREEN_CHUNK)
-        FrameTrace.record("fullLineSplit", System.nanoTime() - t0, "n=${c.size}")
-        c
+        buildFullscreenCodeChunksDirect(highlighted, CODE_FULLSCREEN_CHUNK)
     }
     var toast by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(1800); toast = null } }
@@ -1925,18 +1811,6 @@ private fun CodeFullscreenPage(
         }
         Box(
             Modifier.weight(1f).fillMaxWidth()
-                // measure/draw 段归属观测：把全屏页掉帧拆成组合 / 测量 / 绘制，定位滚动期大头。
-                .layout { measurable, constraints ->
-                    val m0 = System.nanoTime()
-                    val placeable = measurable.measure(constraints)
-                    FrameTrace.record("codeFullMeasure", System.nanoTime() - m0)
-                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-                }
-                .drawWithContent {
-                    val d0 = System.nanoTime()
-                    drawContent()
-                    FrameTrace.record("codeFullDraw", System.nanoTime() - d0)
-                }
                 .verticalScroll(vScroll),
         ) {
             Row(
@@ -1970,7 +1844,6 @@ private fun CodeFullscreenPage(
         }
     }
     FullscreenToast(toast)
-    FrameTrace.record("codeFullRecompMs", System.nanoTime() - recompT0)
 }
 
 @Composable

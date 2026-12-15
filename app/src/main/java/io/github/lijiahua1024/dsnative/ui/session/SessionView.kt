@@ -370,17 +370,6 @@ fun SessionView(
             } else null
         }
         
-        DisposableEffect(activeId) {
-            PerfMonitor.start()
-            onDispose { PerfMonitor.stop() }
-        }
-        LaunchedEffect(activeId) {
-            while (true) {
-                kotlinx.coroutines.delay(5000)
-                PerfMonitor.snapshot("perf")
-                FrameTrace.snapshot()
-            }
-        }
         if (visible.isEmpty()) {
             Welcome(
                 Modifier.weight(1f),
@@ -1508,10 +1497,7 @@ fun AssistantView(
     val c = DsTheme.colors
     val ctx = LocalContext.current
     val sources = remember(msg.blocks) {
-        val t0 = System.nanoTime()
-        val r = searchSources(msg.blocks)
-        FrameTrace.record("srcSearch", System.nanoTime() - t0)
-        r
+        searchSources(msg.blocks)
     }
     // 是否已有非空正文：父层算一次下传给思考块，避免每个思考块各自遍历 blocks；
     // 按 msg（@Immutable 引用）memoize，条目重复重组时不重复遍历 blocks、不重复拼全文跑正则。
@@ -1530,10 +1516,6 @@ fun AssistantView(
     IntrinsicHeightGuard {
     Column(
         Modifier
-            .onSizeChanged {
-                io.github.lijiahua1024.dsnative.data.FrameTrace.recordHeight(
-                    "assistant", it.height, "msg=${msg.id.take(8)} blocks=${msg.blocks.size}")
-            }
             .retainHeightWhileStreaming(msg.status == ReplyStatus.STREAMING)
             .fillMaxWidth()
             .padding(start = 24.dp, end = 19.dp)
@@ -1561,14 +1543,9 @@ fun AssistantView(
         mergeCache.blocks = msg.blocks
         mergeCache.merged = merged
         val markerCache = remember { MarkerShellCache() }
-        val renderBlocks = run {
-            val t0 = System.nanoTime()
-            val r = withCitationMarkersIncremental(markerCache.out, markerCache.blocks, merged, sources)
-            markerCache.blocks = merged
-            markerCache.out = r
-            FrameTrace.record("renderBlocks", System.nanoTime() - t0)
-            r
-        }
+        val renderBlocks = withCitationMarkersIncremental(markerCache.out, markerCache.blocks, merged, sources)
+        markerCache.blocks = merged
+        markerCache.out = renderBlocks
         // 官方口径：检索/浏览步骤不在正文、也不在思考展开区显示；来源统一由正文末尾的
         // 来源条汇总回看。Tool 块整体跳过，不逐条铺开搜索/浏览过程。
         var prevWasStep = false
@@ -1814,30 +1791,22 @@ private fun AssistantTextBlock(
     anchorPrefix: String,
     topPadding: Boolean,
 ) {
-    val recompT0 = System.nanoTime()
     // 超长正文按「段落边界 + 代码围栏」切段渲染：单段高度远低于 Compose 1.7 Constraints 的
     // 32766px 最小值上限，既不会崩也不会被裁掉，也不需要套内层滚动。普通长度正文只有一段，
     // 行为完全不变。block.text 入库时已由 Store/Archive 清洗，此处为幂等兜底。
-    // 壳层拆分观测：strip / chunk 只在重算时打点，命中不记；与 textBlockMs、mdBodyRecompMs
-    // 并列，把正文块组合成本拆成「清洗正则 / 切分 / 子树组合」三段定位去向。
     val chunks: List<String>
     if (streaming) {
         // 流式正文持续追加：条目级增量缓存复用已闭合前缀，只切块开放尾部。
         val chunkCache = remember { ChunkShellCache() }
         val ct = remember(block.text) {
-            val t0 = System.nanoTime()
-            val r = stripProjectName(block.text)
-            FrameTrace.record("stripProjectNameMs", System.nanoTime() - t0, "len=${block.text.length}")
-            r
+            stripProjectName(block.text)
         }
         val ch = remember(ct) {
-            val t0 = System.nanoTime()
             val prev = chunkCache
             val r = chunkMarkdownTextIncremental(prev.chunks, prev.text, ct, prev.fenceOpen)
             prev.text = ct
             prev.chunks = r.chunks
             prev.fenceOpen = r.fenceOpen
-            FrameTrace.record("chunkMs", System.nanoTime() - t0, "len=${ct.length}")
             r.chunks
         }
         chunks = ch
@@ -1848,12 +1817,8 @@ private fun AssistantTextBlock(
         if (hit != null) {
             chunks = hit.chunks
         } else {
-            val t0s = System.nanoTime()
             val ct = stripProjectName(block.text)
-            FrameTrace.record("stripProjectNameMs", System.nanoTime() - t0s, "len=${block.text.length}")
-            val t0c = System.nanoTime()
             val ch = chunkMarkdownText(ct)
-            FrameTrace.record("chunkMs", System.nanoTime() - t0c, "len=${ct.length}")
             synchronized(shellDeriveCache) { shellDeriveCache.put(block.text, ShellDeriveEntry(ch)) }
             chunks = ch
         }
@@ -1870,7 +1835,6 @@ private fun AssistantTextBlock(
             anchorPrefix = anchorPrefix,
         )
     }
-    FrameTrace.record("textBlockMs", System.nanoTime() - recompT0)
 }
 
 internal fun clampMenuTopPx(
@@ -1923,7 +1887,6 @@ internal fun defaultThinkingExpanded(foldThinking: Boolean, hasResponse: Boolean
 
 @Composable
 fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplyStatus, hasResponse: Boolean, foldThinking: Boolean = true, listState: LazyListState? = null) {
-    val recompT0 = System.nanoTime()
     val c = DsTheme.colors
     // override 用 rememberSaveable 双布尔：流式中条目可能被 LazyColumn 回收/重排，
     // 普通 remember 会随之丢失，override 退回 null 后 expanded 又回到默认 true，
@@ -2199,7 +2162,6 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
         }
         Spacer(Modifier.height(areaPad))
     }
-    FrameTrace.record("thinkBlockMs", System.nanoTime() - recompT0)
 }
 
 /**

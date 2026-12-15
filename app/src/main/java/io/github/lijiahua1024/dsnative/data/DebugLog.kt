@@ -28,7 +28,6 @@ object DebugLog {
         entries.add("[$stamp][$tag] ${redactSecrets(message)}")
         val cap = if (enabled) MAX else CRASH_KEEP
         while (entries.size > cap) entries.poll()
-        PerfMonitor.note(tag)
     }
 
     /**
