@@ -1561,11 +1561,14 @@ fun AssistantView(
             msg.blocks.any { it is ReplyBlock.Text && it.text.isNotBlank() }
     }
     val coordsRef = remember { CoordsRef() }
+    // 思考块主动收起（折回预览 / 完全收起）时自增，通知高度保留机制把历史峰值清零，条目按
+    // 固有高度回落；否则展开旧高被 retain 锁住，下半残留保留空白，回底落点全是空白致整屏白。
+    var retainResetSignal by remember(msg.id) { mutableStateOf(0) }
     // 消息级测量透传包装：内部各块分片套 Guard，整条消息按固有高度完整渲染，不做高度封顶。
     IntrinsicHeightGuard {
     Column(
         Modifier
-            .retainHeightWhileStreaming(msg.status == ReplyStatus.STREAMING)
+            .retainHeightWhileStreaming(msg.status == ReplyStatus.STREAMING, retainResetSignal)
             .fillMaxWidth()
             .padding(start = 24.dp, end = 19.dp)
             .then(
@@ -1609,6 +1612,7 @@ fun AssistantView(
                     hasResponse = hasResponse,
                     foldThinking = foldThinking,
                     listState = listState,
+                    onShrink = { retainResetSignal++ },
                 ).also { prevWasStep = true }
                 is ReplyBlock.Text -> {
                     AssistantTextBlock(
@@ -1935,7 +1939,7 @@ internal fun defaultThinkingExpanded(foldThinking: Boolean, hasResponse: Boolean
     !foldThinking || !hasResponse
 
 @Composable
-fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplyStatus, hasResponse: Boolean, foldThinking: Boolean = true, listState: LazyListState? = null) {
+fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplyStatus, hasResponse: Boolean, foldThinking: Boolean = true, listState: LazyListState? = null, onShrink: (() -> Unit)? = null) {
     val c = DsTheme.colors
     // override 用 rememberSaveable 双布尔：流式中条目可能被 LazyColumn 回收/重排，
     // 普通 remember 会随之丢失，override 退回 null 后 expanded 又回到默认 true，
@@ -2053,12 +2057,15 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
                                 it.firstVisibleItemIndex to it.firstVisibleItemScrollOffset)
                         }
                     } else {
+                        // 折回预览：条目变矮，清零高度保留峰值，避免下半残留保留空白。
+                        onShrink?.invoke()
                         foldController?.requestRestore(messageId)
                     }
                     previewFull = !previewFull
                 }
                 // 非思考阶段：展开 → 完全收起，并复位预览升级。
                 expanded -> {
+                    onShrink?.invoke()
                     ovSet = true
                     ovVal = false
                     previewFull = false

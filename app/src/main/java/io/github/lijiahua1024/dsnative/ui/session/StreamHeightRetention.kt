@@ -1,6 +1,7 @@
 package io.github.lijiahua1024.dsnative.ui.session
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,11 +21,19 @@ import kotlin.math.max
  * 实现走 [Modifier.layout]：先以原约束 measure 子节点，放置阶段再与历史最大高度取大，
  * 不用 `heightIn` 改写传入约束，避免顶破限高预览与固有高度测量。历史最大高度经
  * [onSizeChanged] 只增不减；条目回收后 remember 状态重建归 0，历史轮次不保留。
+ *
+ * [resetSignal] 变化时把峰值清零：内部主动折叠（思考折回预览、代码块收起等）使条目持续
+ * 变矮，旧峰值不应继续把条目锁在展开旧高、下半残留保留空白；清零后按当前固有高度回落，
+ * 之后流式再增长时重新累积，尾片回退防抖不丢。
  */
 @Composable
-internal fun Modifier.retainHeightWhileStreaming(streaming: Boolean): Modifier {
+internal fun Modifier.retainHeightWhileStreaming(
+    streaming: Boolean,
+    resetSignal: Int = 0,
+): Modifier {
     if (!streaming) return this
     val maxHeightPx = remember { mutableStateOf(0) }
+    LaunchedEffect(resetSignal) { maxHeightPx.value = 0 }
     return this
         .onSizeChanged { size ->
             if (size.height > maxHeightPx.value) {
