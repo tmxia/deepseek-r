@@ -220,6 +220,9 @@ fun SessionView(
     var fullscreen by remember { mutableStateOf<FullscreenContent?>(null) }
     // 思考收起胶囊回调：深层 ThinkingBlock 上报，视口悬浮层据此渲染收起钮；null 表示无可见折叠胶囊。
     var thinkingPillToggle by remember { mutableStateOf<(() -> Unit)?>(null) }
+    // 淡出动画期间保留最后一次收起回调：注销先把 thinkingPillToggle 置空，退出动画仍在播，
+    // 这期间点击走旧回调，避免淡出过程中按钮点击失效。
+    var lastPillToggle by remember { mutableStateOf<(() -> Unit)?>(null) }
     var editTarget by remember { mutableStateOf<Message.User?>(null) }
     // 统一退出编辑：丢弃编辑改动、清编辑目标；清焦收键盘由 ChatInput 在 editing 回落时兜底。
     val exitEdit: () -> Unit = {
@@ -583,13 +586,33 @@ fun SessionView(
             // 思考收起胶囊：固定在视口右下角悬浮（与回到底部 FAB 同列），脱离思考条目高度
             // 坐标系，流式逐行增高时胶囊不再被块底带着上下漂移；收起回调由 ThinkingBlock
             // 经 LocalThinkingPillHost 上报，无可见折叠胶囊时不组合。几何与置底 FAB 同款
-            // 正圆外壳，同列右缘对齐。
-            if (thinkingPillToggle != null) {
+            // 正圆外壳，同列右缘对齐。显隐走 AnimatedVisibility 淡入淡出，与置底钮同款动态。
+            LaunchedEffect(thinkingPillToggle) {
+                if (thinkingPillToggle != null) lastPillToggle = thinkingPillToggle
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = thinkingPillToggle != null,
+                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(150)),
+                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)),
+            ) {
                 val pSrc = remember { MutableInteractionSource() }
-                val pillToggle = thinkingPillToggle!!
+                val pillToggle = thinkingPillToggle ?: lastPillToggle
+                // 流式生成中胶囊呈忙碌态：环形刷新箭头无限 360° 旋转；结束 / 历史展开态
+                // 静止为朝上收起箭头。旋转只取角度，transition 常驻不影响静止帧。
+                val pillSpinning = lastAssistant?.status == ReplyStatus.STREAMING
+                val pillTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "pillSpin")
+                val pillSpinDeg by pillTransition.animateFloat(
+                    0f, 360f,
+                    animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                        androidx.compose.animation.core.tween(1000,
+                            easing = androidx.compose.animation.core.LinearEasing),
+                        androidx.compose.animation.core.RepeatMode.Restart
+                    ),
+                    label = "pillSpinDeg"
+                )
                 Box(
                     Modifier.size(44.dp)
-                        .clickable(pSrc, indication = null) { pillToggle() },
+                        .clickable(pSrc, indication = null) { pillToggle?.invoke() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
@@ -602,9 +625,12 @@ fun SessionView(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            painterResource(R.drawable.ic_chevron_down_14), null,
+                            painterResource(
+                                if (pillSpinning) R.drawable.ic_refresh else R.drawable.ic_chevron_down_14),
+                            null,
                             tint = c.labelSecondary,
-                            modifier = Modifier.size(14.dp).rotate(180f),
+                            modifier = Modifier.size(14.dp)
+                                .rotate(if (pillSpinning) pillSpinDeg else 180f),
                         )
                     }
                 }
