@@ -597,19 +597,9 @@ fun SessionView(
             ) {
                 val pSrc = remember { MutableInteractionSource() }
                 val pillToggle = thinkingPillToggle ?: lastPillToggle
-                // 流式生成中胶囊呈忙碌态：环形刷新箭头无限 360° 旋转；结束 / 历史展开态
-                // 静止为朝上收起箭头。旋转只取角度，transition 常驻不影响静止帧。
+                // 流式生成中在圆壳外缘叠一圈蓝色旋转环（忙碌 spinner）；中心收起箭头与圆壳
+                // 样式保持不变。结束 / 历史展开态不渲染环，静止为朝上收起箭头。
                 val pillSpinning = lastAssistant?.status == ReplyStatus.STREAMING
-                val pillTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "pillSpin")
-                val pillSpinDeg by pillTransition.animateFloat(
-                    0f, 360f,
-                    animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                        androidx.compose.animation.core.tween(1000,
-                            easing = androidx.compose.animation.core.LinearEasing),
-                        androidx.compose.animation.core.RepeatMode.Restart
-                    ),
-                    label = "pillSpinDeg"
-                )
                 Box(
                     Modifier.size(44.dp)
                         .clickable(pSrc, indication = null) { pillToggle?.invoke() },
@@ -624,13 +614,18 @@ fun SessionView(
                             .border(0.6.dp, c.borderL1, androidx.compose.foundation.shape.CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
+                        if (pillSpinning) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(30.dp),
+                                color = c.brandPrimary,
+                                strokeWidth = 2.dp,
+                            )
+                        }
                         Icon(
-                            painterResource(
-                                if (pillSpinning) R.drawable.ic_refresh else R.drawable.ic_chevron_down_14),
+                            painterResource(R.drawable.ic_chevron_down_14),
                             null,
                             tint = c.labelSecondary,
-                            modifier = Modifier.size(14.dp)
-                                .rotate(if (pillSpinning) pillSpinDeg else 180f),
+                            modifier = Modifier.size(14.dp).rotate(180f),
                         )
                     }
                 }
