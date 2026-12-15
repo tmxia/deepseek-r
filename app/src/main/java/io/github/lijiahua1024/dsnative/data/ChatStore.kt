@@ -96,59 +96,17 @@ internal fun shouldPersistStreamSnapshot(
     intervalMs: Long,
 ): Boolean = hasContent && now - lastPersist > intervalMs
 
-/** 未发送新会话草稿的 sessionId 为 null，持久化时用该占位键落地。 */
-internal const val NEW_DRAFT_KEY = "__new__"
 private const val KEY_DRAFT_TEXTS = "draft-texts"
 private const val KEY_DRAFT_ATTACHMENTS = "draft-attachments"
 private const val KEY_EDIT_TARGET = "edit-target"
-internal fun draftStorageKey(sessionId: String?): String = sessionId ?: NEW_DRAFT_KEY
-internal fun draftSessionId(storageKey: String): String? =
-    if (storageKey == NEW_DRAFT_KEY) null else storageKey
 
-/** 草稿入存储：null 会话键转占位键，丢掉空文本。纯函数便于单测。 */
-internal fun draftTextsToStorage(texts: Map<String?, String>): Map<String, String> =
-    texts.mapKeys { draftStorageKey(it.key) }.filterValues { it.isNotEmpty() }
 
-/** 草稿出存储：占位键还原为 null 会话。纯函数便于单测。 */
-internal fun draftTextsFromStorage(items: Map<String, String>): Map<String?, String> =
-    items.mapKeys { draftSessionId(it.key) }
-
-@Serializable
-internal data class SavedDraftAttachments(val items: Map<String, List<DraftAttachment>>)
-
-@Serializable
-internal data class SavedEditTarget(val sessionId: String?, val messageId: String)
 
 
 
 
 private fun sortSessions(sessions: List<SessionSummary>) = sessions.sortedByDescending { it.updatedAt }
 
-internal fun orphanAttachmentPaths(
-    removed: Session?,
-    removedDrafts: List<DraftAttachment>,
-    remainingSessions: Collection<Session>,
-    remainingDrafts: Collection<List<DraftAttachment>>,
-): Set<String> {
-    val candidates = buildSet {
-        removed?.messages?.forEach { m ->
-            if (m is Message.User) m.files.mapNotNullTo(this) { it.localPath }
-        }
-        removedDrafts.forEach { add(it.localPath) }
-    }
-    if (candidates.isEmpty()) return emptySet()
-    val referenced = buildSet {
-        remainingSessions.forEach { s ->
-            s.messages.forEach { m ->
-                if (m is Message.User) m.files.mapNotNullTo(this) { it.localPath }
-            }
-        }
-        remainingDrafts.forEach { list ->
-            list.forEach { add(it.localPath) }
-        }
-    }
-    return candidates - referenced
-}
 
 
 internal fun atomicWriteText(target: File, content: String) {
@@ -179,31 +137,6 @@ internal fun atomicWriteText(target: File, content: String) {
 
 
 
-/**
- * 可见链上的消息 id 序列：从 [Session.rootMessageId] 沿 [Message.selectedChildId] 链路取；
- * 无根节点时平铺全部消息 id。纯结构结果（只依赖父子/选中关系），可按拓扑指纹跨帧记忆，
- * 元素再从最新 [Session.messages] 解析取对象引用。
- */
-fun visibleMessageIds(session: Session): List<String> {
-    if (session.rootMessageId == null && session.messages.isEmpty()) return emptyList()
-    val byId = session.messages.associateBy { it.id }
-    val path = mutableListOf<String>()
-    var id = session.rootMessageId
-    while (id != null) {
-        val message = byId[id] ?: break
-        path.add(message.id)
-        id = message.selectedChildId
-    }
-    if (path.isEmpty() && session.rootMessageId == null) return session.messages.map { it.id }
-    return path
-}
-
-fun visibleMessages(session: Session): List<Message> {
-    val ids = visibleMessageIds(session)
-    if (ids.isEmpty()) return emptyList()
-    val byId = session.messages.associateBy { it.id }
-    return ids.mapNotNull { byId[it] }
-}
 
 internal fun Session.normalized(): Session {
     if (rootMessageId != null || messages.isEmpty()) {
