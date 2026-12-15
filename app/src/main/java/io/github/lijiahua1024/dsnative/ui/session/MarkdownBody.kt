@@ -756,10 +756,10 @@ private fun RenderBlock(
         }
         is Heading -> {
             val (size, lh) = when (node.level) {
-                1 -> 22.sp to 34.sp
-                2 -> 20.sp to 30.sp
-                3 -> 18.sp to 28.sp
-                else -> 16.sp to 25.sp
+                1 -> 18.sp to 28.sp
+                2 -> 17.sp to 26.sp
+                3 -> 16.sp to 24.sp
+                else -> 15.sp to 23.sp
             }
             val hSize = bodyFontSize(size.value).sp
             val hLh = bodyLineHeight(lh.value).sp
