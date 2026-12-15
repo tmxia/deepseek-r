@@ -12,6 +12,7 @@ import java.awt.Desktop
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
+import java.io.FileOutputStream
 import java.net.URI
 import java.security.SecureRandom
 import java.security.spec.AlgorithmParameterSpec
@@ -133,6 +134,47 @@ private class DesktopSecure(private val baseDir: File) : SecureStore {
     }
 }
 
+private class DesktopFileFs : FsStore {
+    override fun join(parent: String, name: String): String = File(parent, name).absolutePath
+    override fun mkdirs(path: String) { File(path).mkdirs() }
+    override fun exists(path: String): Boolean = File(path).exists()
+    override fun isFile(path: String): Boolean = File(path).isFile
+    override fun length(path: String): Long = File(path).length()
+    override fun listChildren(dir: String): List<String> =
+        File(dir).listFiles()?.map { it.absolutePath } ?: emptyList()
+    override fun canonicalParent(path: String): String? =
+        File(path).canonicalFile.parentFile?.absolutePath
+    override fun readBytes(path: String): ByteArray? =
+        runCatching { File(path).readBytes() }.getOrNull()
+    override fun writeBytes(path: String, bytes: ByteArray) {
+        val f = File(path)
+        f.parentFile?.mkdirs()
+        f.writeBytes(bytes)
+    }
+    override fun atomicWriteText(path: String, content: String) {
+        val target = File(path)
+        target.parentFile?.mkdirs()
+        val tmp = File(target.parentFile, "${target.name}.tmp.${System.nanoTime()}")
+        try {
+            FileOutputStream(tmp).use { out ->
+                out.write(content.toByteArray(Charsets.UTF_8))
+                out.flush()
+                runCatching { out.fd.sync() }
+            }
+            if (!tmp.renameTo(target)) {
+                if (target.exists() && target.delete() && tmp.renameTo(target)) return
+                throw java.io.IOException("Failed to move ${tmp.name} to ${target.name}")
+            }
+        } catch (t: Throwable) {
+            tmp.delete()
+            throw t
+        }
+    }
+    override fun delete(path: String): Boolean = File(path).delete()
+    override fun newTempFile(prefix: String, suffix: String, dir: String): String =
+        File.createTempFile(prefix, suffix, File(dir)).absolutePath
+}
+
 actual object Platform {
     private val baseDir = File(System.getProperty("user.home"), ".dsnative")
     private val filesDir = File(baseDir, "files").apply { mkdirs() }
@@ -145,6 +187,8 @@ actual object Platform {
         cacheDir = cacheDir.absolutePath,
         downloadDir = downloadDir.absolutePath.takeIf { File(it).exists() },
     )
+
+    actual val fsStore: FsStore = DesktopFileFs()
 
     actual fun attachContext(handle: Any?) {
         // desktop 无平台句柄；目录在对象初始化时就绪。

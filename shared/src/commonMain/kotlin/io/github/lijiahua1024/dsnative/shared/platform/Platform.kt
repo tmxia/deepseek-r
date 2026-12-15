@@ -7,6 +7,7 @@ package io.github.lijiahua1024.dsnative.shared.platform
  */
 expect object Platform {
     val paths: PlatformPaths
+    val fsStore: FsStore
 
     fun kvStore(id: String): KVStore
     fun secureStore(): SecureStore

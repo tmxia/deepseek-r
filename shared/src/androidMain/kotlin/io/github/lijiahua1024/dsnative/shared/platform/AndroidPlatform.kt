@@ -10,6 +10,8 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.widget.Toast
 import com.tencent.mmkv.MMKV
+import java.io.File
+import java.io.FileOutputStream
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -91,6 +93,47 @@ private class AndroidSecure : SecureStore {
     }
 }
 
+private class AndroidFileFs : FsStore {
+    override fun join(parent: String, name: String): String = File(parent, name).absolutePath
+    override fun mkdirs(path: String) { File(path).mkdirs() }
+    override fun exists(path: String): Boolean = File(path).exists()
+    override fun isFile(path: String): Boolean = File(path).isFile
+    override fun length(path: String): Long = File(path).length()
+    override fun listChildren(dir: String): List<String> =
+        File(dir).listFiles()?.map { it.absolutePath } ?: emptyList()
+    override fun canonicalParent(path: String): String? =
+        File(path).canonicalFile.parentFile?.absolutePath
+    override fun readBytes(path: String): ByteArray? =
+        runCatching { File(path).readBytes() }.getOrNull()
+    override fun writeBytes(path: String, bytes: ByteArray) {
+        val f = File(path)
+        f.parentFile?.mkdirs()
+        f.writeBytes(bytes)
+    }
+    override fun atomicWriteText(path: String, content: String) {
+        val target = File(path)
+        target.parentFile?.mkdirs()
+        val tmp = File(target.parentFile, "${target.name}.tmp.${System.nanoTime()}")
+        try {
+            FileOutputStream(tmp).use { out ->
+                out.write(content.toByteArray(StandardCharsets.UTF_8))
+                out.flush()
+                runCatching { out.fd.sync() }
+            }
+            if (!tmp.renameTo(target)) {
+                if (target.exists() && target.delete() && tmp.renameTo(target)) return
+                throw java.io.IOException("Failed to move ${tmp.name} to ${target.name}")
+            }
+        } catch (t: Throwable) {
+            tmp.delete()
+            throw t
+        }
+    }
+    override fun delete(path: String): Boolean = File(path).delete()
+    override fun newTempFile(prefix: String, suffix: String, dir: String): String =
+        File.createTempFile(prefix, suffix, File(dir)).absolutePath
+}
+
 actual object Platform {
     private var ctx: Context? = null
     private var secure: SecureStore? = null
@@ -101,6 +144,8 @@ actual object Platform {
             val download = c.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.absolutePath
             return PlatformPaths(c.filesDir.absolutePath, c.cacheDir.absolutePath, download)
         }
+
+    actual val fsStore: FsStore = AndroidFileFs()
 
     actual fun attachContext(handle: Any?) {
         ctx = handle as Context?
