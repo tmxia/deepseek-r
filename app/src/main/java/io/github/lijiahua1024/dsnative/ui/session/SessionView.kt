@@ -410,10 +410,16 @@ fun SessionView(
             // 不绑定 Follow/Held 状态机——Held 仅用于挂起自动跟随，其进入判定方向若没对上，
             // 不能把回底钮一起吞掉。44.8dp 阈值过滤流式补差过程中末条短暂未贴底的小偏差，
             // 避免「正在思考」预览窗阶段误显回到底部按钮。
+            // 纯思考阶段（流式且尚未出正文）右下只由思考收起胶囊接管，这里直接屏蔽置底钮，
+            // 避免收起胶囊与回底 FAB 同列同屏、互相挤占。
             val showJump by remember {
                 derivedStateOf {
                     val info = listState.layoutInfo
                     if (info.totalItemsCount == 0) return@derivedStateOf false
+                    val thinkingNow = lastAssistant != null &&
+                        lastAssistant.status == ReplyStatus.STREAMING &&
+                        lastAssistant.blocks.none { it is ReplyBlock.Text && it.text.isNotEmpty() }
+                    if (thinkingNow) return@derivedStateOf false
                     val last = info.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf true
                     last.index < info.totalItemsCount - 1 ||
                         (last.offset + last.size - info.viewportEndOffset) > jumpThreshPx
