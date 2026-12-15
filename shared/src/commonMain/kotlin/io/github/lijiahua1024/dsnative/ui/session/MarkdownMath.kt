@@ -41,8 +41,8 @@ data class PreprocessedMarkdown(
 internal const val BLOCK_TOKEN_PREFIX = "\uE000DSMB"
 internal const val INLINE_TOKEN_PREFIX = "\uE000DSMI"
 internal const val TOKEN_SUFFIX = "\uE001"
-internal val BLOCK_TOKEN_REGEX = Regex("""\uE000DSMB(\d+)\uE001""")
-internal val INLINE_TOKEN_REGEX = Regex("""\uE000DSMI(\d+)\uE001""")
+val BLOCK_TOKEN_REGEX = Regex("""\uE000DSMB(\d+)\uE001""")
+val INLINE_TOKEN_REGEX = Regex("""\uE000DSMI(\d+)\uE001""")
 
 private val HEX_6_OR_8_REGEX = Regex("""^[0-9a-fA-F]{6}$|^[0-9a-fA-F]{8}$""")
 private val HEX_3_WITH_DIGIT_REGEX = Regex("""^(?=.*\d)[0-9a-fA-F]{3}$""")

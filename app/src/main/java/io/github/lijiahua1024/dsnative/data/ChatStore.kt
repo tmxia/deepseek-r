@@ -393,9 +393,6 @@ internal fun selectVersion(session: Session, messageId: String): Session {
     )
 }
 
-fun replyText(reply: Message.Assistant): String =
-    stripProjectName(reply.blocks.filterIsInstance<ReplyBlock.Text>().joinToString("") { it.text })
-
 private fun isUsableReply(message: Message): Boolean =
     message is Message.Assistant &&
         (message.status == ReplyStatus.DONE || message.status == ReplyStatus.STOPPED) &&

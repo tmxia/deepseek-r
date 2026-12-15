@@ -38,6 +38,10 @@ kotlin {
             implementation(compose.material3)
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+            implementation("org.commonmark:commonmark:0.24.0")
+            implementation("org.commonmark:commonmark-ext-gfm-tables:0.24.0")
+            implementation("org.commonmark:commonmark-ext-gfm-strikethrough:0.24.0")
+            implementation("org.commonmark:commonmark-ext-autolink:0.24.0")
         }
         val androidMain by getting
         androidMain.dependencies {
