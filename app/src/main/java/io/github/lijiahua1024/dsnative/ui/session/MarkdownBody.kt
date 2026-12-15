@@ -1087,7 +1087,7 @@ private fun RenderBlock(
                         .clip(shape)
                         .background(c.bgLayer2)
                         .border(1.dp, c.borderL2, shape)
-                        .then(if (host != null) Modifier.clickable { host.invoke(FullscreenContent.Html(raw)) } else Modifier)
+                        .then(if (host != null && !static) Modifier.clickable { host.invoke(FullscreenContent.Html(raw)) } else Modifier)
                         .padding(14.dp),
                 ) {
                     Text(
