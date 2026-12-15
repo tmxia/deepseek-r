@@ -16,16 +16,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import io.github.lijiahua1024.dsnative.theme.DsTheme
 import io.github.lijiahua1024.dsnative.theme.DsStatics
+import io.github.lijiahua1024.dsnative.theme.LocalDsColors
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.pow
-
-
-
-
-
+import kotlin.math.PI
 
 private val BAR_XS = floatArrayOf(1f, 5f, 9f, 13f)
 private val WAVE_BEGINS = floatArrayOf(0f, -1.2f, -0.8f, -0.4f)
@@ -33,7 +29,7 @@ private val SWEEP_PHASES = floatArrayOf(0f, 0.33f, 0.66f, 0.99f)
 
 @Composable
 fun ReadingBars(playing: Boolean, modifier: Modifier = Modifier) {
-    val c = DsTheme.colors
+    val c = LocalDsColors.current
     val barColor = if (playing) c.brandPrimary else (if (c.dark) DsStatics.neutral550 else DsStatics.neutral300)
     val transition = rememberInfiniteTransition(label = "reading-bars")
     val t by transition.animateFloat(
@@ -49,8 +45,7 @@ fun ReadingBars(playing: Boolean, modifier: Modifier = Modifier) {
         val scaleY = size.height / 16f
         for (i in 0 until 4) {
             val height = if (playing) {
-                
-                9f + 5f * cos((t + WAVE_BEGINS[i] / 1.6f).mod(1f) * 2f * Math.PI.toFloat())
+                9f + 5f * cos((t + WAVE_BEGINS[i] / 1.6f).mod(1f) * 2f * PI.toFloat())
             } else {
                 4f
             }
@@ -62,7 +57,6 @@ fun ReadingBars(playing: Boolean, modifier: Modifier = Modifier) {
                 cornerRadius = CornerRadius(scaleX, scaleX),
             )
             if (!playing) {
-                
                 val d = (t - SWEEP_PHASES[i]).mod(1f)
                 val dist = minOf(d, 1f - d)
                 val alpha = 0.4f * exp(-((dist / 0.24f).pow(2)))
