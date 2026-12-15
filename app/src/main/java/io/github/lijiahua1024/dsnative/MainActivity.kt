@@ -109,7 +109,7 @@ class MainActivity : ComponentActivity() {
             chatStore = app.chatStore
         } else {
             io.github.lijiahua1024.dsnative.api.ApiOrigin.init(applicationContext)
-            settings = SettingsStore(applicationContext)
+            settings = SettingsStore()
             chatStore = ChatStore(applicationContext, settings, CoroutineScope(SupervisorJob() + Dispatchers.Main))
         }
         if (BuildConfig.DEBUG) {

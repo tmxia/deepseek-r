@@ -35,7 +35,7 @@ class DeepSeekApp : Application() {
         com.tencent.mmkv.MMKV.initialize(applicationContext)
         io.github.lijiahua1024.dsnative.shared.platform.Platform.attachContext(applicationContext)
         io.github.lijiahua1024.dsnative.data.KvMigrator.migrateLegacySp(applicationContext)
-        settings = SettingsStore(applicationContext)
+        settings = SettingsStore()
         MemoryStore.init()
         RoleStore.init()
         io.github.lijiahua1024.dsnative.data.DebugLog.enabled = settings.debugMode.value
