@@ -37,14 +37,6 @@ fun dsPainterResource(resId: Int): Painter {
 }
 
 
-val LocalDsFontFamily = androidx.compose.runtime.staticCompositionLocalOf<
-        androidx.compose.ui.text.font.FontFamily> {
-    androidx.compose.ui.text.font.FontFamily.Default
-}
-val LocalDsMonoFamily = androidx.compose.runtime.staticCompositionLocalOf<
-        androidx.compose.ui.text.font.FontFamily> {
-    androidx.compose.ui.text.font.FontFamily.Monospace
-}
 val LocalDsBodyTypeface = androidx.compose.runtime.staticCompositionLocalOf<
         android.graphics.Typeface?> { null }
 
