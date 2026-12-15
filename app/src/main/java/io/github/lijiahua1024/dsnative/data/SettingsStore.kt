@@ -14,10 +14,6 @@ import io.github.lijiahua1024.dsnative.api.builtinModel
 import io.github.lijiahua1024.dsnative.api.GENERAL_ROLE_ID
 import io.github.lijiahua1024.dsnative.api.isKnownRoleId
 
-enum class ThemePreference { LIGHT, DARK, SYSTEM }
-enum class LocalePreference { SYSTEM, ZH_CN, EN_US }
-enum class FontFamilyPreference { SYSTEM, IOS }
-
 private const val MAX_USERNAME_LENGTH = 40
 private val AVATAR_DATA_URL_RE = Regex("^data:image/(webp|png|jpeg);base64,[A-Za-z0-9+/=\\s]+$")
 
