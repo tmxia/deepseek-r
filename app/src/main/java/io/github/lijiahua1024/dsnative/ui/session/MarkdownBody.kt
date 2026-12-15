@@ -835,6 +835,8 @@ private fun RenderBlock(
                     manualCollapsed = !wasCollapsed
                 }
 
+                // static（思考预览）场景对齐官方：不渲染语言标签头部行与分隔线，代码直接贴卡片内边距。
+                if (!static) {
                 Row(
                     Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -894,6 +896,7 @@ private fun RenderBlock(
                     }
                 }
                 Box(Modifier.fillMaxWidth().height(0.5.dp).background(if (c.dark) c.borderL2 else Color(0xFFEBEBEB)))
+                }
 
                 Box(
                     Modifier.fillMaxWidth()
@@ -1050,9 +1053,11 @@ private fun RenderBlock(
                 var li = 0
                 while (item != null) {
                     if (item is ListItem) {
+                        val seqColor = if (LocalBodyTextColor.current != null) bodyTextColor(c) else c.labelSecondary
+                        val seqPadEnd = if (LocalBodyTextColor.current != null) 6.dp else 1.dp
                         Row(Modifier.fillMaxWidth()) {
-                            Text("$i.", fontSize = bodyFontSize(15f).sp, lineHeight = bodyLineHeight(24f).sp, color = c.labelSecondary,
-                                style = cssLeading, modifier = Modifier.widthIn(min = 12.dp).padding(end = 1.dp))
+                            Text("$i.", fontSize = bodyFontSize(15f).sp, lineHeight = bodyLineHeight(24f).sp, color = seqColor,
+                                style = cssLeading, modifier = Modifier.widthIn(min = 14.dp).padding(end = seqPadEnd))
                             Column(Modifier.weight(1f)) {
                                 var ch = item.firstChild
                                 var sub = 0
