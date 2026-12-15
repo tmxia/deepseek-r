@@ -252,7 +252,7 @@ private fun looksPotentialClosingFence(line: String, ch: Char): Boolean {
  * 正则确认；避免流式长代码（数万字符、上千行）逐行 substring 建临时串、逐行跑闭合正则。
  * 输出与逐行实现逐字一致（行内换行、前导空白、闭合行原样保留）。
  */
-internal fun stripProjectName(raw: String): String {
+fun stripProjectName(raw: String): String {
     val sb = StringBuilder(raw.length)
     var inFence = false
     var fenceCh = '`'

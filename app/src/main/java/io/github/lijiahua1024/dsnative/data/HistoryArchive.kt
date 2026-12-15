@@ -371,9 +371,11 @@ private fun assistantToFragments(message: Message.Assistant): JsonArray {
                 val cleanThinking = stripProjectName(block.thinking)
                 if (cleanThinking.isNotEmpty()) {
                     flushText()
+                    val started = block.startedAt
+                    val ended = block.endedAt
                     val elapsed: Double? = block.elapsedSeconds?.toDouble()
-                        ?: if (block.startedAt != null && block.endedAt != null) {
-                            (block.endedAt - block.startedAt) / 1000.0
+                        ?: if (started != null && ended != null) {
+                            (ended - started) / 1000.0
                         } else null
                     out.add(buildJsonObject {
                         put("type", "THINK")
@@ -396,10 +398,11 @@ private fun assistantToFragments(message: Message.Assistant): JsonArray {
     }
     flushText()
     val hasTemplate = message.blocks.any { it is ReplyBlock.Text && it.isTemplate }
-    if (message.status == ReplyStatus.ERROR && message.error != null) {
+    val error = message.error
+    if (message.status == ReplyStatus.ERROR && error != null) {
         out.add(buildJsonObject {
             put("type", "TEMPLATE_RESPONSE")
-            put("content", message.error.message.ifEmpty { Strings.get("unknownError") })
+            put("content", error.message.ifEmpty { Strings.get("unknownError") })
         })
     } else if (!hasTemplate && message.stopReason == "refusal") {
         out.add(buildJsonObject {
@@ -419,8 +422,9 @@ internal fun sessionToArchiveJson(
     val (ordered, ids) = numberMessages(session.messages)
     val firstReply = HashMap<String, Message.Assistant>()
     for (m in ordered) {
-        if (m is Message.Assistant && m.parentId != null && m.parentId !in firstReply) {
-            firstReply[m.parentId] = m
+        val pid = m.parentId
+        if (m is Message.Assistant && pid != null && pid !in firstReply) {
+            firstReply[pid] = m
         }
     }
     val msgs = buildJsonArray {
