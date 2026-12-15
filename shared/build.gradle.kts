@@ -21,6 +21,9 @@ android {
 }
 
 kotlin {
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
     androidTarget {
         compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
@@ -38,6 +41,7 @@ kotlin {
         }
         val androidMain by getting
         androidMain.dependencies {
+            implementation("com.tencent:mmkv:1.2.7")
         }
         val desktopMain by getting
         desktopMain.dependencies {
