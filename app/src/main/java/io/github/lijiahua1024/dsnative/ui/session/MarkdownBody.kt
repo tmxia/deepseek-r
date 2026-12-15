@@ -587,9 +587,25 @@ private val LocalListState = compositionLocalOf<LazyListState?> { null }
 /** 正文主文字色覆盖：null 时走主题 labelPrimary（消息正文）；非 null 时（如思考块）整体套用该色，代码高亮/链接/行内 code 等次级色不变。 */
 private val LocalBodyTextColor = compositionLocalOf<Color?> { null }
 
+/** 正文字号覆盖（sp）：null 走正文默认；非 null（如思考块）段落/标题/单元格/序号统一压到该字号，行高随旧口径 20sp。 */
+private val LocalBodyFontSizeSp = compositionLocalOf<Float?> { null }
+
+/** 紧凑块间距：true（如思考块）块间/列表条目间 Spacer 归零，回到纯文本平铺的行距密度。 */
+private val LocalBodyCompact = compositionLocalOf<Boolean> { false }
+
 @Composable
 private fun bodyTextColor(c: io.github.lijiahua1024.dsnative.theme.DsColors): Color =
     LocalBodyTextColor.current ?: c.labelPrimary
+
+@Composable
+private fun bodyFontSize(default: Float): Float = LocalBodyFontSizeSp.current ?: default
+
+@Composable
+private fun bodyLineHeight(default: Float): Float =
+    LocalBodyFontSizeSp.current?.let { 20f } ?: default
+
+@Composable
+private fun bodyCompact(): Boolean = LocalBodyCompact.current
 
 @Composable
 fun MarkdownBody(
@@ -602,6 +618,8 @@ fun MarkdownBody(
     anchorPrefix: String,
     static: Boolean = false,
     bodyColor: Color? = null,
+    bodyFontSizeSp: Float? = null,
+    compactSpacing: Boolean = false,
 ) {
     val c = DsTheme.colors
 
@@ -660,7 +678,8 @@ fun MarkdownBody(
                     val prevLast = parsedChunks[chunkIdx - 1].blocks.lastOrNull()
                     val nextFirst = chunk.blocks.firstOrNull()
                     if (prevLast != null && nextFirst != null) {
-                        Spacer(Modifier.height(maxOf(bottomMargin(prevLast, false), topMargin(nextFirst)).dp))
+                        val gap = if (bodyCompact()) 0 else maxOf(bottomMargin(prevLast, false), topMargin(nextFirst))
+                        Spacer(Modifier.height(gap.dp))
                     }
                 }
                 val tailStreaming = streaming && chunkIdx == parsedChunks.lastIndex
@@ -681,6 +700,8 @@ fun MarkdownBody(
         LocalListState provides listState,
         LocalFoldScope provides foldScope,
         LocalBodyTextColor provides bodyColor,
+        LocalBodyFontSizeSp provides bodyFontSizeSp,
+        LocalBodyCompact provides compactSpacing,
     ) {
         if (selectable) {
             SelectionContainer { content() }
@@ -704,7 +725,8 @@ private fun RenderMarkdownChunk(
     for (idx in blocks.indices) {
         val node = blocks[idx]
         if (idx > 0) {
-            Spacer(Modifier.height(maxOf(bottomMargin(blocks[idx - 1], false), topMargin(node)).dp))
+            val gap = if (bodyCompact()) 0 else maxOf(bottomMargin(blocks[idx - 1], false), topMargin(node))
+            Spacer(Modifier.height(gap.dp))
         }
         RenderBlock(node, c, uriHandler, streaming, chunk.tokens, fresh,
             blockPath = "c$chunkIdx.b$idx", static = static)
@@ -735,12 +757,14 @@ private fun RenderBlock(
                 3 -> 18.sp to 28.sp
                 else -> 16.sp to 25.sp
             }
+            val hSize = bodyFontSize(size.value).sp
+            val hLh = bodyLineHeight(lh.value).sp
             val hAnnotated = remember(node, c.dark, uriHandler, monoFamily) { inlineText(node, c, uriHandler, monoFamily) }
             val (hStr, hInline) = rememberInlineMathPrepared(
-                hAnnotated, c, mathTokens, fontSizeSp = size.value, mono = monoFamily,
+                hAnnotated, c, mathTokens, fontSizeSp = hSize.value, mono = monoFamily,
             )
-            Text(hStr, fontSize = size,
-                lineHeight = lh, fontWeight = FontWeight.SemiBold,
+            Text(hStr, fontSize = hSize,
+                lineHeight = hLh, fontWeight = FontWeight.SemiBold,
                 style = cssLeading, color = bodyTextColor(c),
                 inlineContent = citeContent(c) + hInline)
         }
@@ -1019,7 +1043,7 @@ private fun RenderBlock(
         }
         is OrderedList -> {
             Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(if (bodyCompact()) 0.dp else 12.dp),
             ) {
                 var i = node.startNumber
                 var item = node.firstChild
@@ -1027,7 +1051,7 @@ private fun RenderBlock(
                 while (item != null) {
                     if (item is ListItem) {
                         Row(Modifier.fillMaxWidth()) {
-                            Text("$i.", fontSize = 15.sp, lineHeight = 24.sp, color = c.labelSecondary,
+                            Text("$i.", fontSize = bodyFontSize(15f).sp, lineHeight = bodyLineHeight(24f).sp, color = c.labelSecondary,
                                 style = cssLeading, modifier = Modifier.widthIn(min = 12.dp).padding(end = 1.dp))
                             Column(Modifier.weight(1f)) {
                                 var ch = item.firstChild
@@ -1129,13 +1153,15 @@ private fun ParagraphText(
     mathTokens: MathTokens = MathTokens.Empty,
     mono: FontFamily = FontFamily.Monospace,
 ) {
-    val (styled, mathInlineContent) = rememberInlineMathPrepared(str, c, mathTokens, fontSizeSp = 15f, mono = mono)
+    val sizeSp = bodyFontSize(15f)
+    val lhSp = bodyLineHeight(24f)
+    val (styled, mathInlineContent) = rememberInlineMathPrepared(str, c, mathTokens, fontSizeSp = sizeSp, mono = mono)
     val cite = citeContent(c)
     val inlineContent = remember(cite, mathInlineContent) {
         cite + mathInlineContent
     }
     Text(
-        styled, fontSize = 15.sp, lineHeight = 24.sp, color = bodyTextColor(c),
+        styled, fontSize = sizeSp.sp, lineHeight = lhSp.sp, color = bodyTextColor(c),
         fontFamily = DsTheme.fontFamily,
         
         
@@ -1496,17 +1522,19 @@ private fun RenderTableGrid(
                                     val cellAnnotated = remember(cell, c.dark, uriHandler, monoFamily) {
                                         inlineText(cell, c, uriHandler, monoFamily)
                                     }
+                                    val cellSize = bodyFontSize(13f)
+                                    val cellLh = bodyLineHeight(21f)
                                     val (cellStr, cellInline) = rememberInlineMathPrepared(
                                         cellAnnotated,
                                         c,
                                         mathTokens,
-                                        fontSizeSp = 13f,
+                                        fontSizeSp = cellSize,
                                         mono = monoFamily,
                                     )
                                     Text(
                                         cellStr,
-                                        fontSize = 13.sp,
-                                        lineHeight = 21.sp,
+                                        fontSize = cellSize.sp,
+                                        lineHeight = cellLh.sp,
                                         fontWeight = if (isHeader) FontWeight.Medium else FontWeight.Normal,
                                         style = cssLeading,
                                         color = bodyTextColor(c),

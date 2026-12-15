@@ -2100,6 +2100,7 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
                                 // 思考内容走与正文同一套结构化 markdown 渲染：代码块独立卡片 + 语法高亮 +
                                 // 等宽字体，编号列表/缩进/行内 code/加粗正常落排；正文色套用思考灰。
                                 // static=true 隐藏代码折叠/复制/全屏与表格操作行，预览态不建折叠作用域。
+                                // bodyFontSizeSp=13f / compactSpacing=true：字号行距与块间距恢复旧纯文本平铺口径。
                                 MarkdownBody(
                                     visibleThinking,
                                     streaming = thinkingStreaming,
@@ -2107,6 +2108,8 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
                                     anchorPrefix = messageId,
                                     static = true,
                                     bodyColor = c.thinkingText,
+                                    bodyFontSizeSp = 13f,
+                                    compactSpacing = true,
                                 )
                             }
                             // ref .previewFade：预览超出时底部渐变淡出到会话背景
