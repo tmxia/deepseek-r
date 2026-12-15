@@ -111,11 +111,12 @@ private val FULLWIDTH_RIGHT_BEARING = 4.5.dp
 private const val FULLWIDTH_RIGHT_CHARS = "）)」』》】］〉｝]}"
 
 /**
- * 思考收起胶囊上报宿主。ThinkingBlock 在可折叠全文态把收起回调经此上报到会话视口悬浮层
- * （与回到底部 FAB 同层）；传 null 注销。胶囊固定在视口右下角，脱离思考条目高度坐标系，
- * 流式内容逐行增高时胶囊不再被块底带着上下漂移。
+ * 思考收起胶囊上报宿主。ThinkingBlock 在可折叠全文态把收起回调按 [messageId] 上报到会话视口
+ * 悬浮层（与回到底部 FAB 同层）；传 null 按该 key 注销。胶囊固定在视口右下角，脱离思考条目高度
+ * 坐标系，流式内容逐行增高时胶囊不再被块底带着上下漂移。按 key 注册而非单值：折叠/收起/离开的
+ * 历史轮条目注销只移除自身，不会把当前轮可见胶囊回调一并清掉。
  */
-internal val LocalThinkingPillHost = compositionLocalOf<((() -> Unit)?) -> Unit> { {} }
+internal val LocalThinkingPillHost = compositionLocalOf<(String, (() -> Unit)?) -> Unit> { { _, _ -> } }
 
 /**
  * 视口跟随状态（第一层收敛：替代原先 sticky / pinned 分散布尔）。
@@ -218,11 +219,12 @@ fun SessionView(
     val onPreviewRequest: (io.github.lijiahua1024.dsnative.ui.input.PreviewRequest) -> Unit =
         remember { { req -> previewRequest = req } }
     var fullscreen by remember { mutableStateOf<FullscreenContent?>(null) }
-    // 思考收起胶囊回调：深层 ThinkingBlock 上报，视口悬浮层据此渲染收起钮；null 表示无可见折叠胶囊。
-    var thinkingPillToggle by remember { mutableStateOf<(() -> Unit)?>(null) }
-    // 淡出动画期间保留最后一次收起回调：注销先把 thinkingPillToggle 置空，退出动画仍在播，
-    // 这期间点击走旧回调，避免淡出过程中按钮点击失效。
+    // 思考收起胶囊回调注册表：key=消息 id，可折叠全文态条目注册收起回调；折叠/收起/离开按 key 注销。
+    // 用 Map 而非单值：历史轮折叠条目注销只移除自身 key，不会把当前轮可见胶囊回调清掉。
+    val pillCallbacks = remember { mutableStateMapOf<String, () -> Unit>() }
+    // 淡出动画期间保留最后一次收起回调：注销后退出动画仍在播，这期间点击走旧回调，避免淡出过程中按钮点击失效。
     var lastPillToggle by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val thinkingPillToggle = pillCallbacks.values.lastOrNull()
     var editTarget by remember { mutableStateOf<Message.User?>(null) }
     // 统一退出编辑：丢弃编辑改动、清编辑目标；清焦收键盘由 ChatInput 在 editing 回落时兜底。
     val exitEdit: () -> Unit = {
@@ -249,7 +251,9 @@ fun SessionView(
     CompositionLocalProvider(
         LocalOpenSources provides { sourcesPanel = it },
         LocalFullscreenHost provides { fullscreen = it },
-        LocalThinkingPillHost provides { cb -> thinkingPillToggle = cb },
+        LocalThinkingPillHost provides { key, cb ->
+            if (cb == null) pillCallbacks.remove(key) else pillCallbacks[key] = cb
+        },
     ) {
     Column(Modifier.fillMaxSize()) {
         
@@ -2115,8 +2119,8 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
         val pillHost = LocalThinkingPillHost.current
         val showPill = expanded && !inPreview
         DisposableEffect(showPill, messageId) {
-            if (showPill) pillHost { toggle() } else pillHost(null)
-            onDispose { pillHost(null) }
+            if (showPill) pillHost(messageId, toggle) else pillHost(messageId, null)
+            onDispose { pillHost(messageId, null) }
         }
         Row(
             Modifier
