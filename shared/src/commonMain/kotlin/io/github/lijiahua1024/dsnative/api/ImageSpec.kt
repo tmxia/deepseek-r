@@ -33,6 +33,20 @@ fun webpFilename(originalName: String): String {
     return "$stem.webp"
 }
 
+/** 按文件名扩展名猜测 MIME；未收录返回空串。纯字符串逻辑，跨端复用。 */
+fun guessMimeByName(name: String): String {
+    val ext = name.substringAfterLast('.', "").lowercase()
+    return when (ext) {
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "gif" -> "image/gif"
+        "webp" -> "image/webp"
+        "heic" -> "image/heic"
+        "pdf" -> "application/pdf"
+        else -> ""
+    }
+}
+
 fun computeImageTargetSpec(
     naturalWidth: Int,
     naturalHeight: Int,

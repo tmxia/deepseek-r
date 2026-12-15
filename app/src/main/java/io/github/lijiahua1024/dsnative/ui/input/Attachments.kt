@@ -81,6 +81,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import io.github.lijiahua1024.dsnative.R
+import io.github.lijiahua1024.dsnative.api.guessMimeByName
 import io.github.lijiahua1024.dsnative.data.DraftAttachment
 import io.github.lijiahua1024.dsnative.theme.DsTheme
 import io.github.lijiahua1024.dsnative.theme.DsColors
@@ -149,7 +150,7 @@ suspend fun importToDraft(context: Context, uri: Uri, photoId: String? = null): 
                     if (ni >= 0) c.getString(ni)?.let { name = it }
                 }
             }
-            if (mime.isEmpty()) mime = guessMime(name)
+            if (mime.isEmpty()) mime = guessMimeByName(name)
             val dir = attachDir(context)
             val file = File(dir, "${UUID.randomUUID()}-$name")
             resolver.openInputStream(uri)?.use { input ->
@@ -167,19 +168,6 @@ suspend fun importToDraft(context: Context, uri: Uri, photoId: String? = null): 
             null
         }
     }
-
-private fun guessMime(name: String): String {
-    val ext = name.substringAfterLast('.', "").lowercase()
-    return when (ext) {
-        "png" -> "image/png"
-        "jpg", "jpeg" -> "image/jpeg"
-        "gif" -> "image/gif"
-        "webp" -> "image/webp"
-        "heic" -> "image/heic"
-        "pdf" -> "application/pdf"
-        else -> ""
-    }
-}
 
 @SuppressLint("ProduceStateDoesNotAssignValue")
 @Composable
