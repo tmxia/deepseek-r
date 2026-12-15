@@ -43,41 +43,6 @@ object ApiOrigin {
 
 
 
-const val SYSTEM_PROMPT = "你是 DeepSeek，由深度求索公司开发的 AI 助手。使用与用户相同的语言作答，回答简洁、准确；涉及代码时用 Markdown 代码块呈现，不编造未提供的信息。需要做数据对比或趋势图时，用 mermaid xychart-beta 代码块：x-axis 写分类标签列表，y-axis 写单位与数值范围，bar 或 line 写对应数值序列；不要用文字字符拼条形图。"
-
-
-const val SYSTEM_PROMPT_CUSTOM = "你是一名专业的 AI 助手。使用与用户相同的语言作答，回答简洁、准确；涉及代码时用 Markdown 代码块呈现，不编造未提供的信息。需要做数据对比或趋势图时，用 mermaid xychart-beta 代码块：x-axis 写分类标签列表，y-axis 写单位与数值范围，bar 或 line 写对应数值序列；不要用文字字符拼条形图。"
-
-
-fun systemPromptFor(provider: ProviderId, roleId: String? = null): String {
-    val base = when (provider) {
-        ProviderId.DEEPSEEK -> SYSTEM_PROMPT
-        ProviderId.CUSTOM -> SYSTEM_PROMPT_CUSTOM
-    }
-    val directive = resolveRole(roleId).directive
-    return if (directive.isBlank()) base else "$base\n$directive"
-}
-
-enum class ApiErrorKind { HTTP, STREAM, NETWORK, INTERRUPTED, PROTOCOL, UPLOAD }
-
-/**
- * 消息流发起场景，对齐官方 completion / regenerate / continue / edit / resume 的划分。
- * 后端协议仍是同一个 anthropic `/messages` 端点；场景只用于取该场景的超时口径与归类，
- * 不改变请求体、渲染结果与流式节奏。SUMMARY 为本地历史摘要短补全，不属于用户可见回复。
- */
-enum class StreamScenario { COMPLETION, REGENERATE, CONTINUE, EDIT, RESUME, SUMMARY }
-
-class ApiError(
-    val kind: ApiErrorKind,
-    message: String,
-    val status: Int? = null,
-    val code: String? = null,
-    
-    val retryAfterSec: Int? = null,
-) : Exception(message)
-
-
-data class StreamEvent(val type: String, val payload: JSONObject?)
 
 private val client = OkHttpClient.Builder()
     

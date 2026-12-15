@@ -14,10 +14,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -37,23 +33,6 @@ val EPHEMERAL_CACHE_CONTROL: JsonObject = buildJsonObject {
 }
 
 
-fun latestReminderText(
-    isZh: Boolean,
-    now: Date = Date(),
-    timeZone: TimeZone = TimeZone.getDefault(),
-): String {
-    val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-        this.timeZone = timeZone
-    }.format(now)
-    val weekdayLocale = if (isZh) Locale.SIMPLIFIED_CHINESE else Locale.ENGLISH
-    val weekday = SimpleDateFormat("EEEE", weekdayLocale).apply {
-        this.timeZone = timeZone
-    }.format(now)
-    val language = if (isZh) "中文" else "English"
-    return "$date,$weekday,,App,$language"
-}
-
-
 fun estimateTextTokens(text: String): Int {
     if (text.isEmpty()) return 0
     var nonAscii = 0
@@ -65,10 +44,7 @@ fun estimateTextTokens(text: String): Int {
 }
 
 
-
-
-
-internal fun mergeTokenUsage(
+fun mergeTokenUsage(
     prev: TokenUsage?,
     inputTokens: Int?,
     outputTokens: Int?,
@@ -153,14 +129,14 @@ fun computeDynamicMaxTokens(
     return min(cap, max(MIN_OUTPUT_TOKENS, available))
 }
 
-internal fun isUsableHistoryReply(message: Message): Boolean =
+fun isUsableHistoryReply(message: Message): Boolean =
     message is Message.Assistant &&
         (message.status == ReplyStatus.DONE || message.status == ReplyStatus.STOPPED) &&
         message.stopReason != "refusal" &&
         message.blocks.none { it is ReplyBlock.Text && it.isTemplate } &&
         replyText(message).isNotEmpty()
 
-internal fun toUserMessageJson(message: Message.User): JsonObject {
+fun toUserMessageJson(message: Message.User): JsonObject {
     val fileBlocks = message.files.mapNotNull { file ->
         file.serverId?.let { serverId ->
             buildJsonObject {
@@ -205,7 +181,7 @@ private fun withCacheControlOnLastBlock(assistantMsg: JsonObject): JsonObject {
 }
 
 
-internal fun includeContextSummaryInMessages(messages: MutableList<JsonObject>, summary: String?) {
+fun includeContextSummaryInMessages(messages: MutableList<JsonObject>, summary: String?) {
     if (summary.isNullOrEmpty()) return
     val firstUserIdx = messages.indexOfFirst { (it["role"] as? JsonPrimitive)?.content == "user" }
     if (firstUserIdx < 0) return
@@ -242,7 +218,7 @@ internal fun includeContextSummaryInMessages(messages: MutableList<JsonObject>, 
     }
 }
 
-internal fun buildRequestMessages(
+fun buildRequestMessages(
     history: List<Message>,
     question: Message.User,
     latestReminder: String,
@@ -281,7 +257,7 @@ internal fun buildRequestMessages(
         i++
     }
 
-    
+
     if (lastHistoryAssistantIdx >= 0) {
         list[lastHistoryAssistantIdx] = withCacheControlOnLastBlock(list[lastHistoryAssistantIdx])
     }
