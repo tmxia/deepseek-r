@@ -71,10 +71,10 @@ private var cachedKey: String? = null
 @Volatile
 private var cachedBalance: AccountBalance? = null
 
-internal fun lastCachedBalance(apiKey: String?): AccountBalance? =
+fun lastCachedBalance(apiKey: String?): AccountBalance? =
     if (!apiKey.isNullOrEmpty() && cachedKey == apiKey) cachedBalance else null
 
-internal fun cacheAccountBalance(apiKey: String?, balance: AccountBalance?) {
+fun cacheAccountBalance(apiKey: String?, balance: AccountBalance?) {
     cachedKey = apiKey
     cachedBalance = balance
 }
