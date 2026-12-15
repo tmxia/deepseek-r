@@ -134,4 +134,14 @@ actual object Platform {
     actual fun currentTimeMillis(): Long = System.currentTimeMillis()
 
     actual fun newUuid(): String = java.util.UUID.randomUUID().toString()
+
+    actual fun formatStamp(millis: Long): String =
+        java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US)
+            .format(java.util.Date(millis))
+
+    actual fun currentHour(): Int =
+        java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+
+    actual fun systemLanguageIsZh(): Boolean =
+        java.util.Locale.getDefault().language == "zh"
 }

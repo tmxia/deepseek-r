@@ -21,5 +21,14 @@ expect object Platform {
     /** 生成一个 RFC4122 风格 UUID 字符串；common 层不直接调 java.util.UUID。 */
     fun newUuid(): String
 
+    /** 调试日志时间戳（MM-dd HH:mm:ss.SSS，Locale.US）；日期格式化下沉平台。 */
+    fun formatStamp(millis: Long): String
+
+    /** 系统当前小时（0..23）；时段问候用。 */
+    fun currentHour(): Int
+
+    /** 系统默认语言是否为中文；语言判断下沉平台。 */
+    fun systemLanguageIsZh(): Boolean
+
     fun attachContext(handle: Any?)
 }

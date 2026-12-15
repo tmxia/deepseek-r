@@ -1,6 +1,7 @@
 package io.github.lijiahua1024.dsnative.theme
 
 import io.github.lijiahua1024.dsnative.data.LocalePreference
+import io.github.lijiahua1024.dsnative.shared.platform.Platform
 
 
 
@@ -17,7 +18,7 @@ object Strings {
         LocalePreference.ZH_CN -> true
         LocalePreference.EN_US -> false
         LocalePreference.SYSTEM ->
-            java.util.Locale.getDefault().language == "zh"
+            Platform.systemLanguageIsZh()
     }
 
     private fun pick(zh: String, en: String) = if (isZh()) zh else en
@@ -47,7 +48,7 @@ object Strings {
         val debugIdx = GreetingDebug.index
         if (debugIdx in messages.indices) return messages[debugIdx]
         if (coldStart) {
-            val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            val hour = Platform.currentHour()
             val idx = when (hour) {
                 in 5..11 -> 0
                 in 12..17 -> 1

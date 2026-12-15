@@ -1,33 +1,26 @@
 package io.github.lijiahua1024.dsnative.data
 
 import io.github.lijiahua1024.dsnative.api.redactSecrets
-import java.io.PrintWriter
-import java.io.StringWriter
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.concurrent.ConcurrentLinkedQueue
-
-
-
-
+import io.github.lijiahua1024.dsnative.shared.platform.Platform
 
 object DebugLog {
     private const val MAX = 2000
     // 未开调试模式时也保留最近的少量日志：崩溃报告要带上下文，否则 release 混淆栈
     // 之外什么线索都没有，只能靠用户复述现象。
     private const val CRASH_KEEP = 200
-    private val entries = ConcurrentLinkedQueue<String>()
+    private val entries = ArrayDeque<String>()
 
-    
     @Volatile
     var enabled: Boolean = false
 
     fun log(tag: String, message: String) {
-        val stamp = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
-        entries.add("[$stamp][$tag] ${redactSecrets(message)}")
-        val cap = if (enabled) MAX else CRASH_KEEP
-        while (entries.size > cap) entries.poll()
+        val stamp = Platform.formatStamp(Platform.currentTimeMillis())
+        val line = "[$stamp][$tag] ${redactSecrets(message)}"
+        synchronized(entries) {
+            entries.addLast(line)
+            val cap = if (enabled) MAX else CRASH_KEEP
+            while (entries.size > cap) entries.removeFirst()
+        }
     }
 
     /**
@@ -41,21 +34,19 @@ object DebugLog {
 
     /** 最近 [max] 条，供崩溃报告附带上下文。 */
     fun recent(max: Int = CRASH_KEEP): List<String> {
-        val all = entries.toList()
+        val all = synchronized(entries) { entries.toList() }
         return if (all.size <= max) all else all.subList(all.size - max, all.size)
     }
 
     fun exception(tag: String, throwable: Throwable) {
-        val sw = StringWriter()
-        throwable.printStackTrace(PrintWriter(sw))
-        log(tag, "EXCEPTION ${throwable.javaClass.name}: ${throwable.message}\n$sw")
+        log(tag, "EXCEPTION ${throwable.javaClass.name}: ${throwable.message}\n${throwable.stackTraceToString()}")
     }
 
-    fun all(): List<String> = entries.toList()
+    fun all(): List<String> = synchronized(entries) { entries.toList() }
 
     fun clear() {
-        entries.clear()
+        synchronized(entries) { entries.clear() }
     }
 
-    fun size(): Int = entries.size
+    fun size(): Int = synchronized(entries) { entries.size }
 }
