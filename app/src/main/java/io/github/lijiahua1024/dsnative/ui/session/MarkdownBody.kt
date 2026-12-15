@@ -171,6 +171,20 @@ private val ORDERED_LIST_PREFIX_RE = Regex("^\\d+[.)]\\s.*")
 private val BR_TAG_RE = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
 internal fun breakBrTags(raw: String): String = BR_TAG_RE.replace(raw, "\n")
 
+// 行内 HTML 标签（含可选属性，如 <br class=x>）；HtmlInline 节点由 commonmark 拆出，
+// 包裹文本落在相邻文本节点，标签本身不携带可见内容。
+private val BR_INLINE_RE = Regex("""<br(\s[^>]*)?/?>""", RegexOption.IGNORE_CASE)
+private val INLINE_TAG_RE = Regex("""<[^>]*>""")
+
+/**
+ * 行内 HTML 节点文本口径：<br> 系列转换行；其余行内标签（span/b/i/div/p 等开闭标签）剥离。
+ * 与复制链路 LatexCopyFormat 一致——标签不进可见文本；原样 append 会让 </span> 之类裸露成正文。
+ */
+internal fun inlineHtmlToText(raw: String): String {
+    val withBr = BR_INLINE_RE.replace(raw, "\n")
+    return INLINE_TAG_RE.replace(withBr, "")
+}
+
 
 
 @Composable
@@ -2202,7 +2216,7 @@ private fun AnnotatedString.Builder.appendEmphasis(
                 SpanStyle(fontFamily = mono, fontSize = 14.sp, color = c.labelTertiary)
             ) { append(sub.literal) }
             is Image -> append(sub.title ?: "[image]")
-            is HtmlInline -> append(breakBrTags(sub.literal ?: ""))
+            is HtmlInline -> append(inlineHtmlToText(sub.literal ?: ""))
             else -> append(inlineText(sub, c, uriHandler, mono))
         }
         sub = sub.next
@@ -2271,7 +2285,7 @@ private fun inlineText(
                 ) { append(inlineText(ch, c, uriHandler, mono)) }
             }
             is Image -> append(ch.title ?: "[image]")
-            is HtmlInline -> append(breakBrTags(ch.literal ?: ""))
+            is HtmlInline -> append(inlineHtmlToText(ch.literal ?: ""))
             else -> {
                 if (ch is CustomNode || ch.firstChild == null) {
                     append(ch.toString())
