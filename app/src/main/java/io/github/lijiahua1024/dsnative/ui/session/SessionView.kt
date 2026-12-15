@@ -111,6 +111,13 @@ private val FULLWIDTH_RIGHT_BEARING = 4.5.dp
 private const val FULLWIDTH_RIGHT_CHARS = "）)」』》】］〉｝]}"
 
 /**
+ * 思考收起胶囊上报宿主。ThinkingBlock 在可折叠全文态把收起回调经此上报到会话视口悬浮层
+ * （与回到底部 FAB 同层）；传 null 注销。胶囊固定在视口右下角，脱离思考条目高度坐标系，
+ * 流式内容逐行增高时胶囊不再被块底带着上下漂移。
+ */
+internal val LocalThinkingPillHost = compositionLocalOf<((() -> Unit)?) -> Unit> { {} }
+
+/**
  * 视口跟随状态（第一层收敛：替代原先 sticky / pinned 分散布尔）。
  * [Follow] 自动跟随底部：初始定位后贴底，流式增长补差到底；
  * [Held] 用户上滑接管，挂起一切自动滚动，手动回到底部再恢复 [Follow]。
@@ -211,6 +218,8 @@ fun SessionView(
     val onPreviewRequest: (io.github.lijiahua1024.dsnative.ui.input.PreviewRequest) -> Unit =
         remember { { req -> previewRequest = req } }
     var fullscreen by remember { mutableStateOf<FullscreenContent?>(null) }
+    // 思考收起胶囊回调：深层 ThinkingBlock 上报，视口悬浮层据此渲染收起钮；null 表示无可见折叠胶囊。
+    var thinkingPillToggle by remember { mutableStateOf<(() -> Unit)?>(null) }
     var editTarget by remember { mutableStateOf<Message.User?>(null) }
     // 统一退出编辑：丢弃编辑改动、清编辑目标；清焦收键盘由 ChatInput 在 editing 回落时兜底。
     val exitEdit: () -> Unit = {
@@ -237,6 +246,7 @@ fun SessionView(
     CompositionLocalProvider(
         LocalOpenSources provides { sourcesPanel = it },
         LocalFullscreenHost provides { fullscreen = it },
+        LocalThinkingPillHost provides { cb -> thinkingPillToggle = cb },
     ) {
     Column(Modifier.fillMaxSize()) {
         
@@ -562,6 +572,29 @@ fun SessionView(
                             modifier = Modifier.size(14.dp).rotate(90f),
                         )
                     }
+                }
+            }
+            // 思考收起胶囊：固定在视口右下角悬浮（与回到底部 FAB 同层），脱离思考条目高度
+            // 坐标系，流式逐行增高时胶囊不再被块底带着上下漂移；收起回调由 ThinkingBlock
+            // 经 LocalThinkingPillHost 上报，无可见折叠胶囊时不组合。
+            if (thinkingPillToggle != null) {
+                val pSrc = remember { MutableInteractionSource() }
+                val pillToggle = thinkingPillToggle!!
+                Box(
+                    Modifier.align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = 4.dp)
+                        .shadow(1.5.dp, androidx.compose.foundation.shape.RoundedCornerShape(50))
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                        .background(c.buttonElevatedFill)
+                        .clickable(pSrc, indication = null) { pillToggle() }
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_chevron_down_14), null,
+                        tint = c.labelSecondary,
+                        modifier = Modifier.size(17.dp).rotate(180f),
+                    )
                 }
             }
             }
@@ -2026,6 +2059,14 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
             }
         }
         val toggle by rememberUpdatedState(onToggle)
+        // 折叠胶囊改由会话视口悬浮层承载：可折叠全文态把收起回调经 LocalThinkingPillHost 上报，
+        // 离开该态或条目回收时注销。胶囊不参与本条目布局测量，流式逐行增高不带着它上下漂移。
+        val pillHost = LocalThinkingPillHost.current
+        val showPill = expanded && !inPreview
+        DisposableEffect(showPill, messageId) {
+            if (showPill) pillHost { toggle() } else pillHost(null)
+            onDispose { pillHost(null) }
+        }
         Row(
             Modifier
                 .fillMaxWidth()
@@ -2091,7 +2132,6 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
                 Column(
                     Modifier
                         .padding(start = 24.dp)
-                        .then(if (expanded && !inPreview) Modifier.padding(bottom = 26.dp) else Modifier)
                 ) {
                     IntrinsicHeightGuard {
                         Box(
@@ -2145,33 +2185,6 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
                         end = androidx.compose.ui.geometry.Offset(x, size.height - top),
                         strokeWidth = 1.dp.toPx(),
                     )
-                }
-                // 全文展开态底部折叠胶囊：叠在外层 Box 底部对齐，不参与内容流测量——
-                // 流式文字逐行增长/末段换行时胶囊不被推着上下跳动；点击收起逻辑不变。
-                // 预览态不显示，顶部双箭头负责开全文。
-                if (expanded && !inPreview) {
-                    Row(
-                        Modifier.align(Alignment.BottomEnd)
-                            .padding(end = 16.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val pillSrc = remember { MutableInteractionSource() }
-                        Box(
-                            Modifier
-                                .shadow(1.5.dp, androidx.compose.foundation.shape.RoundedCornerShape(50))
-                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-                                .background(c.buttonElevatedFill)
-                                .clickable(pillSrc, indication = null) { toggle() }
-                                .padding(horizontal = 4.dp, vertical = 1.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painterResource(R.drawable.ic_chevron_down_14), null,
-                                tint = c.labelSecondary,
-                                modifier = Modifier.size(17.dp).rotate(180f),
-                            )
-                        }
-                    }
                 }
             }
         }
