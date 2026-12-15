@@ -1174,16 +1174,6 @@ private fun nodePlainText(node: Node): String {
     return sb.toString().trim()
 }
 
-private fun listItemCount(node: Node): Int {
-    var n = 0
-    var ch = node.firstChild
-    while (ch != null) {
-        if (ch is ListItem) n++
-        ch = ch.next
-    }
-    return n
-}
-
 /** 估算单行文本在 13sp 下的 dp 宽度：CJK/全角按全宽，ASCII 按半宽。纯字符估算，不做 intrinsic 测量，规避最窄宽度下的越界崩溃。 */
 private fun estimatedTextDp(s: String): Float {
     var w = 0f
