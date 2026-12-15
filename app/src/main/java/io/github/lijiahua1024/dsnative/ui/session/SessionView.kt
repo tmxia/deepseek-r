@@ -1589,7 +1589,10 @@ fun AssistantView(
                 } else Modifier,
             ),
     ) {
-    CompositionLocalProvider(LocalSources provides sources) {
+    CompositionLocalProvider(
+        LocalSources provides sources,
+        LocalRetainHeightReset provides { retainResetSignal++ },
+    ) {
         val mergeCache = remember { MergeShellCache() }
         val merged = mergeAdjacentTextIncremental(mergeCache.merged, mergeCache.blocks, msg.blocks)
         mergeCache.blocks = msg.blocks

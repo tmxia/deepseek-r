@@ -2,6 +2,7 @@ package io.github.lijiahua1024.dsnative.ui.session
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -10,6 +11,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import kotlin.math.max
+
+/**
+ * 折叠/收起动作重置高度保留峰值的回调通道。消息根 [retainHeightWhileStreaming] 在子树
+ * 注入：内部思考块、代码块等主动收起（含自动派生折叠）导致条目变矮时调用一次，把历史
+ * 最大高度清零，条目按固有高度回落；流式继续增长时峰值重新累积，尾片回退防抖不丢。
+ */
+val LocalRetainHeightReset = compositionLocalOf<(() -> Unit)?> { null }
 
 /**
  * 流式期高度防抖保留（对齐官方 `RetainMinimumHeightWhenStreaming`）。

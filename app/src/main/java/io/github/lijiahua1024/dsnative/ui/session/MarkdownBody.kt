@@ -820,6 +820,12 @@ private fun RenderBlock(
                 val blockListState = LocalListState.current
                 val foldController = LocalFoldAnchor.current
                 val foldScope = LocalFoldScope.current
+                val retainReset = LocalRetainHeightReset.current
+                // 代码块进入折叠（自动派生收起或手动收起）使条目变矮：清零消息级高度保留
+                // 峰值，避免展开旧高被 retain 锁住、下半残留空白，置底落点全是空白致白屏。
+                LaunchedEffect(collapsed, needsFold) {
+                    if (needsFold && collapsed) retainReset?.invoke()
+                }
                 // 锚点 key 用渲染树内的稳定路径下标：重组/回收后同一块路径不变，展开记下的锚点
                 // 收起时能按同一 key 取回；锚点存储与还原协程由会话级常驻作用域承担。
                 val blockKey = foldScope?.let { "${it.prefix}#$blockPath" } ?: "code"
