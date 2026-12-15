@@ -32,10 +32,11 @@ class DeepSeekApp : Application() {
         ApiOrigin.init(applicationContext)
         io.github.lijiahua1024.dsnative.data.ReadAloud.init(applicationContext)
         com.tencent.mmkv.MMKV.initialize(applicationContext)
+        io.github.lijiahua1024.dsnative.shared.platform.Platform.attachContext(applicationContext)
         io.github.lijiahua1024.dsnative.data.KvMigrator.migrateLegacySp(applicationContext)
         settings = SettingsStore(applicationContext)
-        MemoryStore.init(applicationContext)
-        RoleStore.init(applicationContext)
+        MemoryStore.init()
+        RoleStore.init()
         io.github.lijiahua1024.dsnative.data.DebugLog.enabled = settings.debugMode.value
         chatStore = ChatStore(applicationContext, settings, appScope)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {

@@ -1,9 +1,9 @@
 package io.github.lijiahua1024.dsnative.data
 
-import android.content.Context
-import com.tencent.mmkv.MMKV
 import io.github.lijiahua1024.dsnative.api.CustomRole
 import io.github.lijiahua1024.dsnative.api.customRoleSnapshot
+import io.github.lijiahua1024.dsnative.shared.platform.KVStore
+import io.github.lijiahua1024.dsnative.shared.platform.Platform
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.encodeToString
@@ -15,7 +15,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
-import java.util.UUID
 
 /** 角色恢复结果：added 为新增条数，merged 为覆盖更新条数。 */
 data class RoleRestoreResult(val added: Int, val merged: Int)
@@ -48,6 +47,7 @@ fun mergeCustomRoles(
 /**
  * 自定义角色卡持久化：仿 MemoryStore 的 object 单例，Application 启动时 init。
  * 内置角色在 api 层只读；这里只存用户新增/编辑/删除的自定义角色，变更后同步到 api 快照供解析链路使用。
+ * KV/时间/UUID 经 Platform 抽象，common 层不触碰 android.* API。
  */
 object RoleStore {
     private const val PREFS = "custom-roles"
@@ -55,21 +55,21 @@ object RoleStore {
     const val MAX_NAME_LENGTH = 20
     const val MAX_DIRECTIVE_LENGTH = 1000
 
-    private var kv: MMKV? = null
+    private var kv: KVStore? = null
 
     private val _items = MutableStateFlow<List<CustomRole>>(emptyList())
     val items: StateFlow<List<CustomRole>> = _items
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    fun init(context: Context) {
-        kv = MMKV.mmkvWithID(PREFS)
-        _items.value = parse(kv?.decodeString(KEY_ROLES, null))
+    fun init() {
+        kv = Platform.kvStore(PREFS)
+        _items.value = parse(kv?.getString(KEY_ROLES, null))
         syncSnapshot()
     }
 
     private fun persist() {
-        kv?.encode(KEY_ROLES, json.encodeToString(_items.value))
+        kv?.putString(KEY_ROLES, json.encodeToString(_items.value))
         syncSnapshot()
     }
 
@@ -81,9 +81,9 @@ object RoleStore {
     fun add(name: String, directive: String): CustomRole? {
         val clean = name.trim()
         if (clean.isEmpty()) return null
-        val now = System.currentTimeMillis()
+        val now = Platform.currentTimeMillis()
         val role = CustomRole(
-            id = UUID.randomUUID().toString(),
+            id = Platform.newUuid(),
             name = clean.take(MAX_NAME_LENGTH),
             directive = directive.trim().take(MAX_DIRECTIVE_LENGTH),
             createdAt = now,
@@ -98,7 +98,7 @@ object RoleStore {
     fun update(id: String, name: String, directive: String) {
         val clean = name.trim()
         if (clean.isEmpty()) return
-        val now = System.currentTimeMillis()
+        val now = Platform.currentTimeMillis()
         _items.value = _items.value.map {
             if (it.id == id) it.copy(
                 name = clean.take(MAX_NAME_LENGTH),
@@ -124,7 +124,7 @@ object RoleStore {
     fun restoreJson(raw: String?): RoleRestoreResult {
         val incoming = parse(raw)
         if (incoming.isEmpty()) return RoleRestoreResult(0, 0)
-        val (next, result) = mergeCustomRoles(_items.value, incoming, System.currentTimeMillis())
+        val (next, result) = mergeCustomRoles(_items.value, incoming, Platform.currentTimeMillis())
         _items.value = next
         persist()
         return result

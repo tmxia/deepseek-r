@@ -15,5 +15,11 @@ expect object Platform {
     fun copyToClipboard(text: String)
     fun toast(message: String)
 
+    /** 当前 epoch 毫秒；common 层不直接调 System.currentTimeMillis。 */
+    fun currentTimeMillis(): Long
+
+    /** 生成一个 RFC4122 风格 UUID 字符串；common 层不直接调 java.util.UUID。 */
+    fun newUuid(): String
+
     fun attachContext(handle: Any?)
 }

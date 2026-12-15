@@ -130,4 +130,8 @@ actual object Platform {
         val c = ctx ?: return
         Toast.makeText(c, message, Toast.LENGTH_SHORT).show()
     }
+
+    actual fun currentTimeMillis(): Long = System.currentTimeMillis()
+
+    actual fun newUuid(): String = java.util.UUID.randomUUID().toString()
 }

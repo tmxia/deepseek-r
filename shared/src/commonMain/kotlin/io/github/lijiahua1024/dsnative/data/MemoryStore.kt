@@ -1,10 +1,10 @@
 package io.github.lijiahua1024.dsnative.data
 
-import android.content.Context
-import com.tencent.mmkv.MMKV
+import io.github.lijiahua1024.dsnative.api.isKnownRoleId
+import io.github.lijiahua1024.dsnative.shared.platform.KVStore
+import io.github.lijiahua1024.dsnative.shared.platform.Platform
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import java.util.UUID
 
 /** 记忆恢复结果：added 为新增条数，merged 为覆盖更新条数。 */
 data class MemoryRestoreResult(val added: Int, val merged: Int)
@@ -12,6 +12,7 @@ data class MemoryRestoreResult(val added: Int, val merged: Int)
 /**
  * 长期记忆持久化：仿 DebugLog/CrashLog 的 object 单例，Application 启动时 init。
  * 按本机单账号隔离；开关关闭时不召回、不注入。
+ * KV/时间/UUID 经 Platform 抽象，common 层不触碰 android.* API。
  */
 object MemoryStore {
     private const val PREFS = "long-memory"
@@ -19,7 +20,7 @@ object MemoryStore {
     private const val KEY_ENABLED = "memory-enabled"
     private const val MAX_TEXT_LENGTH = 500
 
-    private var kv: MMKV? = null
+    private var kv: KVStore? = null
 
     private val _items = MutableStateFlow<List<MemoryItem>>(emptyList())
     val items: StateFlow<List<MemoryItem>> = _items
@@ -27,28 +28,28 @@ object MemoryStore {
     private val _enabled = MutableStateFlow(true)
     val enabled: StateFlow<Boolean> = _enabled
 
-    fun init(context: Context) {
-        kv = MMKV.mmkvWithID(PREFS)
-        _enabled.value = kv?.decodeBool(KEY_ENABLED, true) ?: true
-        _items.value = parseMemoryItems(kv?.decodeString(KEY_ITEMS, null))
+    fun init() {
+        kv = Platform.kvStore(PREFS)
+        _enabled.value = kv?.getBoolean(KEY_ENABLED, true) ?: true
+        _items.value = parseMemoryItems(kv?.getString(KEY_ITEMS, null))
     }
 
     private fun persist() {
-        kv?.encode(KEY_ITEMS, serializeMemoryItems(_items.value))
+        kv?.putString(KEY_ITEMS, serializeMemoryItems(_items.value))
     }
 
     fun setEnabled(value: Boolean) {
-        kv?.encode(KEY_ENABLED, value)
+        kv?.putBoolean(KEY_ENABLED, value)
         _enabled.value = value
     }
 
     fun add(text: String, tags: List<String> = emptyList(), roleIds: List<String> = emptyList()): MemoryItem? {
         val clean = text.trim()
         if (clean.isEmpty()) return null
-        val now = System.currentTimeMillis()
-        val safeRoles = roleIds.filter { io.github.lijiahua1024.dsnative.api.isKnownRoleId(it) }.distinct()
+        val now = Platform.currentTimeMillis()
+        val safeRoles = roleIds.filter { isKnownRoleId(it) }.distinct()
         val item = MemoryItem(
-            id = UUID.randomUUID().toString(),
+            id = Platform.newUuid(),
             text = clean.take(MAX_TEXT_LENGTH),
             tags = tags.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(5),
             roleIds = safeRoles,
@@ -64,8 +65,8 @@ object MemoryStore {
     fun updateEntry(id: String, text: String, roleIds: List<String>) {
         val clean = text.trim()
         if (clean.isEmpty()) return
-        val now = System.currentTimeMillis()
-        val safeRoles = roleIds.filter { io.github.lijiahua1024.dsnative.api.isKnownRoleId(it) }.distinct()
+        val now = Platform.currentTimeMillis()
+        val safeRoles = roleIds.filter { isKnownRoleId(it) }.distinct()
         _items.value = _items.value.map {
             if (it.id == id) it.copy(
                 text = clean.take(MAX_TEXT_LENGTH),
@@ -97,7 +98,7 @@ object MemoryStore {
         val next = _items.value.toMutableList()
         var added = 0
         var merged = 0
-        val now = System.currentTimeMillis()
+        val now = Platform.currentTimeMillis()
         for (inc in incoming) {
             if (inc.id in existingIds) {
                 val idx = next.indexOfFirst { it.id == inc.id }

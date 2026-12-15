@@ -172,4 +172,8 @@ actual object Platform {
         // 桌面无全局系统 Toast；#617 接入 SnackbarHost 通知桥前先落到标准输出。
         println("[toast] $message")
     }
+
+    actual fun currentTimeMillis(): Long = System.currentTimeMillis()
+
+    actual fun newUuid(): String = java.util.UUID.randomUUID().toString()
 }
