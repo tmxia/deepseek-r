@@ -530,11 +530,16 @@ fun SessionView(
                     }
                 )
             }
+            // 右下角悬浮钮列：回到底部 FAB 与思考收起胶囊同轴竖向堆叠，统一右缘、尺寸与间距。
+            Box(Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 15.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.End,
+                ) {
             androidx.compose.animation.AnimatedVisibility(
                 visible = showJump,
                 enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(150)),
                 exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)),
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 15.dp),
             ) {
                 val jSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Box(
@@ -574,27 +579,35 @@ fun SessionView(
                     }
                 }
             }
-            // 思考收起胶囊：固定在视口右下角悬浮（与回到底部 FAB 同层），脱离思考条目高度
+            // 思考收起胶囊：固定在视口右下角悬浮（与回到底部 FAB 同列），脱离思考条目高度
             // 坐标系，流式逐行增高时胶囊不再被块底带着上下漂移；收起回调由 ThinkingBlock
-            // 经 LocalThinkingPillHost 上报，无可见折叠胶囊时不组合。
+            // 经 LocalThinkingPillHost 上报，无可见折叠胶囊时不组合。几何与置底 FAB 同款
+            // 正圆外壳，同列右缘对齐。
             if (thinkingPillToggle != null) {
                 val pSrc = remember { MutableInteractionSource() }
                 val pillToggle = thinkingPillToggle!!
                 Box(
-                    Modifier.align(Alignment.BottomEnd)
-                        .padding(end = 16.dp, bottom = 4.dp)
-                        .shadow(1.5.dp, androidx.compose.foundation.shape.RoundedCornerShape(50))
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-                        .background(c.buttonElevatedFill)
-                        .clickable(pSrc, indication = null) { pillToggle() }
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                    Modifier.size(44.dp)
+                        .clickable(pSrc, indication = null) { pillToggle() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        painterResource(R.drawable.ic_chevron_down_14), null,
-                        tint = c.labelSecondary,
-                        modifier = Modifier.size(17.dp).rotate(180f),
-                    )
+                    Box(
+                        Modifier.size(30.dp)
+                            .softShadow(15.dp, blurRadius = 3.dp, offsetY = 0.5.dp,
+                                color = Color.Black.copy(alpha = if (c.dark) 0.35f else 0.14f))
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(if (c.dark) Color(0xFF2C2C2E) else c.bgBase)
+                            .border(0.6.dp, c.borderL1, androidx.compose.foundation.shape.CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_chevron_down_14), null,
+                            tint = c.labelSecondary,
+                            modifier = Modifier.size(14.dp).rotate(180f),
+                        )
+                    }
+                }
+            }
                 }
             }
             }
