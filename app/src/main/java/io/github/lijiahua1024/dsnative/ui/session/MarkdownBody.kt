@@ -751,7 +751,7 @@ private fun RenderBlock(
     val codeSizeSp = if (LocalBodyFontSizeSp.current != null) bodyFontSize(14f) else 14f
     when (node) {
         is Paragraph -> {
-            val annotated = remember(node, c.dark, uriHandler, monoFamily, codeColor, codeSizeSp) { inlineText(node, c, uriHandler, monoFamily, codeColor, codeSizeSp) }
+            val annotated = remember(node, c.dark, uriHandler, codeColor, codeSizeSp) { inlineText(node, c, uriHandler, codeColor, codeSizeSp) }
             RenderParagraph(annotated, c, streaming, mathTokens, monoFamily)
         }
         is Heading -> {
@@ -763,7 +763,7 @@ private fun RenderBlock(
             }
             val hSize = bodyFontSize(size.value).sp
             val hLh = bodyLineHeight(lh.value).sp
-            val hAnnotated = remember(node, c.dark, uriHandler, monoFamily, codeColor, codeSizeSp) { inlineText(node, c, uriHandler, monoFamily, codeColor, codeSizeSp) }
+            val hAnnotated = remember(node, c.dark, uriHandler, codeColor, codeSizeSp) { inlineText(node, c, uriHandler, codeColor, codeSizeSp) }
             val (hStr, hInline) = rememberInlineMathPrepared(
                 hAnnotated, c, mathTokens, fontSizeSp = hSize.value, mono = monoFamily,
             )
@@ -1534,8 +1534,8 @@ private fun RenderTableGrid(
                         ) {
                             IntrinsicHeightGuard {
                                 if (cell != null) {
-                                    val cellAnnotated = remember(cell, c.dark, uriHandler, monoFamily) {
-                                        inlineText(cell, c, uriHandler, monoFamily)
+                                    val cellAnnotated = remember(cell, c.dark, uriHandler) {
+                                        inlineText(cell, c, uriHandler)
                                     }
                                     val cellSize = bodyFontSize(13f)
                                     val cellLh = bodyLineHeight(21f)
@@ -2118,7 +2118,6 @@ private fun AnnotatedString.Builder.appendEmphasis(
     node: Node,
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
     uriHandler: LinkLauncher,
-    mono: FontFamily = FontFamily.Monospace,
     codeColor: Color = c.labelTertiary,
     codeSizeSp: Float = 14f,
 ) {
@@ -2130,11 +2129,12 @@ private fun AnnotatedString.Builder.appendEmphasis(
             // 叶子内联节点没有孩子，不能再当容器递归 inlineText（那样会遍历不到任何文本而把内容吞掉）；
             // 直接取其 literal，并沿用各自既有样式。容器节点（链接/加粗/嵌套斜体/删除线）才递归。
             is Code -> withStyle(
-                SpanStyle(fontFamily = mono, fontSize = codeSizeSp.sp, color = codeColor)
+                // 行内 code 对齐官方：沿用正文比例体（不挂等宽 Mono），仅以颜色/字号区分；等宽只用于块级代码卡与公式 MONO 节点。
+                SpanStyle(fontSize = codeSizeSp.sp, color = codeColor)
             ) { append(sub.literal) }
             is Image -> append(sub.title ?: "[image]")
             is HtmlInline -> append(inlineHtmlToText(sub.literal ?: ""))
-            else -> append(inlineText(sub, c, uriHandler, mono, codeColor, codeSizeSp))
+            else -> append(inlineText(sub, c, uriHandler, codeColor, codeSizeSp))
         }
         sub = sub.next
     }
@@ -2155,7 +2155,6 @@ private fun inlineText(
     node: Node,
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
     uriHandler: LinkLauncher,
-    mono: FontFamily = FontFamily.Monospace,
     codeColor: Color = c.labelTertiary,
     codeSizeSp: Float = 14f,
 ): AnnotatedString = buildAnnotatedString {
@@ -2179,18 +2178,18 @@ private fun inlineText(
             is SoftLineBreak -> append('\n')
             is HardLineBreak -> append('\n')
             is StrongEmphasis -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
-                append(inlineText(ch, c, uriHandler, mono, codeColor, codeSizeSp))
+                append(inlineText(ch, c, uriHandler, codeColor, codeSizeSp))
             }
             // emphasis 按正体渲染，不叠加斜体；字号、颜色、字体继承正文。
-            is Emphasis -> appendEmphasis(ch, c, uriHandler, mono, codeColor, codeSizeSp)
+            is Emphasis -> appendEmphasis(ch, c, uriHandler, codeColor, codeSizeSp)
             is Strikethrough -> withStyle(SpanStyle(
                 textDecoration = TextDecoration.LineThrough,
             )) {
-                append(inlineText(ch, c, uriHandler, mono, codeColor, codeSizeSp))
+                append(inlineText(ch, c, uriHandler, codeColor, codeSizeSp))
             }
             is Code -> {
                 withStyle(
-                    SpanStyle(fontFamily = mono, fontSize = codeSizeSp.sp,
+                    SpanStyle(fontSize = codeSizeSp.sp,
                         color = codeColor),
                 ) { append(ch.literal) }
             }
@@ -2201,7 +2200,7 @@ private fun inlineText(
                         url,
                         TextLinkStyles(style = SpanStyle(color = c.brandText)),
                     ) { uriHandler.openUri(url) },
-                ) { append(inlineText(ch, c, uriHandler, mono, codeColor, codeSizeSp)) }
+                ) { append(inlineText(ch, c, uriHandler, codeColor, codeSizeSp)) }
             }
             is Image -> append(ch.title ?: "[image]")
             is HtmlInline -> append(inlineHtmlToText(ch.literal ?: ""))
@@ -2209,7 +2208,7 @@ private fun inlineText(
                 if (ch is CustomNode || ch.firstChild == null) {
                     append(ch.toString())
                 } else {
-                    append(inlineText(ch, c, uriHandler, mono, codeColor, codeSizeSp))
+                    append(inlineText(ch, c, uriHandler, codeColor, codeSizeSp))
                 }
             }
         }
