@@ -41,37 +41,6 @@ object ApiOrigin {
 
 
 
-object ApiBase {
-    @Volatile
-    private var custom: String? = null
-
-    fun setCustomOrigin(raw: String?) {
-        custom = normalizeOrigin(raw)
-    }
-
-    fun apiOrigin(): String = custom ?: ApiOrigin.get()
-}
-
-
-
-
-
-internal fun normalizeOrigin(raw: String?): String? {
-    val trimmed = raw?.trim().orEmpty()
-    if (trimmed.isEmpty()) return null
-    val candidates = if (trimmed.contains("://")) listOf(trimmed) else listOf("https://$trimmed", "http://$trimmed")
-    for (candidate in candidates) {
-        try {
-            val uri = java.net.URI(candidate)
-            val scheme = uri.scheme?.lowercase()
-            val host = uri.host
-            if ((scheme == "http" || scheme == "https") && !host.isNullOrEmpty()) {
-                return if (uri.port == -1) "$scheme://$host" else "$scheme://$host:${uri.port}"
-            }
-        } catch (_: Exception) { }
-    }
-    return null
-}
 
 
 const val SYSTEM_PROMPT = "你是 DeepSeek，由深度求索公司开发的 AI 助手。使用与用户相同的语言作答，回答简洁、准确；涉及代码时用 Markdown 代码块呈现，不编造未提供的信息。需要做数据对比或趋势图时，用 mermaid xychart-beta 代码块：x-axis 写分类标签列表，y-axis 写单位与数值范围，bar 或 line 写对应数值序列；不要用文字字符拼条形图。"
