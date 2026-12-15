@@ -54,18 +54,11 @@ object DsTheme {
 
     @androidx.compose.runtime.Composable
     fun pressTint(pressed: Boolean, color: androidx.compose.ui.graphics.Color): androidx.compose.ui.graphics.Color =
-        androidx.compose.animation.animateColorAsState(
-            if (pressed) color else color.copy(alpha = 0f),
-            androidx.compose.animation.core.tween(200), label = "pressTint",
-        ).value
+        io.github.lijiahua1024.dsnative.theme.pressTint(pressed, color)
 
-    
     @androidx.compose.runtime.Composable
     fun pressAlpha(pressed: Boolean, pressedAlpha: Float, restAlpha: Float = 1f): Float =
-        androidx.compose.animation.core.animateFloatAsState(
-            if (pressed) pressedAlpha else restAlpha,
-            androidx.compose.animation.core.tween(200), label = "pressAlpha",
-        ).value
+        io.github.lijiahua1024.dsnative.theme.pressAlpha(pressed, pressedAlpha, restAlpha)
 }
 
 
