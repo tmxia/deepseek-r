@@ -380,8 +380,24 @@ fun SessionView(
             val scope = rememberCoroutineScope()
             val density = androidx.compose.ui.platform.LocalDensity.current
             val jumpThreshPx = with(density) { 44.8f.dp.toPx() }
+            val stickyPx = with(density) { 40.dp.toPx() }
+            // 视口跟随状态：Follow=自动跟随底部；Held=用户上滑接管、挂起自动跟随。
+            // 会话切换时复位为 Follow（初始定位后贴底）。
+            var viewportMode by remember(session?.id) { mutableStateOf(ViewportMode.Follow) }
+            val nearBottom by remember {
+                derivedStateOf {
+                    val info = listState.layoutInfo
+                    if (info.totalItemsCount == 0) return@derivedStateOf true
+                    val last = info.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf false
+                    last.index == info.totalItemsCount - 1 &&
+                        last.offset + last.size - info.viewportEndOffset < stickyPx
+                }
+            }
+            // 置底悬浮按钮：仅用户上滑接管（Held）且离开底部时显示；Follow 自动跟随态不弹——
+            // 流式补差过程中末条短暂未贴底不触发，避免「正在思考」预览窗阶段误显示回到底部按钮。
             val showJump by remember {
                 derivedStateOf {
+                    if (viewportMode != ViewportMode.Held) return@derivedStateOf false
                     val info = listState.layoutInfo
                     if (info.totalItemsCount == 0) return@derivedStateOf false
                     val last = info.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf true
@@ -554,22 +570,9 @@ fun SessionView(
             // resumes. Content growth (streaming) follows. 触发键只取消息数量、
             // 增长标记与是否到底，不把 viewportEndOffset 纳入流：键盘伸缩每帧
             // 改变视口高度时不再强制重滚列表，避免开合动画过程中列表被反复拽跳。
-            val stickyPx = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx() }
             // 出正文后把本轮回复条目顶部锚到视口上方一小段：折叠态思考胶囊只占一行，正文首行
             // 紧随其下，避开底部输入框浮层，保证答案首句完整露出。
             val headAnchorPx = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.toPx().toInt() }
-            // 视口跟随状态：Follow=自动跟随底部；Held=用户上滑接管、挂起自动跟随。
-            // 会话切换时复位为 Follow（初始定位后贴底）。
-            var viewportMode by remember(session?.id) { mutableStateOf(ViewportMode.Follow) }
-            val nearBottom by remember {
-                derivedStateOf {
-                    val info = listState.layoutInfo
-                    if (info.totalItemsCount == 0) return@derivedStateOf true
-                    val last = info.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf false
-                    last.index == info.totalItemsCount - 1 &&
-                        last.offset + last.size - info.viewportEndOffset < stickyPx
-                }
-            }
             // 会话级常驻还原协程：收起请求到达后等两帧布局落定，回到展开前锚点；
             // 挂在会话级作用域，消息条目被窗口化回收也不会取消协程。
             LaunchedEffect(restoreSeq) {
