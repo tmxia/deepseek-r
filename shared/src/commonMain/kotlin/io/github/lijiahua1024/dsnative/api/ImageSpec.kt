@@ -33,6 +33,7 @@ fun webpFilename(originalName: String): String {
     return "$stem.webp"
 }
 
+
 fun computeImageTargetSpec(
     naturalWidth: Int,
     naturalHeight: Int,

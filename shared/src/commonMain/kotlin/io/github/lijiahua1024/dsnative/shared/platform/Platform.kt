@@ -31,5 +31,8 @@ expect object Platform {
     /** 系统默认语言是否为中文；语言判断下沉平台。 */
     fun systemLanguageIsZh(): Boolean
 
+    /** 文本 NFC 归一化；Unicode 规范化下沉平台。 */
+    fun normalizeNfc(text: String): String
+
     fun attachContext(handle: Any?)
 }

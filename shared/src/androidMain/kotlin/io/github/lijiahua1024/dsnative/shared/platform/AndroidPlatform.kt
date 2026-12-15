@@ -189,4 +189,7 @@ actual object Platform {
 
     actual fun systemLanguageIsZh(): Boolean =
         java.util.Locale.getDefault().language == "zh"
+
+    actual fun normalizeNfc(text: String): String =
+        java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFC)
 }
