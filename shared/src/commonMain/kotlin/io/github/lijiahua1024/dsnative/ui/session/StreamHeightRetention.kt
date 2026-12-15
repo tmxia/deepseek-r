@@ -35,7 +35,7 @@ val LocalRetainHeightReset = compositionLocalOf<(() -> Unit)?> { null }
  * 之后流式再增长时重新累积，尾片回退防抖不丢。
  */
 @Composable
-internal fun Modifier.retainHeightWhileStreaming(
+fun Modifier.retainHeightWhileStreaming(
     streaming: Boolean,
     resetSignal: Int = 0,
 ): Modifier {

@@ -43,6 +43,6 @@ private val IntrinsicHeightGuardPolicy = object : MeasurePolicy {
 }
 
 @Composable
-internal fun IntrinsicHeightGuard(content: @Composable () -> Unit) {
+fun IntrinsicHeightGuard(content: @Composable () -> Unit) {
     Layout(content = content, measurePolicy = IntrinsicHeightGuardPolicy)
 }

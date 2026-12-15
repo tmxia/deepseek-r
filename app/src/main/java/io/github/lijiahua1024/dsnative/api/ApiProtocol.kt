@@ -22,7 +22,6 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
-const val MODEL_WINDOW_TOKENS = 1_048_576
 const val CONTEXT_HEADROOM_TOKENS = 65_536
 const val MIN_OUTPUT_TOKENS = 1_024
 const val FALLBACK_THINKING_OUTPUT_TOKENS = 65_536
