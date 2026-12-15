@@ -35,7 +35,7 @@ import kotlin.math.max
 
 
 
-internal data class MeasuredLatexFormula(
+data class MeasuredLatexFormula(
     val widthPx: Float,
     val heightPx: Float,
     val widthSp: TextUnit,
@@ -43,7 +43,7 @@ internal data class MeasuredLatexFormula(
     val drawCommands: List<DrawCmd>,
 )
 
-internal sealed interface DrawCmd {
+sealed interface DrawCmd {
     data class TextDraw(val layout: TextLayoutResult, val x: Float, val y: Float) : DrawCmd
     data class LineDraw(val color: Color, val x1: Float, val y1: Float, val x2: Float, val y2: Float, val strokeWidth: Float) : DrawCmd
     data class RectDraw(val color: Color, val x: Float, val y: Float, val w: Float, val h: Float) : DrawCmd
@@ -60,15 +60,37 @@ private data class MathBox(
     val height: Float get() = ascent + descent
 }
 
+private fun hexToColor(hex: String): Color? {
+    val h = hex.removePrefix("#")
+    val ints = h.map { it.digitToIntOrNull(16) ?: return null }
+    return when (ints.size) {
+        3 -> Color(
+            alpha = 255,
+            red = ints[0] * 17,
+            green = ints[1] * 17,
+            blue = ints[2] * 17,
+        )
+        6 -> Color(
+            alpha = 255,
+            red = ints[0] * 16 + ints[1],
+            green = ints[2] * 16 + ints[3],
+            blue = ints[4] * 16 + ints[5],
+        )
+        8 -> Color(
+            alpha = ints[0] * 16 + ints[1],
+            red = ints[2] * 16 + ints[3],
+            green = ints[4] * 16 + ints[5],
+            blue = ints[6] * 16 + ints[7],
+        )
+        else -> null
+    }
+}
+
 private fun parseColorOrNull(hexOrName: String?): Color? {
     val raw = hexOrName?.trim() ?: return null
     val norm = normalizeLatexColorArg(raw)
     if (norm.startsWith("#")) {
-        return try {
-            Color(android.graphics.Color.parseColor(norm))
-        } catch (_: Exception) {
-            null
-        }
+        return hexToColor(norm)
     }
     return when (norm.lowercase()) {
         "red" -> Color(0xFFDC2626)
@@ -430,7 +452,7 @@ private fun layoutAstNode(
     }
 }
 
-internal fun measureInlineLatexFormula(
+fun measureInlineLatexFormula(
     tex: String,
     fontSizeSp: Float,
     color: Color,
@@ -523,7 +545,7 @@ private fun DrawScope.drawMathDelimiter(cmd: DrawCmd.DelimDraw) {
 }
 
 @Composable
-internal fun InlineLatexCanvas(measured: MeasuredLatexFormula) {
+fun InlineLatexCanvas(measured: MeasuredLatexFormula) {
     val density = LocalDensity.current
     
     val wDp = with(density) { measured.widthPx.toDp().value.coerceAtMost(1600f).dp }
