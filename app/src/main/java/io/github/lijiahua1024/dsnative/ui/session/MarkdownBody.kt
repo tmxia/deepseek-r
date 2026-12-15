@@ -745,9 +745,13 @@ private fun RenderBlock(
     static: Boolean = false,
 ) {
     val monoFamily = DsTheme.monoFamily
+    // 行内 code 跟随正文覆写：思考等 bodyColor/bodyFontSize 被覆盖的路径下，code 用同款正文灰与字号；
+    // 普通正文路径保留 labelTertiary / 14sp 既有口径不变。与有序列表序号的条件取色同模式。
+    val codeColor = if (LocalBodyTextColor.current != null) bodyTextColor(c) else c.labelTertiary
+    val codeSizeSp = if (LocalBodyFontSizeSp.current != null) bodyFontSize(14f) else 14f
     when (node) {
         is Paragraph -> {
-            val annotated = remember(node, c.dark, uriHandler, monoFamily) { inlineText(node, c, uriHandler, monoFamily) }
+            val annotated = remember(node, c.dark, uriHandler, monoFamily, codeColor, codeSizeSp) { inlineText(node, c, uriHandler, monoFamily, codeColor, codeSizeSp) }
             RenderParagraph(annotated, c, streaming, mathTokens, monoFamily)
         }
         is Heading -> {
@@ -759,7 +763,7 @@ private fun RenderBlock(
             }
             val hSize = bodyFontSize(size.value).sp
             val hLh = bodyLineHeight(lh.value).sp
-            val hAnnotated = remember(node, c.dark, uriHandler, monoFamily) { inlineText(node, c, uriHandler, monoFamily) }
+            val hAnnotated = remember(node, c.dark, uriHandler, monoFamily, codeColor, codeSizeSp) { inlineText(node, c, uriHandler, monoFamily, codeColor, codeSizeSp) }
             val (hStr, hInline) = rememberInlineMathPrepared(
                 hAnnotated, c, mathTokens, fontSizeSp = hSize.value, mono = monoFamily,
             )
@@ -2115,6 +2119,8 @@ private fun AnnotatedString.Builder.appendEmphasis(
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
     uriHandler: LinkLauncher,
     mono: FontFamily = FontFamily.Monospace,
+    codeColor: Color = c.labelTertiary,
+    codeSizeSp: Float = 14f,
 ) {
     var sub = node.firstChild
     while (sub != null) {
@@ -2124,11 +2130,11 @@ private fun AnnotatedString.Builder.appendEmphasis(
             // 叶子内联节点没有孩子，不能再当容器递归 inlineText（那样会遍历不到任何文本而把内容吞掉）；
             // 直接取其 literal，并沿用各自既有样式。容器节点（链接/加粗/嵌套斜体/删除线）才递归。
             is Code -> withStyle(
-                SpanStyle(fontFamily = mono, fontSize = 14.sp, color = c.labelTertiary)
+                SpanStyle(fontFamily = mono, fontSize = codeSizeSp.sp, color = codeColor)
             ) { append(sub.literal) }
             is Image -> append(sub.title ?: "[image]")
             is HtmlInline -> append(inlineHtmlToText(sub.literal ?: ""))
-            else -> append(inlineText(sub, c, uriHandler, mono))
+            else -> append(inlineText(sub, c, uriHandler, mono, codeColor, codeSizeSp))
         }
         sub = sub.next
     }
@@ -2150,6 +2156,8 @@ private fun inlineText(
     c: io.github.lijiahua1024.dsnative.theme.DsColors,
     uriHandler: LinkLauncher,
     mono: FontFamily = FontFamily.Monospace,
+    codeColor: Color = c.labelTertiary,
+    codeSizeSp: Float = 14f,
 ): AnnotatedString = buildAnnotatedString {
     var ch = node.firstChild
     while (ch != null) {
@@ -2171,19 +2179,19 @@ private fun inlineText(
             is SoftLineBreak -> append('\n')
             is HardLineBreak -> append('\n')
             is StrongEmphasis -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
-                append(inlineText(ch, c, uriHandler, mono))
+                append(inlineText(ch, c, uriHandler, mono, codeColor, codeSizeSp))
             }
             // emphasis 按正体渲染，不叠加斜体；字号、颜色、字体继承正文。
-            is Emphasis -> appendEmphasis(ch, c, uriHandler, mono)
+            is Emphasis -> appendEmphasis(ch, c, uriHandler, mono, codeColor, codeSizeSp)
             is Strikethrough -> withStyle(SpanStyle(
                 textDecoration = TextDecoration.LineThrough,
             )) {
-                append(inlineText(ch, c, uriHandler, mono))
+                append(inlineText(ch, c, uriHandler, mono, codeColor, codeSizeSp))
             }
             is Code -> {
                 withStyle(
-                    SpanStyle(fontFamily = mono, fontSize = 14.sp,
-                        color = c.labelTertiary),
+                    SpanStyle(fontFamily = mono, fontSize = codeSizeSp.sp,
+                        color = codeColor),
                 ) { append(ch.literal) }
             }
             is Link -> {
@@ -2193,7 +2201,7 @@ private fun inlineText(
                         url,
                         TextLinkStyles(style = SpanStyle(color = c.brandText)),
                     ) { uriHandler.openUri(url) },
-                ) { append(inlineText(ch, c, uriHandler, mono)) }
+                ) { append(inlineText(ch, c, uriHandler, mono, codeColor, codeSizeSp)) }
             }
             is Image -> append(ch.title ?: "[image]")
             is HtmlInline -> append(inlineHtmlToText(ch.literal ?: ""))
@@ -2201,7 +2209,7 @@ private fun inlineText(
                 if (ch is CustomNode || ch.firstChild == null) {
                     append(ch.toString())
                 } else {
-                    append(inlineText(ch, c, uriHandler, mono))
+                    append(inlineText(ch, c, uriHandler, mono, codeColor, codeSizeSp))
                 }
             }
         }
