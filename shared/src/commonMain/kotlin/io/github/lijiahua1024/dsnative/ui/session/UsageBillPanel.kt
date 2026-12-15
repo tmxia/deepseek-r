@@ -1,7 +1,9 @@
 package io.github.lijiahua1024.dsnative.ui.session
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,11 +26,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -40,13 +44,10 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import io.github.lijiahua1024.dsnative.api.MODEL_WINDOW_TOKENS
 import io.github.lijiahua1024.dsnative.data.Message
-import io.github.lijiahua1024.dsnative.theme.DsTheme
+import io.github.lijiahua1024.dsnative.theme.LocalDsColors
 import io.github.lijiahua1024.dsnative.theme.Strings
+import kotlinx.coroutines.launch
 import kotlin.math.min
-
-
-
-
 
 @Composable
 fun UsageBillPanel(
@@ -54,10 +55,10 @@ fun UsageBillPanel(
     contextTokens: Int?,
     onClose: () -> Unit,
 ) {
-    val c = DsTheme.colors
+    val c = LocalDsColors.current
     val panelEase = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val prog = remember { androidx.compose.animation.core.Animatable(0f) }
-    var closing by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var closing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         prog.animateTo(1f, androidx.compose.animation.core.tween(240, easing = panelEase))
     }
@@ -72,7 +73,7 @@ fun UsageBillPanel(
         }
         Unit
     }
-    val popupPositionProvider = androidx.compose.runtime.remember {
+    val popupPositionProvider = remember {
         object : PopupPositionProvider {
             override fun calculatePosition(
                 anchorBounds: IntRect,
@@ -91,9 +92,9 @@ fun UsageBillPanel(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(androidx.compose.ui.graphics.Color(0x52000000).copy(alpha = 0x52 / 255f * prog.value))
+                    .background(Color(0x52000000).copy(alpha = 0x52 / 255f * prog.value))
                     .clickable(
-                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                     ) { requestClose() },
             )
@@ -102,12 +103,12 @@ fun UsageBillPanel(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                    .background(if (c.dark) androidx.compose.ui.graphics.Color(0xFF292929) else c.bgBase),
+                    .background(if (c.dark) Color(0xFF292929) else c.bgBase),
             ) {
-                
+
                 Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) {
                     Text(Strings.get("usageTitle"), fontSize = 16.75.sp, lineHeight = 24.sp,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = c.labelPrimary)
+                        fontWeight = FontWeight.SemiBold, color = c.labelPrimary)
                     Box(
                         Modifier
                             .align(Alignment.CenterEnd)
@@ -118,15 +119,15 @@ fun UsageBillPanel(
                             .clickable(onClick = requestClose),
                         contentAlignment = Alignment.Center,
                     ) {
-                        androidx.compose.foundation.Canvas(Modifier.size(18.dp)) {
+                        Canvas(Modifier.size(18.dp)) {
                             val stroke = 1.8.dp.toPx()
                             val s = size.width
                             drawLine(c.labelPrimary, Offset(5.2f / 20f * s, 5.2f / 20f * s),
                                 Offset(14.8f / 20f * s, 14.8f / 20f * s), strokeWidth = stroke,
-                                cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                                cap = StrokeCap.Round)
                             drawLine(c.labelPrimary, Offset(14.8f / 20f * s, 5.2f / 20f * s),
                                 Offset(5.2f / 20f * s, 14.8f / 20f * s), strokeWidth = stroke,
-                                cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                                cap = StrokeCap.Round)
                         }
                     }
                 }
@@ -186,7 +187,7 @@ fun UsageBillPanel(
 
 @Composable
 private fun BillRow(label: String, value: String, indent: Boolean = false) {
-    val c = DsTheme.colors
+    val c = LocalDsColors.current
     Row(Modifier.fillMaxWidth().padding(start = if (indent) 16.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(label, fontSize = 14.sp, lineHeight = 20.sp,
@@ -196,5 +197,18 @@ private fun BillRow(label: String, value: String, indent: Boolean = false) {
     }
 }
 
-private fun fmt(n: Int?): String =
-    n?.let { String.format(java.util.Locale.US, "%,d", it) } ?: "—"
+/** 千分位逗号格式化；替代 java String.format(Locale.US, "%,d")，跨端复用。 */
+private fun fmt(n: Int?): String {
+    if (n == null) return "—"
+    val negative = n < 0
+    val digits = n.toString().trimStart('-')
+    val sb = StringBuilder()
+    var count = 0
+    for (ch in digits.reversed()) {
+        if (count > 0 && count % 3 == 0) sb.append(',')
+        sb.append(ch)
+        count++
+    }
+    val out = sb.reverse().toString()
+    return if (negative) "-$out" else out
+}
