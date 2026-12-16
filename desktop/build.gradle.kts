@@ -63,7 +63,9 @@ compose.desktop {
             packageName = "DeepSeek-R"
             packageVersion = "0.1.0"
             vendor = "tmxia"
-            description = "DeepSeek-R 原生客户端（桌面版）"
+            // WiX 安装器数据库代码页为 1252（西欧），description/vendor/copyright/packageName
+            // 等写入安装器元数据的字符串必须为 ASCII，否则 light.exe 报 LGHT0311 / 退出 311。
+            description = "DeepSeek-R native desktop client"
             copyright = "tmxia"
             // 反射/ServiceLoader 加载较多（PDFBox、TwelveMonkeys、okhttp、serialization），
             // 包含全部模块避免 jlink 裁剪漏类；运行时体积换稳定性。

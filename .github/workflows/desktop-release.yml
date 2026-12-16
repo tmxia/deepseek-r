@@ -49,18 +49,6 @@ jobs:
             echo "VERSION=v${VERSION_NAME}" >> $GITHUB_ENV
           fi
 
-      - name: Set up WiX 3.14.1 (light/candle + extensions)
-        shell: powershell
-        run: |
-          $wix = "$env:RUNNER_TEMP\wix314"
-          New-Item -ItemType Directory -Force -Path $wix | Out-Null
-          Invoke-WebRequest -Uri "https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip" -OutFile "$wix\wix.zip"
-          Expand-Archive "$wix\wix.zip" -DestinationPath $wix -Force
-          $light = Get-ChildItem -Path $wix -Recurse -Filter light.exe | Select-Object -First 1
-          $wixBin = $light.DirectoryName
-          Write-Host "WiX bin: $wixBin"
-          echo "$wixBin" >> $env:GITHUB_PATH
-
       - name: Compile desktop (JVM) sources
         shell: powershell
         run: .\gradlew.bat --settings-file settings-desktop.gradle.kts :desktop:compileKotlin :desktop:compileJava --console=plain
