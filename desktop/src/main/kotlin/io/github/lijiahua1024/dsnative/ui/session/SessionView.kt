@@ -250,7 +250,7 @@ fun SessionView(
     val foldThinking by settings.foldThinking.collectAsState()
 
 
-    Column(Modifier.fillMaxSize().background(c.bgBase).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(c.bgBase)) {
     
     
     

@@ -238,7 +238,6 @@ fun AndroidSettings(
     ) {
         Column(
             Modifier.fillMaxSize()
-                .statusBarsPadding()
                 .graphicsLayer {
                     alpha = contentAlpha()
                     translationX = contentShiftDp().dp.toPx()
@@ -1607,7 +1606,7 @@ private fun FontPanel(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: C
         ?: Math.round((systemFontScale - 1f) / 0.1f + 2f).coerceIn(0, 6)
     // Match official FontPanel metrics: 16dp side margin (1080-48=1032 right edge),
     // elevated top-rounded card, "标准" positioned over notch 2 (1/3 along track).
-    Column(Modifier.fillMaxWidth().navigationBarsPadding()
+    Column(Modifier.fillMaxWidth()
         .softShadow(cornerRadius = 18.dp, blurRadius = 12.dp, offsetY = (-2).dp,
             color = Color.Black.copy(alpha = if (c.dark) 0.25f else 0.03f))
         .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)).background(card)
@@ -1892,7 +1891,6 @@ private fun VoiceSheet(
             Text(Strings.get("confirm"), fontSize = 16.sp, color = Color.White,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
-                    .navigationBarsPadding()
                     .padding(start = 24.dp, end = 24.dp, bottom = 16.dp)
                     .height(48.dp).clip(RoundedCornerShape(28.dp)).background(c.brandText)
                     .clickable { dismissAnimated { onConfirm(tone) } }

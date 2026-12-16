@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -88,7 +87,7 @@ fun UsageBillPanel(
         properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true),
         onDismissRequest = requestClose,
     ) {
-        Box(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 6.5.dp)) {
+        Box(Modifier.fillMaxSize().padding(bottom = 6.5.dp)) {
             Box(
                 Modifier
                     .fillMaxSize()

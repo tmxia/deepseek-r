@@ -115,8 +115,6 @@ fun MessageFeedbackSheetOverlay(
                 .graphicsLayer {
                     translationY = ((1f - prog.value) + backFrac * 0.45f) * size.height + dragY
                 }
-                .imePadding()
-                .navigationBarsPadding()
                 .pointerInput(Unit) {
                     detectVerticalDragGestures(
                         onVerticalDrag = { _, d -> dragY = (dragY + d).coerceAtLeast(0f) },
@@ -345,8 +343,6 @@ fun MessageShareOverlay(
                 translationX = (1f - eff) * 40.dp.toPx()
             }
             .background(c.bgBase)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
     ) {
         Row(
             Modifier
