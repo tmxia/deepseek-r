@@ -115,9 +115,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          mkdir -p logs
+          mkdir -p logs diag-logs
           [ -f desktop-build.log ] && cp desktop-build.log "logs/desktop-${{ github.run_id }}.log" || true
+          if [ -d desktop/build/compose/logs ]; then cp -r desktop/build/compose/logs/. diag-logs/ || true; fi
           git checkout -B ci-diag
-          git add -f logs/
+          git add -f logs/ diag-logs/
           git commit -m "diag: build log ${{ github.run_id }}" || echo "nothing to commit"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-diag
