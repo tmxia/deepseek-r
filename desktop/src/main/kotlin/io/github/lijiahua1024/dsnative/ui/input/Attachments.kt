@@ -14,15 +14,18 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,6 +33,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -41,17 +46,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -72,6 +82,8 @@ import io.github.lijiahua1024.dsnative.ui.excludeFromDrawerGesture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.hypot
+import java.awt.geom.AffineTransform
 import java.awt.image.BufferedImage
 import java.awt.RenderingHints
 import java.io.File
@@ -170,9 +182,93 @@ private fun decodeScaledBitmap(path: String, reqSize: Int): ImageBitmap? {
     return img.toComposeImageBitmap()
 }
 
+/** 读入原始 BufferedImage（不解码方向、不重采样）；ImageIO 不识别 webp/heic 时返回 null。 */
+private fun decodeBufferedImage(path: String): BufferedImage? =
+    runCatching { ImageIO.read(File(path)) }.getOrNull()
+
+/**
+ * 逆时针旋转 [turns] 次 90°（对齐 app `rotateBitmapCcw`：Matrix.postRotate(-turns*90)）。
+ * n 次 90°：1=CCW90、2=180、3=CCW270(=CW90)；宽高随奇偶互换，ARGB 重绘。
+ */
+private fun rotateBiccw(src: BufferedImage, turns: Int): BufferedImage {
+    val n = ((turns % 4) + 4) % 4
+    if (n == 0) return src
+    val w = src.width
+    val h = src.height
+    val (tw, th) = if (n % 2 == 1) h to w else w to h
+    val out = BufferedImage(tw, th, BufferedImage.TYPE_INT_ARGB)
+    val g = out.createGraphics()
+    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+    val at = AffineTransform()
+    when (n) {
+        1 -> { at.translate(0.0, w.toDouble()); at.rotate(-Math.PI / 2) }
+        2 -> { at.translate(w.toDouble(), h.toDouble()); at.rotate(Math.PI) }
+        3 -> { at.translate(h.toDouble(), 0.0); at.rotate(Math.PI / 2) }
+    }
+    g.drawImage(src, at, null)
+    g.dispose()
+    return out
+}
+
+/** 编辑器预览：先按 [turns] 旋转，再长边重采样到 [maxEdge] 转 Compose 位图。 */
+private fun decodeRotatedScaled(path: String, turns: Int, maxEdge: Int): ImageBitmap? {
+    val base = decodeBufferedImage(path) ?: return null
+    val rotated = rotateBiccw(base, turns)
+    val src = if (rotated === base) base else rotated
+    val w = src.width
+    val h = src.height
+    if (w <= 0 || h <= 0) return null
+    val longEdge = maxOf(w, h)
+    val target = if (longEdge > maxEdge) maxEdge else longEdge
+    val scale = target.toFloat() / longEdge
+    val tw = maxOf(1, (w * scale).toInt())
+    val th = maxOf(1, (h * scale).toInt())
+    val img = BufferedImage(tw, th, BufferedImage.TYPE_INT_ARGB)
+    val g = img.createGraphics()
+    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+    g.drawImage(src, 0, 0, tw, th, null)
+    g.dispose()
+    return img.toComposeImageBitmap()
+}
+
+/**
+ * 裁剪导出：解码原图 → 旋转 [crop.turns] → 归一化框 getSubimage → 写 PNG 到 attachDir。
+ * webp 编码依赖 TwelveMonkeys（未入仓），桌面统一输出 PNG、mime image/png；失败返回 null。
+ */
+private suspend fun exportCroppedAttachment(
+    item: DraftAttachment,
+    crop: NormalizedCrop,
+): DraftAttachment? = withContext(Dispatchers.IO) {
+    var base: BufferedImage? = null
+    var rotated: BufferedImage? = null
+    try {
+        base = decodeBufferedImage(item.localPath) ?: return@withContext null
+        rotated = rotateBiccw(base, crop.turns)
+        val rx = if (rotated === base) base else rotated
+        val cx = (crop.left * rx.width).toInt().coerceIn(0, rx.width - 1)
+        val cy = (crop.top * rx.height).toInt().coerceIn(0, rx.height - 1)
+        val cw = ((crop.right - crop.left) * rx.width).toInt().coerceIn(1, rx.width - cx)
+        val ch = ((crop.bottom - crop.top) * rx.height).toInt().coerceIn(1, rx.height - cy)
+        val cropped = rx.getSubimage(cx, cy, cw, ch)
+        val dir = attachDir()
+        val stem = item.name.substringBeforeLast('.').ifEmpty { "image" }
+        val outFile = File(dir, "${UUID.randomUUID()}-$stem.png")
+        val ok = runCatching { ImageIO.write(cropped, "png", outFile) }.getOrDefault(false)
+        if (!ok || !outFile.exists() || outFile.length() == 0L) return@withContext null
+        DraftAttachment(
+            id = UUID.randomUUID().toString(),
+            name = "$stem.png",
+            mimeType = "image/png",
+            isImage = true,
+            localPath = outFile.absolutePath,
+        )
+    } catch (_: Exception) {
+        null
+    }
+}
+
 /** 缩略图：缓存命中直接返回；未命中同步解码（调用方为 Composable，大图降采样后体量可控）。 */
-internal fun thumbFor(path: String, sizePx: Int): ImageBitmap? {
-    val key = "$path|$sizePx"
+internal fun thumbFor(path: String, sizePx: Int): ImageBitmap? {    val key = "$path|$sizePx"
     synchronized(thumbCache) { thumbCache[key]?.let { return it } }
     val bmp = decodeScaledBitmap(path, sizePx) ?: return null
     synchronized(thumbCache) { thumbCache[key] = bmp }
@@ -640,6 +736,9 @@ private fun PreviewContent(
         val dlgScope = rememberCoroutineScope()
         var downloadStatus by remember { mutableStateOf<String?>(null) }
         var downloading by remember { mutableStateOf(false) }
+        var cropState by remember(item.id, item.localPath) { mutableStateOf<NormalizedCrop?>(null) }
+        var cropError by remember { mutableStateOf<String?>(null) }
+        var cropSaving by remember { mutableStateOf(false) }
 
         var zoom by remember(item.id, item.localPath) { mutableStateOf(1f) }
         var pan by remember(item.id, item.localPath) { mutableStateOf(Offset.Zero) }
@@ -650,8 +749,41 @@ private fun PreviewContent(
                 downloadStatus = null
             }
         }
+        LaunchedEffect(cropError) {
+            if (cropError != null) {
+                kotlinx.coroutines.delay(2500)
+                cropError = null
+            }
+        }
 
         Box(Modifier.fillMaxSize().background(colors.bgBase)) {
+            val activeCrop = cropState
+            if (activeCrop != null) {
+                CropEditorOverlay(
+                    item = item,
+                    crop = activeCrop,
+                    saving = cropSaving,
+                    errorKey = cropError,
+                    onCropChange = { cropState = it; cropError = null },
+                    onCancel = { cropState = null; cropError = null },
+                    onConfirm = {
+                        if (cropSaving) return@CropEditorOverlay
+                        cropSaving = true
+                        cropError = null
+                        dlgScope.launch {
+                            val result = exportCroppedAttachment(item, activeCrop)
+                            cropSaving = false
+                            if (result != null) {
+                                onConfirmCrop?.invoke(result)
+                                cropState = null
+                                onClose()
+                            } else {
+                                cropError = "androidCropFailed"
+                            }
+                        }
+                    },
+                )
+            } else {
             val decoded = rememberPreviewDecode(item.localPath, 2048)
             when (decoded) {
                 PreviewDecode.Loading -> Box(
@@ -725,7 +857,27 @@ private fun PreviewContent(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // 裁剪编辑器（裁剪框手势 + ImageIO 裁剪编码）随 #619 后续接入，本批暂不展示裁剪入口。
+                    if (decoded is PreviewDecode.Ready) {
+                        Row(
+                            Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF20242B))
+                                .clickable {
+                                    if (onConfirmCrop != null) {
+                                        cropState = NormalizedCrop()
+                                    } else {
+                                        onCrop()
+                                    }
+                                }
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(painterResource(R.drawable.ic_crop), null,
+                                tint = Color(0xFFF7F9FC), modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(Strings.get("androidCropImage"),
+                                color = Color(0xFFF7F9FC), fontSize = 13.sp)
+                        }
+                    }
                     if (onReplace != null) {
                         Row(
                             Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
@@ -782,6 +934,222 @@ private fun PreviewContent(
                                 color = Color(0xFFF7F9FC), fontSize = 13.sp)
                         }
                     }
+                }
+            }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CropEditorOverlay(
+    item: DraftAttachment,
+    crop: NormalizedCrop,
+    saving: Boolean,
+    errorKey: String?,
+    onCropChange: (NormalizedCrop) -> Unit,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val c = DsTheme.colors
+    var previewBmp by remember(item.localPath, crop.turns) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(item.localPath, crop.turns) {
+        previewBmp = withContext(Dispatchers.IO) {
+            decodeRotatedScaled(item.localPath, crop.turns, 1600)
+        }
+    }
+    Column(
+        Modifier.fillMaxSize()
+            .background(Color.Black)
+            .padding(top = 36.dp, bottom = 16.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+        ) {
+            if (!crop.isFull()) {
+                Row(
+                    Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF20242B))
+                        .clickable(enabled = !saving) { onCropChange(NormalizedCrop()) }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(Strings.get("androidCropReset"), color = Color(0xFFF7F9FC), fontSize = 14.sp)
+                }
+                Spacer(Modifier.width(10.dp))
+            }
+            Row(
+                Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF20242B))
+                    .clickable(enabled = !saving) { onCropChange(crop.rotated90Ccw()) }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_refresh), null,
+                    tint = Color(0xFFF7F9FC), modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(Strings.get("androidCropRotate"), color = Color(0xFFF7F9FC), fontSize = 14.sp)
+            }
+        }
+
+        BoxWithConstraints(
+            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            val bmp = previewBmp
+            if (bmp != null) {
+                val density = LocalDensity.current
+                val boxW = constraints.maxWidth.toFloat()
+                val boxH = constraints.maxHeight.toFloat()
+                val scale = minOf(boxW / bmp.width.toFloat(), boxH / bmp.height.toFloat())
+                val imgW = bmp.width * scale
+                val imgH = bmp.height * scale
+                val imgLeft = (boxW - imgW) / 2f
+                val imgTop = (boxH - imgH) / 2f
+                val latestCrop by rememberUpdatedState(crop)
+                var dragTarget by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+
+                Box(Modifier.fillMaxSize()) {
+                    Image(
+                        bmp, item.name,
+                        Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit,
+                    )
+                    Canvas(
+                        Modifier.fillMaxSize()
+                            .pointerInput(imgW, imgH, crop.turns) {
+                                detectDragGestures(
+                                    onDragStart = { offset ->
+                                        val r = latestCrop
+                                        val cl = imgLeft + r.left * imgW
+                                        val ct = imgTop + r.top * imgH
+                                        val cr = imgLeft + r.right * imgW
+                                        val cb = imgTop + r.bottom * imgH
+                                        val cx = (cl + cr) / 2f
+                                        val cy = (ct + cb) / 2f
+                                        val hitR = with(density) { 28.dp.toPx() }
+                                        val handles = listOf(
+                                            Triple(-1, -1, Offset(cl, ct)),
+                                            Triple(0, -1, Offset(cx, ct)),
+                                            Triple(1, -1, Offset(cr, ct)),
+                                            Triple(-1, 0, Offset(cl, cy)),
+                                            Triple(1, 0, Offset(cr, cy)),
+                                            Triple(-1, 1, Offset(cl, cb)),
+                                            Triple(0, 1, Offset(cx, cb)),
+                                            Triple(1, 1, Offset(cr, cb)),
+                                        )
+                                        var best: Pair<Int, Int>? = null
+                                        var bestDist = hitR
+                                        for ((hx, hy, pt) in handles) {
+                                            val d = hypot(offset.x - pt.x, offset.y - pt.y)
+                                            if (d <= bestDist) {
+                                                bestDist = d
+                                                best = hx to hy
+                                            }
+                                        }
+                                        if (best == null && offset.x in cl..cr && offset.y in ct..cb) {
+                                            best = 0 to 0
+                                        }
+                                        dragTarget = best
+                                    },
+                                    onDragEnd = { dragTarget = null },
+                                    onDragCancel = { dragTarget = null },
+                                    onDrag = { change, dragAmount ->
+                                        val target = dragTarget ?: return@detectDragGestures
+                                        change.consume()
+                                        if (imgW > 1f && imgH > 1f) {
+                                            onCropChange(
+                                                latestCrop.resizeOrMove(
+                                                    target.first, target.second,
+                                                    dragAmount.x / imgW, dragAmount.y / imgH,
+                                                ),
+                                            )
+                                        }
+                                    },
+                                )
+                            },
+                    ) {
+                        val cl = imgLeft + crop.left * imgW
+                        val ct = imgTop + crop.top * imgH
+                        val cr = imgLeft + crop.right * imgW
+                        val cb = imgTop + crop.bottom * imgH
+                        val cw = (cr - cl).coerceAtLeast(1f)
+                        val ch = (cb - ct).coerceAtLeast(1f)
+                        val scrim = Color(0xB3000000)
+
+                        if (ct > imgTop) drawRect(scrim, Offset(imgLeft, imgTop), Size(imgW, ct - imgTop))
+                        if (cb < imgTop + imgH) drawRect(scrim, Offset(imgLeft, cb), Size(imgW, imgTop + imgH - cb))
+                        if (cl > imgLeft) drawRect(scrim, Offset(imgLeft, ct), Size(cl - imgLeft, ch))
+                        if (cr < imgLeft + imgW) drawRect(scrim, Offset(cr, ct), Size(imgLeft + imgW - cr, ch))
+
+                        val thirdW = cw / 3f
+                        val thirdH = ch / 3f
+                        val gridColor = Color.White.copy(alpha = 0.55f)
+                        val gridStroke = 0.75.dp.toPx()
+                        drawLine(gridColor, Offset(cl + thirdW, ct), Offset(cl + thirdW, cb), gridStroke)
+                        drawLine(gridColor, Offset(cl + 2 * thirdW, ct), Offset(cl + 2 * thirdW, cb), gridStroke)
+                        drawLine(gridColor, Offset(cl, ct + thirdH), Offset(cr, ct + thirdH), gridStroke)
+                        drawLine(gridColor, Offset(cl, ct + 2 * thirdH), Offset(cr, ct + 2 * thirdH), gridStroke)
+                        drawRect(Color.White, Offset(cl, ct), Size(cw, ch), style = Stroke(1.5.dp.toPx()))
+
+                        val arm = minOf(18.dp.toPx(), cw / 3f, ch / 3f)
+                        val handleW = 3.dp.toPx()
+                        drawLine(Color.White, Offset(cl, ct), Offset(cl + arm, ct), handleW)
+                        drawLine(Color.White, Offset(cl, ct), Offset(cl, ct + arm), handleW)
+                        drawLine(Color.White, Offset(cr, ct), Offset(cr - arm, ct), handleW)
+                        drawLine(Color.White, Offset(cr, ct), Offset(cr, ct + arm), handleW)
+                        drawLine(Color.White, Offset(cl, cb), Offset(cl + arm, cb), handleW)
+                        drawLine(Color.White, Offset(cl, cb), Offset(cl, cb - arm), handleW)
+                        drawLine(Color.White, Offset(cr, cb), Offset(cr - arm, cb), handleW)
+                        drawLine(Color.White, Offset(cr, cb), Offset(cr, cb - arm), handleW)
+                    }
+                }
+            } else {
+                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(28.dp))
+            }
+        }
+
+        if (errorKey != null) {
+            Box(
+                Modifier.align(Alignment.CenterHorizontally)
+                    .padding(bottom = 10.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFF20242B))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text(Strings.get(errorKey), color = Color(0xFFFF7A7A), fontSize = 13.sp)
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(44.dp).clip(CircleShape)
+                    .background(Color(0xFF20242B))
+                    .clickable(enabled = !saving, onClick = onCancel),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.ic_close), Strings.get("cancel"),
+                    tint = Color(0xFFF7F9FC), modifier = Modifier.size(18.dp))
+            }
+            Button(
+                onClick = onConfirm,
+                enabled = !saving && previewBmp != null,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = c.brandPrimary,
+                    contentColor = Color.White,
+                ),
+                shape = RoundedCornerShape(100.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+            ) {
+                if (saving) {
+                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                } else {
+                    Text(Strings.get("androidCropAsk"), fontSize = 15.sp)
                 }
             }
         }
