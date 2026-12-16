@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.io.FileOutputStream
 
 plugins {
     kotlin("jvm")
@@ -85,15 +86,17 @@ tasks.register<Exec>("packageReleaseAppImage") {
     dependsOn("packageReleaseUberJarForCurrentOS")
     val jarsDir = layout.buildDirectory.dir("compose/jars").get().asFile
     val destDir = layout.buildDirectory.dir("compose/binaries/app-image").get().asFile
+    val jpackageLog = layout.buildDirectory.file("compose/logs/appimage-jpackage.log").get().asFile
     val isWindows = System.getProperty("os.name").lowercase().startsWith("win")
     val jpackage = File(File(System.getProperty("java.home"), "bin"), if (isWindows) "jpackage.exe" else "jpackage")
     val ico = project.layout.projectDirectory.file("icons/dsnative.ico").asFile
 
     doFirst {
         destDir.mkdirs()
+        jpackageLog.parentFile!!.mkdirs()
         val uberJar = jarsDir.listFiles { f -> f.name.endsWith("-release.jar") }?.firstOrNull()
             ?: throw GradleException("未找到 release uber jar 于 $jarsDir")
-        commandLine(
+        val cmd = listOf(
             jpackage.absolutePath,
             "--type", "app-image",
             "--name", "dsnative",
@@ -104,9 +107,10 @@ tasks.register<Exec>("packageReleaseAppImage") {
             "--main-class", "io.github.lijiahua1024.dsnative.desktop.MainKt",
             "--java-options", "-Dfile.encoding=UTF-8",
             "--dest", destDir.absolutePath
-        )
-        if (isWindows && ico.exists()) {
-            commandLine("--icon", ico.absolutePath)
-        }
+        ) + if (isWindows && ico.exists()) listOf("--icon", ico.absolutePath) else emptyList()
+        jpackageLog.writeText("jpackage command:\n${cmd.joinToString("\n  ")}\n\n")
+        standardOutput = FileOutputStream(jpackageLog, true)
+        errorOutput = FileOutputStream(jpackageLog, true)
+        commandLine(cmd)
     }
 }
