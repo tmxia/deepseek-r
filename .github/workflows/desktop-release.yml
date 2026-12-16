@@ -70,7 +70,8 @@ jobs:
       - name: Package portable folder archive
         shell: powershell
         run: |
-          $zip = "dsnative-windows-$env:VERSION.zip"
+          # 文件名与 APK(deepseek-r.apk) 同前缀、带平台后缀，不含版本号；版本只体现在 Release tag。
+          $zip = "deepseek-r-windows.zip"
           # 保留外层 dsnative 目录：解压即一个完整绿色文件夹（内含 exe/JRE/资源），无安装步骤。
           Compress-Archive -Path $env:APPDIR -DestinationPath "$env:GITHUB_WORKSPACE\$zip" -Force
           Write-Host "portable folder archive: $zip"
@@ -80,8 +81,8 @@ jobs:
       - name: Upload portable folder archive artifact
         uses: actions/upload-artifact@v4
         with:
-          name: dsnative-windows
-          path: dsnative-windows-*.zip
+          name: deepseek-r-windows
+          path: deepseek-r-windows.zip
           retention-days: 1
 
       - name: Publish Release (portable folder archive)
@@ -90,7 +91,7 @@ jobs:
         with:
           tag_name: ${{ env.VERSION }}
           name: Release ${{ env.VERSION }}
-          files: dsnative-windows-*.zip
+          files: deepseek-r-windows.zip
           overwrite_files: true
           prerelease: false
 
