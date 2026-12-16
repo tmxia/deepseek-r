@@ -1,16 +1,65 @@
 package io.github.lijiahua1024.dsnative.ui.session
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import io.github.lijiahua1024.dsnative.R
 import io.github.lijiahua1024.dsnative.data.ReplyBlock
 import io.github.lijiahua1024.dsnative.data.Source
+import io.github.lijiahua1024.dsnative.theme.DsTheme
+import io.github.lijiahua1024.dsnative.theme.Strings
+import io.github.lijiahua1024.dsnative.theme.dsPainterResource as painterResource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.ByteArrayInputStream
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import javax.imageio.ImageIO
 
 val LocalSources = compositionLocalOf<List<Source>> { emptyList() }
 val LocalOpenSources = compositionLocalOf<(List<Source>) -> Unit> { {} }
@@ -375,14 +424,455 @@ fun formatSourceDate(iso: String?): String {
     } catch (_: Exception) { iso }
 }
 
-// 来源摘要与来源列表面板占位：真实 SiteLogo/StepRow/SourceItem 等 Composable 件随 #619 平移
-// app Sources.kt 后半段；当前空 Box 保证 SessionView 状态链编译贯通。
-@Composable
-fun SourcesSummary(sources: List<Source>, onClick: () -> Unit) {
-    Box(Modifier)
+private object SiteIconCache {
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(5, TimeUnit.SECONDS)
+        .build()
+    private val cache = object : LinkedHashMap<String, ImageBitmap>(64, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<String, ImageBitmap>?,
+        ): Boolean = size > 64
+    }
+    private val failed: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    fun cached(url: String): ImageBitmap? = synchronized(cache) { cache[url] }
+
+    suspend fun load(url: String): ImageBitmap? {
+        cached(url)?.let { return it }
+        if (url in failed) return null
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return null
+        return withContext(Dispatchers.IO) {
+            cached(url)?.let { return@withContext it }
+            try {
+                val req = Request.Builder().url(url).build()
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        failed.add(url)
+                        return@withContext null
+                    }
+                    val bytes = resp.body?.bytes() ?: return@withContext null
+                    val buffered = ImageIO.read(ByteArrayInputStream(bytes)) ?: run {
+                        failed.add(url)
+                        return@withContext null
+                    }
+                    val img = buffered.toComposeImageBitmap()
+                    synchronized(cache) { cache[url] = img }
+                    img
+                }
+            } catch (_: Exception) {
+                failed.add(url)
+                null
+            }
+        }
+    }
 }
 
 @Composable
+fun SiteLogo(
+    size: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
+    url: String? = null,
+    // 消息流簇为双层（外白环 + 内灰盘）；搜索面板条目官方为单层灰盘铺满，无外白环。
+    singleLayer: Boolean = false,
+) {
+    val c = DsTheme.colors
+    val iconUrl = url?.trim()?.takeIf { it.isNotEmpty() }
+    var loaded by remember(iconUrl) { mutableStateOf(iconUrl?.let { SiteIconCache.cached(it) }) }
+    LaunchedEffect(iconUrl) {
+        if (iconUrl != null && loaded == null) {
+            loaded = SiteIconCache.load(iconUrl)
+        }
+    }
+    val inner = size - 2.dp
+    if (singleLayer) {
+        Box(
+            modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(c.avatarBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            SiteLogoContent(c, loaded)
+        }
+        return
+    }
+    Box(
+        modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(c.bgBase),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(inner).clip(CircleShape).background(c.avatarBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            SiteLogoContent(c, loaded)
+        }
+    }
+}
+
+@Composable
+private fun SiteLogoContent(
+    c: io.github.lijiahua1024.dsnative.theme.DsColors,
+    loaded: ImageBitmap?,
+) {
+    if (loaded != null) {
+        Image(
+            bitmap = loaded,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Fit,
+        )
+    } else {
+        Icon(painterResource(R.drawable.ic_link), null,
+            tint = c.searchResultSnippet, modifier = Modifier.size(12.dp))
+    }
+}
+
+@Composable
+private fun SiteThumbnails(
+    sources: List<Source>,
+    size: androidx.compose.ui.unit.Dp = 14.dp,
+    overlap: androidx.compose.ui.unit.Dp = 4.dp,
+) {
+    val list = sources.take(4)
+    val step = size - overlap
+    val clusterWidth = size + step * (list.size - 1).toFloat()
+    Box(
+        Modifier.width(clusterWidth),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        list.forEachIndexed { index, source ->
+            SiteLogo(
+                size = size,
+                url = source.siteIcon,
+                modifier = Modifier
+                    .zIndex((list.size - index).toFloat())
+                    .offset(x = step * index.toFloat()),
+            )
+        }
+    }
+}
+
+@Composable
+fun SourcesSummary(sources: List<Source>, onClick: () -> Unit) {
+    val c = DsTheme.colors
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    Row(
+        Modifier
+            .padding(top = 16.dp)
+            .clip(RoundedCornerShape(100.dp))
+            .background(c.bgBase)
+            .border(0.5.dp, c.searchSummaryBorder, RoundedCornerShape(100.dp))
+            .alpha(DsTheme.pressAlpha(pressed, 0.45f))
+            .clickable(interactionSource = src, indication = null, onClick = onClick)
+            .padding(start = 14.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SiteThumbnails(sources, size = 16.dp, overlap = 8.dp)
+        Spacer(Modifier.width(6.dp))
+        Text(
+            Strings.get(if (sources.size == 1) "messageSearchSummary" else "messageSearchSummaries")
+                .replace("{count}", sources.size.toString()),
+            fontSize = 14.sp,
+            lineHeight = 22.sp,
+            color = c.searchSummaryText,
+        )
+    }
+}
+
+@Composable
+fun SearchStepRow(
+    step: ToolStep.Search,
+    onOpen: (List<Source>) -> Unit,
+    stopped: Boolean = false,
+) {
+    val c = DsTheme.colors
+    val clickable = step.status == ToolStatus.DONE && step.sources.isNotEmpty()
+    var tick by remember(step.queries) { mutableIntStateOf(0) }
+    LaunchedEffect(step.status, step.queries.size) {
+        if (step.status == ToolStatus.WIP && step.queries.size > 1) {
+            while (isActive) {
+                delay(2000)
+                tick++
+            }
+        }
+    }
+    val isDeep = isDeepSearchKind(step.kind)
+    val label = when (step.status) {
+        ToolStatus.WIP -> when {
+            step.queries.isNotEmpty() ->
+                "${Strings.get("toolSearchIntro")} ${step.queries[tick % step.queries.size]}"
+            isImageSearchKind(step.kind) -> Strings.get("imageSearching")
+            else -> Strings.get("messageSearching")
+        }
+        ToolStatus.FAILED -> Strings.get(if (stopped) "searchStopped" else "toolSearchFail")
+        ToolStatus.DONE -> when {
+            step.sources.isEmpty() ->
+                Strings.get(if (isDeep) "toolSearchNoResult" else "messageSearchNoResult")
+            step.sources.size == 1 ->
+                Strings.get(if (isDeep) "toolSearch1Result" else "messageSearchResult")
+            else -> Strings.get(
+                if (isDeep) "toolSearchResults" else "messageSearchResults",
+                "count" to step.sources.size,
+            )
+        }
+    }
+    Row(
+        Modifier
+            .height(34.dp)
+            .then(if (clickable) Modifier.clickable { onOpen(step.sources) } else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_search), null, tint = c.labelSecondary,
+            modifier = Modifier.padding(1.dp).size(14.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            label,
+            fontSize = 14.sp, lineHeight = 24.sp, color = c.labelSecondary,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        if (clickable) SiteThumbnails(step.sources)
+    }
+}
+
+@Composable
+fun ReadLinkStepRow(step: ToolStep.ReadLink) {
+    val c = DsTheme.colors
+    Row(Modifier.height(34.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_link), null, tint = c.labelSecondary,
+            modifier = Modifier.padding(1.dp).size(14.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            "${Strings.get("readingLink")} ${step.title}",
+            fontSize = 14.sp, lineHeight = 24.sp, color = c.labelSecondary,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+fun OpenStepRow(step: ToolStep.Open, onOpen: (List<Source>) -> Unit) {
+    val c = DsTheme.colors
+    val clickable = step.status == ToolStatus.DONE && step.sources.isNotEmpty()
+    Row(
+        Modifier
+            .height(34.dp)
+            .then(if (clickable) Modifier.clickable { onOpen(step.sources) } else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_link), null, tint = c.labelSecondary,
+            modifier = Modifier.padding(1.dp).size(14.dp))
+        Spacer(Modifier.width(6.dp))
+        val label = when {
+            step.status == ToolStatus.WIP -> Strings.get("androidToolOpening")
+            step.status == ToolStatus.FAILED || step.sources.isEmpty() -> Strings.get("toolOpenFail")
+            step.sources.size == 1 -> Strings.get("androidToolOpenOne")
+            else -> Strings.get("androidToolOpenMany").replace("{count}", step.sources.size.toString())
+        }
+        Text(label, fontSize = 14.sp, lineHeight = 24.sp, color = c.labelSecondary)
+        if (clickable) SiteThumbnails(step.sources)
+    }
+}
+
+@Composable
+fun FindStepRow(step: ToolStep.Find) {
+    val c = DsTheme.colors
+    Row(Modifier.height(34.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_search), null, tint = c.labelSecondary,
+            modifier = Modifier.padding(1.dp).size(14.dp))
+        Spacer(Modifier.width(6.dp))
+        val label = when (step.status) {
+            ToolStatus.WIP -> Strings.get("messageToolFindWip")
+            ToolStatus.DONE -> Strings.get("messageToolFindFinished")
+                .replace("{query}", step.pattern)
+            ToolStatus.FAILED -> Strings.get("messageToolFindNoResult")
+                .replace("{query}", step.pattern)
+        }
+        Text(label, fontSize = 14.sp, lineHeight = 24.sp, color = c.labelSecondary)
+    }
+}
+
+/** 底部来源面板（scrim + 圆角 sheet）；桌面无 PredictiveBackHandler，dragBack 恒 0。 */
+@Composable
 fun SearchSourcesPanel(sources: List<Source>, numbered: Boolean, onClose: () -> Unit) {
-    Box(Modifier)
+    val c = DsTheme.colors
+    val panelEase = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    val prog = remember { androidx.compose.animation.core.Animatable(0f) }
+    val panelScope = rememberCoroutineScope()
+    var closing by remember { mutableStateOf(false) }
+    var sheetH by remember { mutableIntStateOf(1) }
+    var dragOffsetY by remember { mutableStateOf(0f) }
+    val dragBack = 0f
+    LaunchedEffect(Unit) {
+        prog.animateTo(1f, androidx.compose.animation.core.tween(240, easing = panelEase))
+    }
+    val requestClose = {
+        if (!closing) {
+            closing = true
+            panelScope.launch {
+                prog.animateTo(0f, androidx.compose.animation.core.tween(240, easing = panelEase))
+                onClose()
+            }
+        }
+        Unit
+    }
+    val popupPositionProvider = remember {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: androidx.compose.ui.unit.IntRect,
+                windowSize: androidx.compose.ui.unit.IntSize,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+                popupContentSize: androidx.compose.ui.unit.IntSize,
+            ) = androidx.compose.ui.unit.IntOffset(-anchorBounds.left, -anchorBounds.top)
+        }
+    }
+    androidx.compose.ui.window.Popup(
+        popupPositionProvider = popupPositionProvider,
+        properties = androidx.compose.ui.window.PopupProperties(
+            focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true),
+        onDismissRequest = requestClose,
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = 6.5.dp)) {
+            val dragFrac = if (sheetH > 1) (dragOffsetY / sheetH).coerceIn(0f, 1f) else 0f
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(androidx.compose.ui.graphics.Color(0x52000000).copy(alpha = 0x52 / 255f * prog.value * (1f - dragFrac) * (1f - dragBack * 0.65f)))
+                    .clickable(interactionSource = rememberMutableInteraction(),
+                        indication = null) { requestClose() }
+            )
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .heightIn(max = this.maxHeight - 44.dp)
+                    .onSizeChanged { sheetH = it.height }
+                    .offset { androidx.compose.ui.unit.IntOffset(0, ((1f - prog.value) * sheetH + dragOffsetY).toInt()) }
+                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                    .background(if (c.dark) androidx.compose.ui.graphics.Color(0xFF292929) else c.bgBase)
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .pointerInput(sheetH) {
+                            detectVerticalDragGestures(
+                                onDragEnd = {
+                                    if (dragOffsetY > sheetH * 0.25f || dragOffsetY > 120.dp.toPx()) requestClose()
+                                    else {
+                                        val start = dragOffsetY
+                                        panelScope.launch {
+                                            androidx.compose.animation.core.animate(start, 0f,
+                                                animationSpec = androidx.compose.animation.core.tween(160)) { v, _ -> dragOffsetY = v }
+                                        }
+                                    }
+                                },
+                                onDragCancel = { dragOffsetY = 0f },
+                                onVerticalDrag = { _, dy ->
+                                    dragOffsetY = (dragOffsetY + dy).coerceAtLeast(0f)
+                                },
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(Strings.get("searchResult"), fontSize = 15.75.sp, lineHeight = 22.sp,
+                        fontWeight = FontWeight.SemiBold, color = c.labelPrimary)
+                    Box(
+                        Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 12.dp)
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(c.interactiveBgHover)
+                            .clickable(onClick = requestClose),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.foundation.Canvas(Modifier.size(18.dp)) {
+                            val stroke = 1.8.dp.toPx()
+                            val s = size.width
+                            drawLine(c.labelPrimary, androidx.compose.ui.geometry.Offset(5.2f/20f*s, 5.2f/20f*s),
+                                androidx.compose.ui.geometry.Offset(14.8f/20f*s, 14.8f/20f*s), strokeWidth = stroke,
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                            drawLine(c.labelPrimary, androidx.compose.ui.geometry.Offset(14.8f/20f*s, 5.2f/20f*s),
+                                androidx.compose.ui.geometry.Offset(5.2f/20f*s, 14.8f/20f*s), strokeWidth = stroke,
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                        }
+                    }
+                }
+                LazyColumn(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp)) {
+                    item { Spacer(Modifier.height(15.3.dp)) }
+                    itemsIndexed(sources) { i, source ->
+                        if (i > 0) Spacer(Modifier.height(33.7.dp))
+                        SourceItem(source, numbered = numbered,
+                            single = sources.size == 1)
+                    }
+                    item { Spacer(Modifier.height(27.dp)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberMutableInteraction(): androidx.compose.foundation.interaction.MutableInteractionSource =
+    remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+
+/** meta(logo+站名+日期+序号) + 标题 + 摘要 */
+@Composable
+private fun SourceItem(source: Source, numbered: Boolean, single: Boolean) {
+    val c = DsTheme.colors
+    val uriHandler = LocalUriHandler.current
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    Column(Modifier.fillMaxWidth().alpha(DsTheme.pressAlpha(pressed, 0.65f)).clickable(src, null) {
+        try {
+            uriHandler.openUri(source.url)
+        } catch (_: Exception) {}
+    }) {
+        Row(Modifier.fillMaxWidth().height(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            SiteLogo(18.dp, url = source.siteIcon, singleLayer = true)
+            Spacer(Modifier.width(10.36.dp))
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(source.siteName, fontSize = 13.sp, lineHeight = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.10.sp,
+                    color = c.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false))
+                val date = formatSourceDate(source.publishedAt)
+                if (date.isNotEmpty()) {
+                    Spacer(Modifier.width(10.36.dp))
+                    Text(date, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.10.sp, color = c.searchResultDate,
+                        maxLines = 1)
+                }
+            }
+            Spacer(Modifier.width(10.36.dp))
+            if (numbered) {
+                Box(
+                    Modifier
+                        .size(18.dp)
+                        .border(0.5.dp, c.borderL2, CircleShape)
+                        .background(c.interactiveBgHover, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(source.index.toString(), fontSize = 11.sp, lineHeight = 16.sp,
+                        color = c.searchResultNumber, fontFamily = DsTheme.monoFamily)
+                }
+            }
+        }
+        source.title?.let {
+            Text(it, fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium,
+                letterSpacing = 0.10.sp, color = c.labelPrimary,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 12.dp))
+        }
+        source.snippet?.let {
+            Text(it, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.10.sp, color = c.searchResultSnippet,
+                maxLines = if (single) 4 else 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 5.dp))
+        }
+    }
 }
