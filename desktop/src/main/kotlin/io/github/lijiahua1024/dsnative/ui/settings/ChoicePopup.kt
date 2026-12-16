@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import io.github.lijiahua1024.dsnative.theme.DsColors
 import io.github.lijiahua1024.dsnative.theme.DsTheme
 import io.github.lijiahua1024.dsnative.theme.Strings
+import io.github.lijiahua1024.dsnative.ui.handCursor
 import kotlinx.coroutines.launch
 
 @Composable
@@ -141,6 +142,7 @@ internal fun ChoicePopup(
                                     pressed -> DsTheme.pressTint(pressed, c.interactiveBgHover)
                                     else -> Color.Transparent
                                 })
+                                .handCursor()
                                 .clickable(interactionSource = src, indication = null) { next = id }
                                 .padding(horizontal = 18.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -164,6 +166,7 @@ internal fun ChoicePopup(
                     .clip(RoundedCornerShape(12.dp))
                     .background(if (confirmPressed) DsTheme.pressTint(confirmPressed, c.interactiveBgHoverAccent)
                         else Color.Transparent)
+                    .handCursor()
                     .clickable(interactionSource = confirmSrc, indication = null)
                     { dismissAnimated { onConfirm(next) } }, contentAlignment = Alignment.Center) {
                     Text(Strings.get("confirm"), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c.brandText)

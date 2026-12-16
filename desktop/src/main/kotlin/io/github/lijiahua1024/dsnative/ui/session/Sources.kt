@@ -44,6 +44,7 @@ import io.github.lijiahua1024.dsnative.data.Source
 import io.github.lijiahua1024.dsnative.theme.DsTheme
 import io.github.lijiahua1024.dsnative.theme.Strings
 import io.github.lijiahua1024.dsnative.theme.dsPainterResource as painterResource
+import io.github.lijiahua1024.dsnative.ui.handCursor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -591,6 +592,7 @@ fun SourcesSummary(sources: List<Source>, onClick: () -> Unit) {
             .background(c.bgBase)
             .border(0.5.dp, c.searchSummaryBorder, RoundedCornerShape(100.dp))
             .alpha(DsTheme.pressAlpha(pressed, 0.45f))
+            .handCursor()
             .clickable(interactionSource = src, indication = null, onClick = onClick)
             .padding(start = 14.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -811,6 +813,7 @@ fun SearchSourcesPanel(sources: List<Source>, numbered: Boolean, onClose: () -> 
                             .size(30.dp)
                             .clip(CircleShape)
                             .background(c.interactiveBgHover)
+                            .handCursor()
                             .clickable(onClick = requestClose),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -851,7 +854,7 @@ private fun SourceItem(source: Source, numbered: Boolean, single: Boolean) {
     val uriHandler = LocalUriHandler.current
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
-    Column(Modifier.fillMaxWidth().alpha(DsTheme.pressAlpha(pressed, 0.65f)).clickable(src, null) {
+    Column(Modifier.fillMaxWidth().alpha(DsTheme.pressAlpha(pressed, 0.65f)).handCursor().clickable(src, null) {
         try {
             uriHandler.openUri(source.url)
         } catch (_: Exception) {}

@@ -45,6 +45,7 @@ import io.github.lijiahua1024.dsnative.api.MODEL_WINDOW_TOKENS
 import io.github.lijiahua1024.dsnative.data.Message
 import io.github.lijiahua1024.dsnative.theme.LocalDsColors
 import io.github.lijiahua1024.dsnative.theme.Strings
+import io.github.lijiahua1024.dsnative.ui.handCursor
 import kotlinx.coroutines.launch
 import kotlin.math.min
 
@@ -115,6 +116,7 @@ fun UsageBillPanel(
                             .size(30.dp)
                             .clip(CircleShape)
                             .background(c.interactiveBgHover)
+                            .handCursor()
                             .clickable(onClick = requestClose),
                         contentAlignment = Alignment.Center,
                     ) {

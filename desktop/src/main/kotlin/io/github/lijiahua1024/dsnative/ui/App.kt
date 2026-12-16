@@ -63,11 +63,10 @@ fun App(settings: SettingsStore, chatStore: ChatStore) {
     DsTheme(colors, bodyFamily = bodyFamily, monoFamily = monoFamily) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
         val baseDensity = LocalDensity.current
-        val designDensity = if (constraints.maxWidth > 0 && constraints.maxHeight > 0) {
-            min(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()) / 360f
-        } else baseDensity.density
+        // 桌面不做安卓那种「短边/360dp」手机设计稿归一化：宽窗口上该系数会把 density 放大、
+        // 逻辑尺寸压成手机小屏。桌面沿用系统原生 density，仅叠加用户字号 fontScale。
         val contentFontScale = fontSizeSetting?.let { 1f + (it - 2) * 0.1f } ?: baseDensity.fontScale
-        val contentDensity = Density(designDensity, fontScale = contentFontScale)
+        val contentDensity = Density(baseDensity.density, fontScale = contentFontScale)
         androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides contentDensity) {
         
         

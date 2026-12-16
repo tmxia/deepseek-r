@@ -1,6 +1,7 @@
 package io.github.lijiahua1024.dsnative.desktop
 
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -8,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import io.github.lijiahua1024.dsnative.api.ApiBase
 import io.github.lijiahua1024.dsnative.api.ApiOrigin
 import io.github.lijiahua1024.dsnative.data.ChatStore
@@ -65,8 +68,10 @@ fun main() = application {
             exitApplication()
         },
         title = "dsnative",
-        state = rememberWindowState(),
+        state = rememberWindowState(size = DpSize(1280.dp, 800.dp)),
     ) {
+        // 桌面窗口最小尺寸，避免被拖成手机窄窗导致侧边栏/抽屉布局错乱。
+        LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(960, 600) }
         // 对齐 app Activity 回前台：窗口失焦（切走/最小化）标记 enteredBackground，重新获焦时
         // 恢复本地中断、可续写的流式回复；首启获焦未失焦不触发，等价 onCreate 不调 recover。
         var enteredBackground by remember { mutableStateOf(false) }

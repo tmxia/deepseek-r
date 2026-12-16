@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import io.github.lijiahua1024.dsnative.ui.backdropBlur
 import io.github.lijiahua1024.dsnative.ui.excludeFromDrawerGesture
+import io.github.lijiahua1024.dsnative.ui.handCursor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
@@ -249,6 +250,7 @@ fun AndroidSettings(
             Box(Modifier.fillMaxWidth().height(44.dp)) {
                 Box(
                     Modifier.align(Alignment.CenterStart).padding(start = 6.dp).size(48.dp)
+                        .handCursor()
                         .clickable(
                             interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                             indication = null,
@@ -791,6 +793,7 @@ private fun SettingsRow(
         .alpha(if (enabled) 1f else 0.5f)
         .clip(RoundedCornerShape(12.dp))
         .background(if (pressed && enabled) DsTheme.pressTint(pressed, c.interactiveBgHover) else Color.Transparent)
+        .handCursor()
         .combinedClickable(src, null, enabled = enabled, onClick = onClick, onLongClick = onLongClick)
         .padding(start = 16.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -870,6 +873,7 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
                     color = c.labelPrimary,
                     modifier = Modifier.clip(RoundedCornerShape(16.dp))
                         .border(1.dp, c.borderL2, RoundedCornerShape(16.dp))
+                        .handCursor()
                         .clickable(enabled = !loadingAvatar) {
                             scope.launch {
                                 loadingAvatar = true
@@ -893,6 +897,7 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
                         color = c.labelSecondary,
                         modifier = Modifier.clip(RoundedCornerShape(16.dp))
                             .border(1.dp, c.borderL2, RoundedCornerShape(16.dp))
+                            .handCursor()
                             .clickable(enabled = !loadingAvatar) { draftAvatar = null }
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                     )
@@ -923,7 +928,7 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 color = if (profileChanged && !loadingAvatar) c.brandPrimary else muted,
-                modifier = Modifier.clickable(enabled = profileChanged && !loadingAvatar) {
+                modifier = Modifier.handCursor().clickable(enabled = profileChanged && !loadingAvatar) {
                     val saved = io.github.lijiahua1024.dsnative.data.AccountProfile(draftName.trim(), draftAvatar)
                     if (settings.setAccountProfile(saved)) {
                         draftName = settings.accountProfile.value.username
@@ -964,7 +969,7 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
                         if (verifying) Strings.get("apiKeyVerifying") else Strings.get("confirm"),
                         fontSize = 16.sp,
                         color = if (value.isNotBlank() && !verifying) c.brandPrimary else muted,
-                        modifier = Modifier.clickable(enabled = value.isNotBlank() && !verifying) {
+                        modifier = Modifier.handCursor().clickable(enabled = value.isNotBlank() && !verifying) {
                             val trimmed = value.trim()
                             verifying = true
                             error = null
@@ -1123,6 +1128,7 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
             Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(if (testEnabled) DsTheme.pressTint(testPressed, c.interactiveBgHover) else Color.Transparent)
+                .handCursor()
                 .combinedClickable(testSrc, null, enabled = testEnabled) {
                     val key = apiKey ?: return@combinedClickable
                     testing = true; testError = null; testOkMs = null
@@ -1193,6 +1199,7 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
                     
                     Box(
                         Modifier.size(28.dp).alpha(if (refreshEnabled) 1f else 0.5f)
+                            .handCursor()
                             .clickable(enabled = refreshEnabled) { balanceNonce++ },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1542,6 +1549,7 @@ private fun ExportPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: 
             .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 16.dp)
             .height(48.dp).clip(RoundedCornerShape(28.dp))
             .background(if (canExport) c.brandText else c.interactiveBgHover)
+            .handCursor()
             .clickable(enabled = canExport) {
                 scope.launch {
                     busy = true
@@ -1591,6 +1599,7 @@ private fun ExportSelectRow(
     Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
         .clip(RoundedCornerShape(12.dp))
         .background(if (pressed) DsTheme.pressTint(pressed, c.interactiveBgHover) else Color.Transparent)
+        .handCursor()
         .combinedClickable(src, null, onClick = onClick)
         .padding(start = 16.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -1765,6 +1774,7 @@ private fun FontFamilyOptionRow(
             pressed -> DsTheme.pressTint(pressed, c.interactiveBgHover)
             else -> Color.Transparent
         })
+        .handCursor()
         .clickable(interactionSource = src, indication = null, onClick = onClick)
         .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2010,6 +2020,7 @@ private fun DsLogDialog(
                         .clip(RoundedCornerShape(22.dp))
                         .background(cancelBg)
                         .background(DsTheme.pressTint(copyPressed, c.interactiveBgHover))
+                        .handCursor()
                         .clickable(interactionSource = copySrc, indication = null) {
                             clipboard.setText(androidx.compose.ui.text.AnnotatedString(text))
                             DsToast.show(Strings.get("copied"))
@@ -2025,6 +2036,7 @@ private fun DsLogDialog(
                         .clip(RoundedCornerShape(22.dp))
                         .background(cancelBg)
                         .background(DsTheme.pressTint(closePressed, c.interactiveBgHover))
+                        .handCursor()
                         .clickable(interactionSource = closeSrc, indication = null, onClick = onDismiss),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2125,6 +2137,7 @@ private fun DsConfirmDialog(
                         .clip(RoundedCornerShape(24.dp))
                         .background(confirmFill)
                         .background(DsTheme.pressTint(confirmPressed, confirmOverlay))
+                        .handCursor()
                         .clickable(interactionSource = confirmSrc, indication = null) { dismissAnimated(onConfirm) },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2139,6 +2152,7 @@ private fun DsConfirmDialog(
                         .clip(RoundedCornerShape(24.dp))
                         .background(cancelBg)
                         .background(DsTheme.pressTint(cancelPressed, c.interactiveBgHover))
+                        .handCursor()
                         .clickable(interactionSource = cancelSrc, indication = null) { dismissAnimated() },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2278,6 +2292,7 @@ private fun MemoryDialog(onDismiss: () -> Unit) {
                 Box(
                     Modifier.clip(RoundedCornerShape(12.dp))
                         .background(if (addPressed) c.interactiveBgHover else Color.Transparent)
+                        .handCursor()
                         .clickable(interactionSource = addSrc, indication = null,
                             enabled = draft.isNotBlank()) {
                             memoryStore.add(draft)
@@ -2306,6 +2321,7 @@ private fun MemoryDialog(onDismiss: () -> Unit) {
                                 Modifier.fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(if (rowPressed) DsTheme.pressTint(rowPressed, c.interactiveBgHover) else rowBg)
+                                    .handCursor()
                                     .combinedClickable(rowSrc, null) { editingId = item.id }
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                             ) {
@@ -2326,6 +2342,7 @@ private fun MemoryDialog(onDismiss: () -> Unit) {
                     Box(
                         Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
                             .background(DsTheme.pressTint(clearPressed, c.interactiveBgHoverDanger))
+                            .handCursor()
                             .clickable(interactionSource = clearSrc, indication = null) { memoryStore.clear() },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -2338,6 +2355,7 @@ private fun MemoryDialog(onDismiss: () -> Unit) {
                     Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
                         .background(cancelBg)
                         .background(DsTheme.pressTint(closePressed, c.interactiveBgHover))
+                        .handCursor()
                         .clickable(interactionSource = closeSrc, indication = null, onClick = onDismiss),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2469,6 +2487,7 @@ private fun MemoryRoleEditorDialog(
                 Box(
                     Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
                         .background(DsTheme.pressTint(delPressed, c.interactiveBgHoverDanger))
+                        .handCursor()
                         .clickable(interactionSource = delSrc, indication = null, onClick = onDelete),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2479,6 +2498,7 @@ private fun MemoryRoleEditorDialog(
                 Box(
                     Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
                         .background(if (savePressed) c.buttonPrimaryHover else c.buttonPrimaryFill)
+                        .handCursor()
                         .clickable(interactionSource = saveSrc, indication = null) {
                             onSave(text, selected.toList())
                         },
@@ -2502,6 +2522,7 @@ private fun MemoryRoleCheckRow(
         Modifier.fillMaxWidth().height(48.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(if (checked) c.interactiveBgHover else Color.Transparent)
+            .handCursor()
             .clickable(
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                 indication = null,
@@ -2572,6 +2593,7 @@ private fun RoleManageDialog(settings: SettingsStore, onDismiss: () -> Unit) {
                 Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(if (defaultPressed) DsTheme.pressTint(defaultPressed, c.interactiveBgHover) else rowBg)
+                    .handCursor()
                     .clickable(interactionSource = defaultSrc, indication = null) { showDefaultPicker = true }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2605,6 +2627,7 @@ private fun RoleManageDialog(settings: SettingsStore, onDismiss: () -> Unit) {
                             Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(if (rowPressed) DsTheme.pressTint(rowPressed, c.interactiveBgHover) else rowBg)
+                                .handCursor()
                                 .combinedClickable(rowSrc, null) {
                                     editing = role
                                     showEditor = true
@@ -2630,6 +2653,7 @@ private fun RoleManageDialog(settings: SettingsStore, onDismiss: () -> Unit) {
                 Box(
                     Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
                         .background(if (newPressed) c.buttonPrimaryHover else c.buttonPrimaryFill)
+                        .handCursor()
                         .clickable(interactionSource = newSrc, indication = null) {
                             editing = null
                             showEditor = true
@@ -2644,6 +2668,7 @@ private fun RoleManageDialog(settings: SettingsStore, onDismiss: () -> Unit) {
                     Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
                         .background(cancelBg)
                         .background(DsTheme.pressTint(closePressed, c.interactiveBgHover))
+                        .handCursor()
                         .clickable(interactionSource = closeSrc, indication = null, onClick = onDismiss),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2788,6 +2813,7 @@ private fun RoleEditDialog(
                     Box(
                         Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
                             .background(DsTheme.pressTint(delPressed, c.interactiveBgHoverDanger))
+                            .handCursor()
                             .clickable(interactionSource = delSrc, indication = null, onClick = onDelete),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -2803,6 +2829,7 @@ private fun RoleEditDialog(
                             savePressed -> c.buttonPrimaryHover
                             else -> c.buttonPrimaryFill
                         })
+                        .handCursor()
                         .clickable(interactionSource = saveSrc, indication = null, enabled = name.isNotBlank()) {
                             onSave(name, directive)
                         },

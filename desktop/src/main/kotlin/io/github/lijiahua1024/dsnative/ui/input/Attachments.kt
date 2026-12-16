@@ -81,6 +81,7 @@ import io.github.lijiahua1024.dsnative.theme.softShadow
 import io.github.lijiahua1024.dsnative.ui.DrawerGestureBlocker
 import io.github.lijiahua1024.dsnative.ui.TwoPhaseSpec
 import io.github.lijiahua1024.dsnative.ui.excludeFromDrawerGesture
+import io.github.lijiahua1024.dsnative.ui.handCursor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -507,7 +508,7 @@ private fun FileSourceRow(icon: String, label: String, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     Row(
-        Modifier.fillMaxWidth().height(52.dp).clickable(src, null, onClick = onClick)
+        Modifier.fillMaxWidth().height(52.dp).handCursor().clickable(src, null, onClick = onClick)
             .background(DsTheme.pressTint(pressed, c.interactiveBgHover))
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -531,6 +532,7 @@ private fun AttachmentAction(modifier: Modifier, icon: String, label: String, on
     Column(
         modifier.height(84.dp).clip(RoundedCornerShape(18.dp))
             .background(tileBg)
+            .handCursor()
             .clickable(src, null, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -587,6 +589,7 @@ fun DraftAttachmentsRow(
                             .clip(RoundedCornerShape(16.dp))
                             .background(c.bgSkeleton)
                             .border(1.dp, c.borderL2, RoundedCornerShape(16.dp))
+                            .handCursor()
                             .combinedClickable(
                                 indication = null,
                                 interactionSource = remember { MutableInteractionSource() },
@@ -615,6 +618,7 @@ fun DraftAttachmentsRow(
                         Box(
                             Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp)
                                 .size(16.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))
+                                .handCursor()
                                 .clickable { onRemove(item) },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -638,6 +642,7 @@ fun DraftAttachmentsRow(
                         Row(
                             Modifier.height(32.dp)
                                 .border(1.dp, c.borderL2, RoundedCornerShape(10.dp))
+                                .handCursor()
                                 .clickable(enabled = canSend) { onSuggestion(Strings.get(key)) }
                                 .padding(horizontal = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -915,6 +920,7 @@ private fun PreviewContent(
                         Row(
                             Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
                                 .background(Color(0xFF20242B))
+                                .handCursor()
                                 .clickable(enabled = !downloading) {
                                     downloading = true
                                     downloadStatus = null
@@ -975,6 +981,7 @@ private fun CropEditorOverlay(
                 Row(
                     Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
                         .background(Color(0xFF20242B))
+                        .handCursor()
                         .clickable(enabled = !saving) { onCropChange(NormalizedCrop()) }
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -986,6 +993,7 @@ private fun CropEditorOverlay(
             Row(
                 Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
                     .background(Color(0xFF20242B))
+                    .handCursor()
                     .clickable(enabled = !saving) { onCropChange(crop.rotated90Ccw()) }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1133,6 +1141,7 @@ private fun CropEditorOverlay(
             Box(
                 Modifier.size(44.dp).clip(CircleShape)
                     .background(Color(0xFF20242B))
+                    .handCursor()
                     .clickable(enabled = !saving, onClick = onCancel),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1142,6 +1151,7 @@ private fun CropEditorOverlay(
             Button(
                 onClick = onConfirm,
                 enabled = !saving && previewBmp != null,
+                modifier = Modifier.handCursor(),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = c.brandPrimary,
                     contentColor = Color.White,

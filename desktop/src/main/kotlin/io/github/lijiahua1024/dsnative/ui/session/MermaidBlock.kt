@@ -49,6 +49,7 @@ import androidx.compose.ui.window.DialogProperties
 import io.github.lijiahua1024.dsnative.theme.DsColors
 import io.github.lijiahua1024.dsnative.theme.DsTheme
 import io.github.lijiahua1024.dsnative.theme.Strings
+import io.github.lijiahua1024.dsnative.ui.handCursor
 import io.github.lijiahua1024.dsnative.theme.dsPainterResource
 import io.github.lijiahua1024.dsnative.ui.excludeFromDrawerGesture
 import kotlinx.coroutines.Dispatchers
@@ -167,7 +168,7 @@ fun MermaidCodeBlock(
             if (tab == 0 && measuredLayout != null) {
                 IconButton(
                     onClick = { exportDiagramToGallery() },
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier.handCursor().size(34.dp),
                 ) {
                     Icon(
                         painter = dsPainterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_download),
@@ -178,7 +179,7 @@ fun MermaidCodeBlock(
                 }
                 IconButton(
                     onClick = { openFullscreen() },
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier.handCursor().size(34.dp),
                 ) {
                     Icon(
                         painter = dsPainterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_fullscreen),
@@ -193,7 +194,7 @@ fun MermaidCodeBlock(
                         clipboard.setText(AnnotatedString(literal))
                         DsToast.show(Strings.get("copied"))
                     },
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier.handCursor().size(34.dp),
                 ) {
                     Icon(
                         painter = dsPainterResource(io.github.lijiahua1024.dsnative.R.drawable.ic_copy),
@@ -244,6 +245,7 @@ fun MermaidCodeBlock(
                                 Canvas(
                                     Modifier
                                         .size(drawW, drawH)
+                                        .handCursor()
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null,
@@ -274,6 +276,7 @@ fun MermaidCodeBlock(
                                 Canvas(
                                     Modifier
                                         .size(drawW, drawH)
+                                        .handCursor()
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null,
@@ -312,6 +315,7 @@ private fun MermaidSegTab(
         Modifier
             .clip(RoundedCornerShape(7.dp))
             .background(if (selected) activeBg else Color.Transparent)
+            .handCursor()
             .clickable(onClick = onClick)
             .padding(horizontal = 13.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
@@ -436,6 +440,7 @@ internal fun MermaidFullscreenPage(
                     .padding(end = 16.dp, bottom = 58.dp)
                     .clip(RoundedCornerShape(22.dp))
                     .background(Color(0xFF303031))
+                    .handCursor()
                     .clickable(onClick = { exportToGallery() })
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,

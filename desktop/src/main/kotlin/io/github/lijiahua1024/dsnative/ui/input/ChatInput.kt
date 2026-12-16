@@ -48,6 +48,7 @@ import io.github.lijiahua1024.dsnative.data.SettingsStore
 import io.github.lijiahua1024.dsnative.theme.DsTheme
 import io.github.lijiahua1024.dsnative.theme.Strings
 import io.github.lijiahua1024.dsnative.theme.softShadow
+import io.github.lijiahua1024.dsnative.ui.handCursor
 import io.github.lijiahua1024.dsnative.shared.platform.FileDialogs
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -318,6 +319,7 @@ fun ChatInput(
                         .background(if (c.dark) Color(0xFF3E3E3E) else Color(0xFFE9E9E9), CircleShape)
                         .background(DsTheme.pressTint(closePressed, if (c.dark) Color(0xFF525252) else Color(0xFFDCDCDC)), CircleShape)
                         .semantics { contentDescription = Strings.get("discard") }
+                        .handCursor()
                         .clickable(closeSrc, indication = null) { cancelEdit() },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -511,6 +513,7 @@ fun ChatInput(
             val attPressed by attSrc.collectIsPressedAsState()
             Box(
                 Modifier.align(Alignment.CenterVertically).size(32.dp)
+                    .handCursor()
                     .clickable(attSrc, null) {
                         if (!showAttachments) {
                             runCatching {
@@ -558,6 +561,7 @@ fun ChatInput(
                 }
                 Box(
                     Modifier.align(Alignment.CenterVertically).size(32.dp, 32.dp)
+                        .handCursor()
                         .clickable(voiceSrc, null) {
                             VoiceInput.cancel()
                             VoiceInput.enabled.value = !VoiceInput.enabled.value
@@ -588,6 +592,7 @@ fun ChatInput(
             } else if (!editing) {
                 Box(
                     Modifier.align(Alignment.CenterVertically).size(32.dp, 32.dp)
+                        .handCursor()
                         .clickable(voiceSrc, null) {
                             VoiceInput.cancel()
                             VoiceInput.enabled.value = !VoiceInput.enabled.value
@@ -611,6 +616,7 @@ fun ChatInput(
                     Box(
                         Modifier.size(27.dp).clip(CircleShape)
                             .background(c.buttonPrimaryFill)
+                            .handCursor()
                             .clickable {
                                 when {
                                     isStreaming -> chatStore.stopReply(activeId!!)
@@ -687,6 +693,7 @@ internal fun TogglePill(label: String, on: Boolean, onClick: () -> Unit, icon: S
             .clip(pillShape)
             .background(bg)
             .border(1.dp, if (on) c.buttonGhostActiveBorder else c.borderL2, pillShape)
+            .handCursor()
             .toggleable(
                 value = on,
                 interactionSource = src,

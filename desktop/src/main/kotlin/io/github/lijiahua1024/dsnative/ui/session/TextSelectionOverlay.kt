@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import io.github.lijiahua1024.dsnative.R
 import io.github.lijiahua1024.dsnative.theme.DsTheme
 import io.github.lijiahua1024.dsnative.theme.Strings
+import io.github.lijiahua1024.dsnative.ui.handCursor
 import io.github.lijiahua1024.dsnative.theme.dsPainterResource as painterResource
 import kotlinx.coroutines.launch
 
@@ -133,6 +134,7 @@ fun TextSelectionOverlay(
                 Modifier.size(40.dp)
                     .clip(CircleShape)
                     .semantics { contentDescription = Strings.get("close") }
+                    .handCursor()
                     .clickable { closeAnimated() },
                 contentAlignment = Alignment.Center,
             ) {
@@ -157,6 +159,7 @@ fun TextSelectionOverlay(
                         .clip(RoundedCornerShape(16.dp))
                         .background(c.bgLayer2)
                         .border(0.8.dp, c.borderL2, RoundedCornerShape(16.dp))
+                        .handCursor()
                         .clickable {
                             value = value.copy(selection = TextRange(0, text.length))
                         }
@@ -183,6 +186,7 @@ fun TextSelectionOverlay(
                 Modifier.height(32.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(c.buttonPrimaryFill)
+                    .handCursor()
                     .clickable {
                         val copied = resolveSelectedCopySlice(text, value.selection.start, value.selection.end)
                         clipboard.setText(AnnotatedString(copied))

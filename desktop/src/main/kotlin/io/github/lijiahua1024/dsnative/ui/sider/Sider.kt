@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import io.github.lijiahua1024.dsnative.theme.dsPainterResource as painterResource
+import io.github.lijiahua1024.dsnative.ui.handCursor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -176,6 +177,7 @@ fun Sider(
                 Box(
                     Modifier.size(34.dp)
                         .clip(androidx.compose.foundation.shape.CircleShape)
+                        .handCursor()
                         .clickable(onClick = onCollapseWide),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -193,6 +195,7 @@ fun Sider(
                     .height(42.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(if (c.dark) Color(0xFF292929) else Color(0xFFF3F3F4))
+                    .handCursor()
                     .clickable {
                         if (!chatStore.tryStartNewChat()) {
                             io.github.lijiahua1024.dsnative.ui.session.DsToast.show(
@@ -230,6 +233,7 @@ fun Sider(
                 Box(Modifier.size(36.dp)
                         .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(DsTheme.pressTint(closePressed, c.interactiveBgHover), androidx.compose.foundation.shape.CircleShape)
+                        .handCursor()
                         .clickable(closeSrc, indication = null) { selectionMode = false; selected = emptySet() },
                     contentAlignment = Alignment.Center) {
                     Icon(painterResource(R.drawable.ic_close), Strings.get("close"), tint = c.labelPrimary,
@@ -357,7 +361,7 @@ fun Sider(
                             modifier = Modifier.weight(1f))
                         if (gi == 0 && !selectionMode) {
                             Box(
-                                Modifier.offset(x = 5.dp).size(32.dp).combinedClickable(
+                                Modifier.offset(x = 5.dp).size(32.dp).handCursor().combinedClickable(
                                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                                     indication = null,
                                     onClick = {
@@ -470,6 +474,7 @@ fun Sider(
             val profilePressed by profilePress.collectIsPressedAsState()
             Row(Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(12.dp))
                     .background(DsTheme.pressTint(profilePressed, c.bgSkeleton))
+                    .handCursor()
                     .clickable(interactionSource = profilePress, indication = null, onClick = onNavigateSettings),
                 verticalAlignment = Alignment.CenterVertically) {
                 io.github.lijiahua1024.dsnative.ui.settings.ProfileAvatarView(
@@ -671,6 +676,7 @@ private fun DsModalButton(text: String, variant: DsBtn, onClick: () -> Unit) {
         .then(if (variant == DsBtn.Outlined)
             Modifier.border(1.dp, c.borderL2, RoundedCornerShape(16.dp)) else Modifier)
         .padding(horizontal = 14.dp, vertical = 7.dp)
+        .handCursor()
         .clickable(interactionSource = pressSrc, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center) {
         Text(text, fontSize = 14.sp, lineHeight = 22.sp,
@@ -792,7 +798,7 @@ private fun SearchSessionRow(
         Modifier
             .fillMaxWidth()
             .clip(SiderRowShape)
-            .padding(horizontal = 6.dp, vertical = 12.dp).clickable(onClick = onClick),
+            .padding(horizontal = 6.dp, vertical = 12.dp).handCursor().clickable(onClick = onClick),
         verticalAlignment = Alignment.Top,
     ) {
         Icon(
@@ -887,6 +893,7 @@ private fun SiderRow(s: SessionSummary, active: Boolean, selectionMode: Boolean,
                         else -> Color.Transparent
                     }
             )
+            .handCursor()
             .combinedClickable(pressSrc, null, onClick = onClick, onLongClick = onLongClick)
             .padding(start = 20.62.dp, end = 20.62.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -945,7 +952,8 @@ private fun SiderRow(s: SessionSummary, active: Boolean, selectionMode: Boolean,
             Modifier
                 .width(44.8f.dp)
                 .height(44.8f.dp)
-                .graphicsLayer { alpha = if (isBtnVisible) 1f else 0f } 
+                .graphicsLayer { alpha = if (isBtnVisible) 1f else 0f }
+                .handCursor()
                 .clickable(
                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                     indication = null,
@@ -1035,6 +1043,7 @@ private fun SiderMenuOption(icon: String, label: String, color: androidx.compose
     Row(
         Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(8.dp))
             .background(DsTheme.pressTint(optPressed, c.bgSkeleton))
+            .handCursor()
             .clickable(optSrc, indication = null, onClick = onSelect)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

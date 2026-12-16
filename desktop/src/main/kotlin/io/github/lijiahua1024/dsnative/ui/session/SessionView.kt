@@ -70,6 +70,7 @@ import io.github.lijiahua1024.dsnative.data.visibleMessageIds
 import io.github.lijiahua1024.dsnative.theme.DsTheme
 import io.github.lijiahua1024.dsnative.theme.Strings
 import io.github.lijiahua1024.dsnative.theme.softShadow
+import io.github.lijiahua1024.dsnative.ui.handCursor
 import io.github.lijiahua1024.dsnative.ui.input.ChatInput
 import io.github.lijiahua1024.dsnative.ui.input.VoiceInput
 import io.github.lijiahua1024.dsnative.ui.input.VoiceOverlay
@@ -274,7 +275,22 @@ fun SessionView(
     }
     Box(Modifier.weight(1f).fillMaxWidth()
         .onKeyEvent { e ->
-            if (e.type == KeyEventType.KeyDown && e.key == Key.Escape) closeTopOverlay() else false
+            if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+            if (e.key == Key.Escape) return@onKeyEvent closeTopOverlay()
+            val modifier = e.isCtrlPressed || e.isMetaPressed
+            if (!modifier) return@onKeyEvent false
+            when (e.key) {
+                // Ctrl/Cmd+Enter：流式中停止当前回复，否则发送当前草稿。
+                Key.Enter -> {
+                    val id = activeId
+                    if (id != null && streaming.contains(id)) chatStore.stopReply(id)
+                    else chatStore.sendMessage(activeId)
+                    true
+                }
+                // Ctrl/Cmd+N：新建会话。
+                Key.N -> { chatStore.tryStartNewChat(); true }
+                else -> false
+            }
         }) {
     CompositionLocalProvider(
         LocalOpenSources provides { sourcesPanel = it },
@@ -289,7 +305,7 @@ fun SessionView(
             verticalAlignment = Alignment.CenterVertically) {
             if (showMenuButton) {
                 Box(
-                    Modifier.size(48.dp).clickable(
+                    Modifier.size(48.dp).handCursor().clickable(
                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                         indication = null,
                         onClick = onOpenDrawer,
@@ -312,7 +328,7 @@ fun SessionView(
             val readStatus by io.github.lijiahua1024.dsnative.data.ReadAloud.status.collectAsState()
             val reading = readStatus != io.github.lijiahua1024.dsnative.data.ReadAloud.Status.IDLE
             Box(
-                Modifier.size(width = 40.dp, height = 44.dp).toggleable(
+                Modifier.size(width = 40.dp, height = 44.dp).handCursor().toggleable(
                     value = autoRead,
                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                     indication = null,
@@ -331,7 +347,7 @@ fun SessionView(
             }
             Spacer(Modifier.width(4.dp))
             Box(
-                Modifier.size(width = 40.dp, height = 44.dp).clickable(
+                Modifier.size(width = 40.dp, height = 44.dp).handCursor().clickable(
                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                     indication = null,
                     onClick = {
@@ -583,6 +599,7 @@ fun SessionView(
                 val jSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Box(
                     Modifier.size(44.dp)
+                        .handCursor()
                         .clickable(jSrc, null) {
                             scope.launch {
                                 // 列表只挂载 shown，末条下标直接取当前条目总数，避免全量下标越界。
@@ -637,6 +654,7 @@ fun SessionView(
                 val pillSpinning = lastAssistant?.status == ReplyStatus.STREAMING
                 Box(
                     Modifier.size(44.dp)
+                        .handCursor()
                         .clickable(pSrc, indication = null) { pillToggle?.invoke() },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1162,7 +1180,7 @@ fun BranchSwitcher(
         verticalAlignment = Alignment.CenterVertically) {
         IconButton(enabled = index > 0,
             onClick = { onBeforeSwitch(); chatStore.selectVersion(sessionId, siblingIds[index - 1]) },
-            modifier = Modifier.size(28.dp)) {
+            modifier = Modifier.handCursor().size(28.dp)) {
             Icon(painterResource(R.drawable.ic_chevron_right), null,
                 tint = if (index > 0) activeColor else disabledColor,
                 modifier = Modifier.size(13.dp).rotate(180f)
@@ -1177,7 +1195,7 @@ fun BranchSwitcher(
         }
         IconButton(enabled = index < siblingIds.size - 1,
             onClick = { onBeforeSwitch(); chatStore.selectVersion(sessionId, siblingIds[index + 1]) },
-            modifier = Modifier.size(28.dp)) {
+            modifier = Modifier.handCursor().size(28.dp)) {
             Icon(painterResource(R.drawable.ic_chevron_right), null,
                 tint = if (index < siblingIds.size - 1) activeColor else disabledColor,
                 modifier = Modifier.size(13.dp)
@@ -1304,6 +1322,7 @@ fun UserBubble(
                                     .align(Alignment.TopEnd)
                                     .padding(end = 10.dp, top = 2.dp)
                                     .size(34.dp)
+                                    .handCursor()
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null,
@@ -1332,6 +1351,7 @@ fun UserBubble(
                                     .shadow(1.5.dp, androidx.compose.foundation.shape.RoundedCornerShape(50))
                                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
                                     .background(c.buttonElevatedFill)
+                                    .handCursor()
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null,
@@ -1427,6 +1447,7 @@ private fun MessageFileView(
             .background(c.markdownPlaceholder)
             .border(1.dp, if (uploadError != null) c.stateErrorPrimary else c.borderL2,
                 RoundedCornerShape(16.dp))
+            .handCursor()
             .combinedClickable(
                 indication = null,
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
@@ -1455,6 +1476,7 @@ private fun MessageFileView(
                 }
             } else if (uploadError != null) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f))
+                        .handCursor()
                         .clickable { chatStore.retryUpload(sessionId, uploadError.id) },
                     contentAlignment = Alignment.Center) {
                     Icon(painterResource(R.drawable.ic_refresh), null, tint = Color.White,
@@ -1469,6 +1491,7 @@ private fun MessageFileView(
             .border(1.dp, if (uploadError != null) c.stateErrorPrimary else c.borderL2,
                 RoundedCornerShape(16.dp))
             .background(c.inputMajor)
+            .handCursor()
             .combinedClickable(
                 indication = null,
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
@@ -1522,6 +1545,7 @@ private fun MenuOption(label: String, icon: String, tint: Color, onClick: () -> 
             .height(40.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(bgColor) // 极淡背景色
+            .handCursor()
             .clickable(
                 interactionSource = interactionSource,
                 indication = null, // 关水波纹
@@ -1697,7 +1721,7 @@ fun AssistantView(
                             }
                         }
                     }, fontSize = 14.sp, lineHeight = 22.sp, color = c.stateErrorPrimary,
-                        modifier = Modifier.clickable(action != null) {
+                        modifier = Modifier.handCursor().clickable(action != null) {
                             if (msg.error?.status == 402) {
                                 uriHandler.openUri("https://platform.deepseek.com/top_up")
                             } else onOpenSettings()
@@ -1711,14 +1735,14 @@ fun AssistantView(
                         clipboard.setText(androidx.compose.ui.text.AnnotatedString(
                             msg.error?.let { errorText(it) } ?: Strings.get("unknownError")))
                         DsToast.show(Strings.get("copied"))
-                    }, modifier = Modifier.size(32.dp)) {
+                    }, modifier = Modifier.handCursor().size(32.dp)) {
                         Icon(painterResource(R.drawable.ic_copy), Strings.get("copy"), tint = c.labelTertiary, modifier = Modifier.size(17.dp))
                     }
                     Spacer(Modifier.weight(1f))
                 IconButton({
                     if (chatStore.canContinueReply(msg)) chatStore.continueReply(sessionId, msg.id)
                     else chatStore.regenerateReply(sessionId, msg.id)
-                }, modifier = Modifier.size(32.dp)) {
+                }, modifier = Modifier.handCursor().size(32.dp)) {
                         Icon(painterResource(R.drawable.ic_refresh), null, tint = c.labelTertiary, modifier = Modifier.size(17.dp))
                     }
                 }
@@ -1736,14 +1760,14 @@ fun AssistantView(
                     val txt = formattedAssistantCopyText(msg)
                     clipboard.setText(androidx.compose.ui.text.AnnotatedString(txt))
                     DsToast.show(Strings.get("copied"))
-                }, modifier = Modifier.size(32.dp)) {
+                }, modifier = Modifier.handCursor().size(32.dp)) {
                     Icon(painterResource(R.drawable.ic_copy), Strings.get("copy"), tint = c.labelTertiary, modifier = Modifier.size(17.dp))
                 }
                 val liked = msg.reaction == "like"
                 val disliked = msg.reaction == "dislike"
                 IconButton(
                     onClick = { chatStore.setReplyReaction(sessionId, msg.id, if (liked) null else "like") },
-                    modifier = Modifier.size(32.dp).semantics {
+                    modifier = Modifier.handCursor().size(32.dp).semantics {
                         contentDescription = Strings.get("like")
                     },
                 ) {
@@ -1759,7 +1783,7 @@ fun AssistantView(
                         if (disliked) chatStore.setReplyReaction(sessionId, msg.id, null)
                         else onFeedback(msg, FeedbackSheetVariant.FEEDBACK)
                     },
-                    modifier = Modifier.size(32.dp).semantics {
+                    modifier = Modifier.handCursor().size(32.dp).semantics {
                         contentDescription = Strings.get("dislike")
                     },
                 ) {
@@ -1785,7 +1809,7 @@ fun AssistantView(
                             { key -> DsToast.show(Strings.get(key)) },
                             { /* 桌面无 AudioManager 音量查询，低音量提示随 #619 朗读专项接入 */ },
                         )
-                    }, modifier = Modifier.size(32.dp)) {
+                    }, modifier = Modifier.handCursor().size(32.dp)) {
                         if (reading) {
                             ReadingBars(readStatus ==
                                 io.github.lijiahua1024.dsnative.data.ReadAloud.Status.PLAYING)
@@ -1797,21 +1821,21 @@ fun AssistantView(
                 }
                 IconButton(
                     onClick = onShare,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.handCursor().size(32.dp),
                 ) {
                     Icon(painterResource(R.drawable.ic_share), Strings.get("share"), tint = iconTint, modifier = Modifier.size(17.dp))
                 }
                 IconButton(
                     onClick = { onOpenBill(msg) },
                     enabled = msg.usage != null,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.handCursor().size(32.dp),
                 ) {
                     Icon(painterResource(R.drawable.ic_usage_outline_20), Strings.get("usageTitle"),
                         tint = if (msg.usage != null) iconTint else iconTint.copy(alpha = 0.4f),
                         modifier = Modifier.size(17.dp))
                 }
                 Spacer(Modifier.weight(1f))
-                IconButton({ chatStore.regenerateReply(sessionId, msg.id) }, modifier = Modifier.size(32.dp)) {
+                IconButton({ chatStore.regenerateReply(sessionId, msg.id) }, modifier = Modifier.handCursor().size(32.dp)) {
                     Icon(painterResource(R.drawable.ic_refresh), Strings.get("regenerate"), tint = iconTint, modifier = Modifier.size(17.dp))
                 }
                 }
@@ -1826,6 +1850,7 @@ fun AssistantView(
                             .clip(RoundedCornerShape(50))
                             .border(1.dp, c.borderL2, RoundedCornerShape(50))
                             .alpha(DsTheme.pressAlpha(contPressed, 0.45f))
+                            .handCursor()
                             .clickable(interactionSource = contSrc, indication = null) {
                                 chatStore.continueReply(sessionId, msg.id)
                             }
@@ -2292,6 +2317,7 @@ private fun LoadEarlierRow(remaining: Int, onLoad: () -> Unit) {
         Box(
             Modifier
                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                .handCursor()
                 .clickable(src, indication = null) { onLoad() }
                 .padding(horizontal = 12.dp, vertical = 7.dp),
         ) {

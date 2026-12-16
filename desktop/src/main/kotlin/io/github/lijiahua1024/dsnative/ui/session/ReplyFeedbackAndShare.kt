@@ -48,6 +48,7 @@ import io.github.lijiahua1024.dsnative.theme.DsColors
 import io.github.lijiahua1024.dsnative.theme.DsTheme
 import io.github.lijiahua1024.dsnative.theme.Strings
 import io.github.lijiahua1024.dsnative.ui.DrawerGestureBlocker
+import io.github.lijiahua1024.dsnative.ui.handCursor
 import io.github.lijiahua1024.dsnative.data.replyText
 import io.github.lijiahua1024.dsnative.shared.platform.Platform
 import io.github.lijiahua1024.dsnative.ui.input.saveImageToGallery
@@ -519,6 +520,7 @@ fun MessageShareOverlay(
                             if (pressed) DsTheme.pressTint(pressed, c.interactiveBgHover)
                             else Color.Transparent,
                         )
+                        .handCursor()
                         .combinedClickable(pressSrc, null) {
                             selectedIds = if (checked) selectedIds - msg.id else selectedIds + msg.id
                         },
@@ -716,6 +718,7 @@ private fun ShareActionItem(
     Column(
         Modifier
             .clip(RoundedCornerShape(10.dp))
+            .handCursor()
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

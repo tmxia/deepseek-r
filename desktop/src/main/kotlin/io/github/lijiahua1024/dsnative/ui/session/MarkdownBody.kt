@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.rotate
 
 import io.github.lijiahua1024.dsnative.ui.excludeFromDrawerGesture
+import io.github.lijiahua1024.dsnative.ui.handCursor
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -1588,7 +1589,7 @@ private fun FullscreenIconButton(
     desc: String,
 ) {
     Box(
-        Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onClick),
+        Modifier.size(34.dp).clip(CircleShape).handCursor().clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.material3.Icon(
@@ -1612,6 +1613,7 @@ private fun FullscreenTopBar(
         Box(
             Modifier.size(34.dp).clip(CircleShape)
                 .background(if (c.dark) c.borderL2 else Color(0xFFF0F0F0))
+                .handCursor()
                 .clickable(onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
@@ -1753,6 +1755,7 @@ private fun CodeFoldToggleButton(
             .shadow(1.5.dp, androidx.compose.foundation.shape.RoundedCornerShape(50))
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
             .background(c.buttonElevatedFill)
+            .handCursor()
             .clickable(onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 1.dp),
         contentAlignment = Alignment.Center,
