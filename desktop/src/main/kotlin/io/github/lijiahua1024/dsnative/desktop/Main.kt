@@ -48,7 +48,11 @@ fun main() = application {
     // ReadAloud.init / MMKV / Platform.attachContext 为 android 句柄初始化，桌面占位空实现兜底。
 
     Window(
-        onCloseRequest = ::exitApplication,
+        onCloseRequest = {
+            // 对齐 app onStop：关闭前同步兜底落盘，异步 persist 来不及完成时结束态与流式渐进内容不丢。
+            chatStore.persistAllBlocking()
+            exitApplication()
+        },
         title = "dsnative",
         state = rememberWindowState(),
     ) {
