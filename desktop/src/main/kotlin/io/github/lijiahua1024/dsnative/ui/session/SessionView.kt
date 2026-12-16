@@ -29,6 +29,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
@@ -255,7 +256,26 @@ fun SessionView(
     
     
     
-    Box(Modifier.weight(1f).fillMaxWidth()) {
+    // Esc 键等价 app BackHandler：按覆盖优先级从最顶层浮层起逐级关闭，无浮层时不消费键事件。
+    val closeTopOverlay: () -> Boolean = {
+        when {
+            fullscreen != null -> { fullscreen = null; true }
+            selectTextTarget != null -> { selectTextTarget = null; true }
+            shareSession != null -> { shareSession = null; true }
+            feedbackTarget != null -> { feedbackTarget = null; true }
+            previewRequest != null -> { previewRequest = null; true }
+            sourcesPanel != null -> { sourcesPanel = null; true }
+            billPanel != null -> { billPanel = null; true }
+            assistantMenu != null -> { assistantMenu = null; true }
+            bubbleMenu != null -> { bubbleMenu = null; true }
+            editTarget != null -> { exitEdit(); true }
+            else -> false
+        }
+    }
+    Box(Modifier.weight(1f).fillMaxWidth()
+        .onKeyEvent { e ->
+            if (e.type == KeyEventType.KeyDown && e.key == Key.Escape) closeTopOverlay() else false
+        }) {
     CompositionLocalProvider(
         LocalOpenSources provides { sourcesPanel = it },
         LocalFullscreenHost provides { fullscreen = it },
