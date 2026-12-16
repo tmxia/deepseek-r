@@ -8,6 +8,13 @@ plugins {
     kotlin("plugin.serialization")
 }
 
+compose.resources {
+    // shared 为 library，app 需跨模块引用生成的资源访问器，故开放可见性并固定包名。
+    publicResClass = true
+    packageOfResClass = "io.github.lijiahua1024.dsnative.res"
+    generateResClass = always
+}
+
 android {
     namespace = "io.github.lijiahua1024.dsnative.shared"
     compileSdk = 35
@@ -37,6 +44,7 @@ kotlin {
             implementation(compose.foundation)
             implementation(compose.material3)
             implementation(compose.animation)
+            implementation(compose.components.resources)
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
             implementation("org.commonmark:commonmark:0.24.0")
