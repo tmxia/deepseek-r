@@ -59,6 +59,7 @@ import io.github.lijiahua1024.dsnative.theme.DsTheme
 import io.github.lijiahua1024.dsnative.theme.Strings
 import io.github.lijiahua1024.dsnative.theme.softShadow
 import io.github.lijiahua1024.dsnative.ui.session.DsToast
+import io.github.lijiahua1024.dsnative.shared.platform.FileDialogs
 import kotlinx.coroutines.launch
 
 private fun verifyErrorMessage(e: Exception): String = when (e) {
@@ -71,10 +72,6 @@ private fun verifyErrorMessage(e: Exception): String = when (e) {
     else -> Strings.get("apiKeyInvalid")
 }
 
-/** 文件选择/创建器占位：桌面 FileChooser 随 #619 接入；launch 空实现，结果回调暂不触发。 */
-private class EmptyFileLauncher {
-    fun launch(vararg input: Any?) {}
-}
 
 @Composable
 fun ApiKeyScreen(settings: SettingsStore) {
@@ -824,8 +821,6 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-    // 头像图库选择 + ImageIO 解码 data-url 随 #619 接入；占位启动器不触发回调。
-    val avatarPicker = remember { EmptyFileLauncher() }
     val open = { url: String ->
         uriHandler.openUri(url)
     }
@@ -876,7 +871,18 @@ private fun AccountPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card:
                     modifier = Modifier.clip(RoundedCornerShape(16.dp))
                         .border(1.dp, c.borderL2, RoundedCornerShape(16.dp))
                         .clickable(enabled = !loadingAvatar) {
-                            avatarPicker.launch()
+                            scope.launch {
+                                loadingAvatar = true
+                                val file = FileDialogs.open(
+                                    Strings.get("profileChooseAvatar"),
+                                    "png", "jpg", "jpeg", "webp", "gif", "bmp",
+                                )
+                                loadingAvatar = false
+                                if (file == null) return@launch
+                                val encoded = encodeProfileAvatarFromFile(file)
+                                if (encoded != null) draftAvatar = encoded
+                                else DsToast.show(Strings.get("profileAvatarInvalid"))
+                            }
                         }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                 )
@@ -1266,10 +1272,6 @@ private fun DataPage(
     val scope = rememberCoroutineScope()
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val privacyUrl = "https://cdn.deepseek.com/policies/zh-CN/deepseek-open-platform-privacy-policy.html"
-    // 历史归档/个人资料备份恢复的 FileChooser 随 #619 接入；占位启动器不触发结果回调。
-    val importLauncher = remember { EmptyFileLauncher() }
-    val profileBackupLauncher = remember { EmptyFileLauncher() }
-    val profileRestoreLauncher = remember { EmptyFileLauncher() }
     // ref .caption above the groups: muted 13/21, underlined privacy-policy link
     androidx.compose.material3.Text(
         androidx.compose.ui.text.buildAnnotatedString {
@@ -1288,13 +1290,50 @@ private fun DataPage(
         SettingsRow(c, muted, Strings.get("exportAllLabel"), enabled = !busy) { onPage("export") }
         SettingsRow(c, muted, Strings.get("settingsDeleteAll"), danger = true, arrow = false, enabled = !busy) { confirmDeleteAll = true }
         SettingsRow(c, muted, Strings.get("historyImport"), arrow = false, enabled = !busy) {
-            importLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+            scope.launch {
+                val file = FileDialogs.open(Strings.get("historyImport"), "zip", "json", "bin")
+                if (file != null) {
+                    importMode = io.github.lijiahua1024.dsnative.data.ArchiveImportMode.MERGE
+                    pendingImportUri = file
+                }
+            }
         }
         SettingsRow(c, muted, Strings.get("profileBackup"), arrow = false, enabled = !busy) {
-            profileBackupLauncher.launch("deepseek-profile.json")
+            scope.launch {
+                val target = FileDialogs.save(Strings.get("profileBackup"), "deepseek-profile.json", "json")
+                if (target == null) return@launch
+                val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        target.writeText(
+                            io.github.lijiahua1024.dsnative.data.ProfileBackup.backupJson(),
+                            Charsets.UTF_8,
+                        )
+                        true
+                    }.getOrDefault(false)
+                }
+                DsToast.show(Strings.get(if (ok) "profileBackupSaved" else "exportFailed"))
+            }
         }
         SettingsRow(c, muted, Strings.get("profileRestore"), arrow = false, enabled = !busy) {
-            profileRestoreLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
+            scope.launch {
+                val file = FileDialogs.open(Strings.get("profileRestore"), "json")
+                if (file == null) return@launch
+                val raw = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
+                }
+                if (raw == null) {
+                    DsToast.show(Strings.get("profileRestoreFailed"))
+                    return@launch
+                }
+                val result = io.github.lijiahua1024.dsnative.data.ProfileBackup.restoreJson(raw)
+                when {
+                    result.isEmpty -> DsToast.show(Strings.get("profileRestoreEmpty"))
+                    else -> DsToast.show(
+                        Strings.get("profileRestoreOk",
+                            "added" to result.totalAdded, "merged" to result.totalMerged)
+                    )
+                }
+            }
         }
     }
     if (busy) {
@@ -1466,9 +1505,6 @@ private fun ExportPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: 
         onDispose { exportFile?.delete() }
     }
 
-    // 导出 zip 的系统保存对话框随 #619 FileChooser 接入；占位启动器不触发回调。
-    val saveLauncher = remember { EmptyFileLauncher() }
-
     fun toggle(id: String) {
         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
     }
@@ -1517,7 +1553,13 @@ private fun ExportPage(c: io.github.lijiahua1024.dsnative.theme.DsColors, card: 
                     if (ok) {
                         exportFile?.takeIf { it != f }?.delete()
                         exportFile = f
-                        saveLauncher.launch(f.name)
+                        val target = FileDialogs.save(Strings.get("exportAllLabel"), f.name, "zip")
+                        if (target != null) {
+                            val copied = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                runCatching { f.copyTo(target, overwrite = true); true }.getOrDefault(false)
+                            }
+                            if (!copied) DsToast.show(Strings.get("exportFailed"))
+                        }
                     } else {
                         f.delete()
                         DsToast.show(Strings.get("exportFailed"))
