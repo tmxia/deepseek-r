@@ -1,6 +1,7 @@
 package io.github.lijiahua1024.dsnative
 
 import io.github.lijiahua1024.dsnative.ui.session.FALLBACK_BOLD_EMPHASIS_RE
+import io.github.lijiahua1024.dsnative.ui.session.FALLBACK_ITALIC_EMPHASIS_RE
 import org.commonmark.node.StrongEmphasis
 import org.commonmark.node.Text
 import org.commonmark.parser.Parser
@@ -67,5 +68,37 @@ class FallbackBoldEmphasisTest {
         requireNotNull(strong) { "应被 AST 识别为 StrongEmphasis" }
         assertEquals("99元", (strong.firstChild as Text).literal)
         assertNull(FALLBACK_BOLD_EMPHASIS_RE.find("价格99元起"))
+    }
+
+    @Test
+    fun italicFallbackClosesPunctuationWrapped() {
+        assertEquals("75%", FALLBACK_ITALIC_EMPHASIS_RE.find("占比*75%*而已")!!.groupValues[1])
+        assertEquals("(内部)", FALLBACK_ITALIC_EMPHASIS_RE.find("备注*(内部)*信息")!!.groupValues[1])
+        assertEquals("2026-12-16", FALLBACK_ITALIC_EMPHASIS_RE.find("日期*2026-12-16*记录")!!.groupValues[1])
+        assertEquals("好", FALLBACK_ITALIC_EMPHASIS_RE.find("他说*好*的")!!.groupValues[1])
+    }
+
+    @Test
+    fun italicDoesNotMatchMultiplication() {
+        // 两侧带空格的单星号是乘号，不是强调；正则不得命中。
+        assertFalse(FALLBACK_ITALIC_EMPHASIS_RE.containsMatchIn("a * b 乘号"))
+        assertFalse(FALLBACK_ITALIC_EMPHASIS_RE.containsMatchIn("3 * 4 * 5 连乘"))
+        assertFalse(FALLBACK_ITALIC_EMPHASIS_RE.containsMatchIn("100% * 折扣"))
+    }
+
+    @Test
+    fun italicDoesNotTouchDoubleAsterisk() {
+        // `**` 两半由粗体正则先切走；单星正则后顾/前瞻不应误命中。
+        assertFalse(FALLBACK_ITALIC_EMPHASIS_RE.containsMatchIn("***粗***"))
+    }
+
+    @Test
+    fun boldCoversRemainingPunctuationEdges() {
+        assertEquals("OK?", FALLBACK_BOLD_EMPHASIS_RE.find("问号**OK?**尾")!!.groupValues[1])
+        assertEquals("note:", FALLBACK_BOLD_EMPHASIS_RE.find("冒号**note:**尾")!!.groupValues[1])
+        assertEquals("a,b", FALLBACK_BOLD_EMPHASIS_RE.find("逗号**a,b**尾")!!.groupValues[1])
+        assertEquals("x/", FALLBACK_BOLD_EMPHASIS_RE.find("结尾**x/**斜")!!.groupValues[1])
+        assertEquals("(x)", FALLBACK_BOLD_EMPHASIS_RE.find("括号**(x)**头")!!.groupValues[1])
+        assertEquals("-x", FALLBACK_BOLD_EMPHASIS_RE.find("负号**-x**尾")!!.groupValues[1])
     }
 }

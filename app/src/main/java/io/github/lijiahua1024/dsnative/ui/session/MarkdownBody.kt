@@ -130,6 +130,12 @@ private val CITE_RE = Regex("\\[citation:(\\d+)\\]")
  */
 internal val FALLBACK_BOLD_EMPHASIS_RE = Regex("""\*\*([^\s*][^*]*?[^\s*]|[^\s*])\*\*""")
 
+/**
+ * 漏网的单星斜体 `*...*` 容错闭合；按现有 Emphasis 口径直立渲染、去星号，不叠斜体。
+ * 后顾/前瞻排除 `**` 两半；两端非空白非星号，避免误伤两侧带空格的乘号 `a * b`。
+ */
+internal val FALLBACK_ITALIC_EMPHASIS_RE = Regex("""(?<!\*)\*([^\s*][^*]*?[^\s*]|[^\s*])\*(?!\*)""")
+
 // 尾部残骸剥除所用正则：高频调用，提为常量复用，避免每帧重复编译。
 private val TAIL_SUFFIX_RE = Regex("""[a-z0-9:\[\]]+$""")
 private val CITE_DEBRIS_RE = Regex("""citation|:\d|\[|\]|:""")
@@ -2159,20 +2165,36 @@ private fun AnnotatedString.Builder.appendEmphasisText(literal: String) {
 }
 
 /**
- * 渲染一段已剥离 citation 占位的普通文本字面：容错闭合漏网的成对 `**...**` 加粗并标 SemiBold；
+ * 渲染一段已剥离 citation 占位的普通文本字面：先容错闭合漏网的成对 `**...**` 加粗并标 SemiBold；
+ * 粗体片段之外的普通片段再容错闭合漏网的单星 `*...*`（直立去星号，不叠斜体）。
  * 未命中区间按正文普通体追加。内部统一完成 `<br>` 标签折行转换。
  */
 private fun AnnotatedString.Builder.appendPlainLiteral(text: String) {
     if (!FALLBACK_BOLD_EMPHASIS_RE.containsMatchIn(text)) {
-        append(breakBrTags(text))
+        appendPlainAndItalic(text)
         return
     }
     var last = 0
     for (m in FALLBACK_BOLD_EMPHASIS_RE.findAll(text)) {
-        if (m.range.first > last) append(breakBrTags(text.substring(last, m.range.first)))
+        if (m.range.first > last) appendPlainAndItalic(text.substring(last, m.range.first))
         withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
             append(breakBrTags(m.groupValues[1]))
         }
+        last = m.range.last + 1
+    }
+    if (last < text.length) appendPlainAndItalic(text.substring(last))
+}
+
+/** 普通片段内容错闭合漏网的单星 `*...*`；按现有 Emphasis 口径直立渲染、去星号，不叠斜体。 */
+private fun AnnotatedString.Builder.appendPlainAndItalic(text: String) {
+    if (!FALLBACK_ITALIC_EMPHASIS_RE.containsMatchIn(text)) {
+        append(breakBrTags(text))
+        return
+    }
+    var last = 0
+    for (m in FALLBACK_ITALIC_EMPHASIS_RE.findAll(text)) {
+        if (m.range.first > last) append(breakBrTags(text.substring(last, m.range.first)))
+        append(breakBrTags(m.groupValues[1]))
         last = m.range.last + 1
     }
     if (last < text.length) append(breakBrTags(text.substring(last)))
