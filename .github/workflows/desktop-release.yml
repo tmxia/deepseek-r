@@ -52,22 +52,20 @@ jobs:
         shell: powershell
         run: .\gradlew.bat --settings-file settings-desktop.gradle.kts :desktop:compileKotlin :desktop:compileJava --console=plain
 
-      - name: Build Windows distributable (release)
+      - name: Build Windows portable app-image (release)
         shell: powershell
         run: |
-          .\gradlew.bat --settings-file settings-desktop.gradle.kts :desktop:packageReleaseDistributionForCurrentOS --console=plain 2>&1 | Tee-Object -FilePath desktop-build.log
+          .\gradlew.bat --settings-file settings-desktop.gradle.kts :desktop:packageReleaseAppImage --console=plain 2>&1 | Tee-Object -FilePath desktop-build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Locate app-image (portable) directory
         id: appimage
         shell: powershell
         run: |
-          $root = Get-ChildItem -Path "desktop/build/compose/binaries" -Recurse -Directory -Filter "app-image" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $root) { throw "未找到 jpackage app-image 目录" }
-          $app = Get-ChildItem -Path $root.FullName -Directory | Select-Object -First 1
-          if (-not $app) { $app = $root }
-          Write-Host "app-image root: $($app.FullName)"
-          "path=$($app.FullName)" >> $env:GITHUB_OUTPUT
+          $app = "desktop/build/compose/binaries/app-image/dsnative"
+          if (-not (Test-Path $app)) { throw "未找到 jpackage app-image 目录: $app" }
+          Write-Host "app-image dir: $app"
+          "path=$app" >> $env:GITHUB_OUTPUT
 
       - name: Package portable zip
         shell: powershell

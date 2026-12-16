@@ -1,4 +1,3 @@
-import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -53,9 +52,10 @@ compose.desktop {
             }
         }
         nativeDistributions {
-            // 1.7.3 TargetFormat 仅 AppImage/Deb/Rpm/Dmg/Pkg/Exe/Msi，无 Zip 枚举；
-            // 绿色免安装目录取 jpackage app-image 中间产物，由 Windows CI 压缩为便携 zip。
-            targetFormats(TargetFormat.Exe, TargetFormat.Msi)
+            // 绿色免安装包由独立 task packageReleaseAppImage 走 jpackage --type app-image 产出，
+            // 不经 WiX Exe/Msi 安装器（light.exe 在 runner 上退出 311）。故此处不再声明
+            // Exe/Msi targetFormats；app-image 目录由 CI 压缩为便携 zip。
+            // targetFormats(TargetFormat.Exe, TargetFormat.Msi)
             packageName = "dsnative"
             packageVersion = "0.1.0"
             vendor = "tmxia"
@@ -74,6 +74,39 @@ compose.desktop {
                 dirChooser = false
                 iconFile.set(project.layout.projectDirectory.file("icons/dsnative.ico"))
             }
+        }
+    }
+}
+
+// 绿色免安装包：jpackage --type app-image 直接产出可运行目录，不经过 WiX 安装器
+// (Exe/Msi 链接阶段 light.exe 在 runner 上退出 311)。app-image 即用户需要的
+// 便携目录，由 CI 压缩为 zip。复用 release uber jar（已含全部依赖与 skiko natives）。
+tasks.register<Exec>("packageReleaseAppImage") {
+    dependsOn("packageReleaseUberJarForCurrentOS")
+    val jarsDir = layout.buildDirectory.dir("compose/jars").get().asFile
+    val destDir = layout.buildDirectory.dir("compose/binaries/app-image").get().asFile
+    val isWindows = System.getProperty("os.name").lowercase().startsWith("win")
+    val jpackage = File(File(System.getProperty("java.home"), "bin"), if (isWindows) "jpackage.exe" else "jpackage")
+    val ico = project.layout.projectDirectory.file("icons/dsnative.ico").asFile
+
+    doFirst {
+        destDir.mkdirs()
+        val uberJar = jarsDir.listFiles { f -> f.name.endsWith("-release.jar") }?.firstOrNull()
+            ?: throw GradleException("未找到 release uber jar 于 $jarsDir")
+        commandLine(
+            jpackage.absolutePath,
+            "--type", "app-image",
+            "--name", "dsnative",
+            "--app-version", "0.1.0",
+            "--vendor", "tmxia",
+            "--input", jarsDir.absolutePath,
+            "--main-jar", uberJar.name,
+            "--main-class", "io.github.lijiahua1024.dsnative.desktop.MainKt",
+            "--java-options", "-Dfile.encoding=UTF-8",
+            "--dest", destDir.absolutePath
+        )
+        if (isWindows && ico.exists()) {
+            commandLine("--icon", ico.absolutePath)
         }
     }
 }
