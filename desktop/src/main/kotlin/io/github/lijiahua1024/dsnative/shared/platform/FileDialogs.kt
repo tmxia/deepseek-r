@@ -49,6 +49,20 @@ object FileDialogs {
     }
 
     /**
+     * 打开多选文件。[extensions] 为小写扩展名，空列表不过滤；用户取消返回空列表。
+     * 返回仅含常规文件的路径列表（目录项剔除）。
+     */
+    fun openMultiple(title: String, vararg extensions: String): List<File> {
+        val exts = extensions.map { normalizeExt(it) }
+        val dlg = FileDialog(parentFrame(), title, FileDialog.LOAD).apply {
+            filenameFilter = makeFilter(exts)
+            isMultipleMode = true
+            isVisible = true
+        }
+        return dlg.files?.filter { it.isFile } ?: emptyList()
+    }
+
+    /**
      * 保存文件。[suggestedName] 为默认文件名；用户选定名未命中 [extensions] 时追加首选扩展名。
      * 用户取消返回 null。
      */

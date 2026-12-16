@@ -4,17 +4,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import io.github.lijiahua1024.dsnative.api.guessMimeByName
 import io.github.lijiahua1024.dsnative.data.DraftAttachment
 import io.github.lijiahua1024.dsnative.shared.platform.Platform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.awt.image.BufferedImage
+import java.awt.RenderingHints
 import java.io.File
 import java.util.UUID
+import javax.imageio.ImageIO
 
 /**
  * 最近图库照片条目：Android 端 uri 为 content Uri；桌面用本地路径字符串等价。
- * 图库扫描（MediaStore / 文件选择器）随 #619 附件专项落地，当前列表恒空。
+ * 图库扫描枚举用户 Pictures/Downloads/Desktop 顶层图片（[queryRecentPhotos]）；
+ * 相机拍摄、微信文件入口与附件面板 UI 网格随 #619 落地。
  */
 data class RecentPhoto(
     val id: String,
@@ -73,14 +78,77 @@ internal data class NormalizedCrop(
     }
 }
 
-/** 缩略图占位：真实 ImageIO 解码 + Exif 方向随 #619；当前返回 null（UI 回退文件名/图标兜底）。 */
-internal fun thumbFor(path: String, sizePx: Int): ImageBitmap? = null
+/** 缩略图 LRU 缓存：容量 64，键 `path|sizePx`，与 app thumbBitmapCache 口径一致。 */
+private val thumbCache = object : LinkedHashMap<String, ImageBitmap>(64, 0.75f, true) {
+    override fun removeEldestEntry(
+        eldest: MutableMap.MutableEntry<String, ImageBitmap>?,
+    ): Boolean = size > 64
+}
 
-/** 带方向缩略图占位：同 [thumbFor]，Exif 旋转后置 #619。 */
-internal fun orientedThumbFor(path: String, sizePx: Int): ImageBitmap? = null
+/**
+ * ImageIO 读入并按长边重采样到 [reqSize]（BILINEAR，ARGB）。
+ * 与 app `decodeScaled` 同口径（长边压到请求尺寸）；ImageIO 内置不识别 webp/heic，
+ * 解码失败返回 null，由 UI 回退文件名/图标兜底。
+ */
+private fun decodeScaledBitmap(path: String, reqSize: Int): ImageBitmap? {
+    val src = runCatching { ImageIO.read(File(path)) }.getOrNull() ?: return null
+    val w = src.width
+    val h = src.height
+    if (w <= 0 || h <= 0) return null
+    val longEdge = maxOf(w, h)
+    val target = if (longEdge > reqSize) reqSize else longEdge
+    val scale = target.toFloat() / longEdge
+    val tw = maxOf(1, (w * scale).toInt())
+    val th = maxOf(1, (h * scale).toInt())
+    val img = BufferedImage(tw, th, BufferedImage.TYPE_INT_ARGB)
+    val g = img.createGraphics()
+    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+    g.drawImage(src, 0, 0, tw, th, null)
+    g.dispose()
+    return img.toComposeImageBitmap()
+}
 
-/** 最近照片查询占位：桌面图库扫描随 #619，当前返回空列表。 */
-suspend fun queryRecentPhotos(limit: Int = 40): List<RecentPhoto> = emptyList()
+/** 缩略图：缓存命中直接返回；未命中同步解码（调用方为 Composable，大图降采样后体量可控）。 */
+internal fun thumbFor(path: String, sizePx: Int): ImageBitmap? {
+    val key = "$path|$sizePx"
+    synchronized(thumbCache) { thumbCache[key]?.let { return it } }
+    val bmp = decodeScaledBitmap(path, sizePx) ?: return null
+    synchronized(thumbCache) { thumbCache[key] = bmp }
+    return bmp
+}
+
+/** 带方向缩略图：Exif 方向旋转依赖 metadata-extractor（未入仓，#619）；当前同 [thumbFor]。 */
+internal fun orientedThumbFor(path: String, sizePx: Int): ImageBitmap? = thumbFor(path, sizePx)
+
+private val IMAGE_EXTS = setOf("png", "jpg", "jpeg", "gif", "webp", "heic", "bmp")
+
+private fun isImageName(name: String): Boolean =
+    name.substringAfterLast('.', "").lowercase() in IMAGE_EXTS
+
+/**
+ * 最近照片扫描：桌面无 MediaStore，枚举用户主目录下 Pictures / Downloads / Desktop 顶层图片，
+ * 按修改时间倒序取 [limit]。非递归、顶层扫描，避免遍历整盘；webp/heic 条目仍列出（缩略图解码失败回退图标）。
+ */
+suspend fun queryRecentPhotos(limit: Int = 40): List<RecentPhoto> = withContext(Dispatchers.IO) {
+    val home = File(System.getProperty("user.home"))
+    val dirs = listOf("Pictures", "Downloads", "Desktop")
+        .map { File(home, it) }
+        .filter { it.isDirectory }
+    val imgs = ArrayList<File>()
+    dirs.forEach { dir ->
+        dir.listFiles()?.forEach { f -> if (f.isFile && isImageName(f.name)) imgs.add(f) }
+    }
+    imgs.sortedByDescending { it.lastModified() }
+        .take(limit)
+        .map { f ->
+            RecentPhoto(
+                id = f.absolutePath,
+                path = f.absolutePath,
+                name = f.name,
+                mimeType = guessMimeByName(f.name).ifEmpty { "image/*" },
+            )
+        }
+}
 
 /** 导入草稿附件：本地 File 原样拷贝到 [attachDir] 并组装 DraftAttachment。
  *  与 app importToDraft 同口径（UUID 落盘名、guessMimeByName 判型、isImage = image/ 前缀）；
@@ -110,8 +178,23 @@ suspend fun importToDraft(path: String, photoId: String? = null): DraftAttachmen
         }
     }
 
-/** 保存图片到系统图库占位：桌面导出目录随 #619，当前返回 false。 */
-internal fun saveImageToGallery(localPath: String?, name: String, mime: String): Boolean = false
+/**
+ * 保存图片到导出目录：app 写入 MediaStore Pictures；桌面等价拷贝到用户 Downloads
+ * （[Platform.paths.downloadDir] 不存在时回退 filesDir/Downloads）。成功返回 true。
+ */
+internal fun saveImageToGallery(localPath: String?, name: String, mime: String): Boolean {
+    if (localPath == null) return false
+    val src = File(localPath)
+    if (!src.isFile || !src.canRead()) return false
+    val dir = Platform.paths.downloadDir?.let { File(it) }
+        ?.takeIf { it.exists() && it.isDirectory }
+        ?: File(Platform.paths.filesDir, "Downloads").apply { mkdirs() }
+    return runCatching {
+        val target = File(dir, name.ifBlank { "image-${UUID.randomUUID()}" })
+        src.copyTo(target, overwrite = true)
+        true
+    }.getOrDefault(false)
+}
 
 /** 附件预览请求：携带条目与裁剪/确认裁剪/下载/替换/移除回调，跨层传给预览浮层。 */
 data class PreviewRequest(

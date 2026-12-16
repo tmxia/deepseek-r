@@ -47,6 +47,7 @@ import io.github.lijiahua1024.dsnative.data.SettingsStore
 import io.github.lijiahua1024.dsnative.theme.DsTheme
 import io.github.lijiahua1024.dsnative.theme.Strings
 import io.github.lijiahua1024.dsnative.theme.softShadow
+import io.github.lijiahua1024.dsnative.shared.platform.FileDialogs
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -197,10 +198,22 @@ fun ChatInput(
             if (focusAfter) chatStore.requestFocusComposer()
         }
     }
-    // 系统选择器 launcher 占位：真实文件/图片/相机选择随 #619 FileChooser + 相机专项接入。
-    class EmptyLauncher { fun launch(vararg input: Any?) {} }
-    val pickImages = EmptyLauncher()
-    val openDocs = EmptyLauncher()
+    // 系统选择器：图片/文档走 FileDialogs 多选打开，选后经 addFiles 入草稿；相机/微信入口随 #619。
+    val pickImages: () -> Unit = {
+        inputScope.launch {
+            val files = FileDialogs.openMultiple(
+                Strings.get("profileChooseAvatar"),
+                "png", "jpg", "jpeg", "gif", "webp", "bmp",
+            )
+            if (files.isNotEmpty()) addFiles(files.map { it.absolutePath }, true)
+        }
+    }
+    val openDocs: () -> Unit = {
+        inputScope.launch {
+            val files = FileDialogs.openMultiple(Strings.get("historyImport"))
+            if (files.isNotEmpty()) addFiles(files.map { it.absolutePath }, true)
+        }
+    }
     val focusRequests by chatStore.focusComposerRequests.collectAsState()
     // 请求计数流是 StateFlow（带 replay）：输入框重新进入组合（切层/组件重建）时会拿到
     // 历史计数，初始基线不是新事件，不能据此取焦弹键盘。记录已处理基线，仅计数真正
@@ -318,8 +331,7 @@ fun ChatInput(
                         onDownload = {},
                         onReplace = {
                             replaceTarget = att
-                            // 替换图片选择随 #619 FileChooser 接入。
-                            pickImages.launch(Unit)
+                            // 替换图片选择（选图后替换当前附件）随 #619 裁剪/替换专项接入。
                         },
                         onRemove = { chatStore.removeDraftAttachment(activeId, att.id) },
                     )
@@ -627,12 +639,11 @@ fun ChatInput(
         },
         onGallery = {
             showAttachments = false
-            // 图库选择随 #619 FileChooser 接入。
-            pickImages.launch(Unit)
+            pickImages()
         },
         onFiles = {
             showAttachments = false
-            openDocs.launch(arrayOf("*/*"))
+            openDocs()
         },
         onWeChatFiles = {
             showAttachments = false
