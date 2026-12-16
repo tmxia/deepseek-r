@@ -6,6 +6,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -33,14 +35,21 @@ internal fun NativeEditField(
     capitalization: KeyboardCapitalization = KeyboardCapitalization.Sentences,
     autoCorrect: Boolean = true,
     fontFamily: FontFamily? = null,
+    focusRequester: FocusRequester? = null,
     onFocusChanged: (Boolean) -> Unit = {},
 ) {
     val interactionSource = remember { MutableInteractionSource() }
 
+    val fieldModifier = if (focusRequester != null) {
+        modifier.focusRequester(focusRequester)
+    } else {
+        modifier
+    }
+
     BasicTextField(
         value = text,
         onValueChange = onValueChange,
-        modifier = modifier.onFocusChanged { onFocusChanged(it.isFocused) },
+        modifier = fieldModifier.onFocusChanged { onFocusChanged(it.isFocused) },
         textStyle = TextStyle(
             color = textColor,
             fontSize = fontSizeSp.sp,

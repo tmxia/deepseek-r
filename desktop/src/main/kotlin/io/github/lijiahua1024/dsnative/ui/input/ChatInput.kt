@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithCache
@@ -100,10 +101,11 @@ fun ChatInput(
     }
     var focused by remember { mutableStateOf(false) }
     var focusAt by remember { mutableStateOf(0L) }
-    // 桌面无原生 EditText/InputMethodManager；焦点与软键盘由 BasicTextField + FocusRequester 管，
-    // 焦点请求/清焦入口先置空实现，FocusRequester 链随 #617 宿主装配接入。
-    fun composerRequestFocus() {}
-    fun composerClearFocus() {}
+    // 桌面无原生 EditText/InputMethodManager；焦点由 BasicTextField + FocusRequester 管，
+    // requestFocus 取焦、freeFocus 清焦；requester 未 attach 时抛异常由调用点 runCatching 兜底。
+    val composerFocus = remember { FocusRequester() }
+    fun composerRequestFocus() { composerFocus.requestFocus() }
+    fun composerClearFocus() { composerFocus.freeFocus() }
     val holdScope = androidx.compose.runtime.rememberCoroutineScope()
     
     
@@ -400,6 +402,7 @@ fun ChatInput(
                 hint = fieldHint,
                 hintColor = c.labelCaption,
                 fontFamily = DsTheme.fontFamily,
+                focusRequester = composerFocus,
                 maxLines = if (editing) EDIT_FIELD_MAX_LINES else 7,
                 onFocusChanged = { hasFocus ->
                     focused = hasFocus
