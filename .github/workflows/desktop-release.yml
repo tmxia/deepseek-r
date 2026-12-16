@@ -118,6 +118,6 @@ jobs:
           mkdir -p logs
           [ -f desktop-build.log ] && cp desktop-build.log "logs/desktop-${{ github.run_id }}.log" || true
           git checkout -B ci-diag
-          git add logs/
+          git add -f logs/
           git commit -m "diag: build log ${{ github.run_id }}" || echo "nothing to commit"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-diag
