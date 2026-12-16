@@ -21,5 +21,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "deepseek-app-replica-native"
 include(":app")
-include(":shared")
 include(":desktop")

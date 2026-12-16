@@ -134,29 +134,29 @@ private class AndroidFileFs : FsStore {
         File.createTempFile(prefix, suffix, File(dir)).absolutePath
 }
 
-actual object Platform {
+object Platform {
     private var ctx: Context? = null
     private var secure: SecureStore? = null
 
-    actual val paths: PlatformPaths
+    val paths: PlatformPaths
         get() {
             val c = ctx ?: error("Platform.attachContext not initialized")
             val download = c.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.absolutePath
             return PlatformPaths(c.filesDir.absolutePath, c.cacheDir.absolutePath, download)
         }
 
-    actual val fsStore: FsStore = AndroidFileFs()
+    val fsStore: FsStore = AndroidFileFs()
 
-    actual fun attachContext(handle: Any?) {
+    fun attachContext(handle: Any?) {
         ctx = handle as Context?
         if (ctx != null) MMKV.initialize(ctx)
     }
 
-    actual fun kvStore(id: String): KVStore = AndroidKV(MMKV.mmkvWithID(id)!!)
+    fun kvStore(id: String): KVStore = AndroidKV(MMKV.mmkvWithID(id)!!)
 
-    actual fun secureStore(): SecureStore = secure ?: AndroidSecure().also { secure = it }
+    fun secureStore(): SecureStore = secure ?: AndroidSecure().also { secure = it }
 
-    actual fun openUrl(url: String) {
+    fun openUrl(url: String) {
         val c = ctx ?: return
         runCatching {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
@@ -165,32 +165,32 @@ actual object Platform {
         }
     }
 
-    actual fun copyToClipboard(text: String) {
+    fun copyToClipboard(text: String) {
         val c = ctx ?: return
         val cm = c.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("text", text))
     }
 
-    actual fun toast(message: String) {
+    fun toast(message: String) {
         val c = ctx ?: return
         Toast.makeText(c, message, Toast.LENGTH_SHORT).show()
     }
 
-    actual fun currentTimeMillis(): Long = System.currentTimeMillis()
+    fun currentTimeMillis(): Long = System.currentTimeMillis()
 
-    actual fun newUuid(): String = java.util.UUID.randomUUID().toString()
+    fun newUuid(): String = java.util.UUID.randomUUID().toString()
 
-    actual fun formatStamp(millis: Long): String =
+    fun formatStamp(millis: Long): String =
         java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US)
             .format(java.util.Date(millis))
 
-    actual fun currentHour(): Int =
+    fun currentHour(): Int =
         java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
 
-    actual fun systemLanguageIsZh(): Boolean =
+    fun systemLanguageIsZh(): Boolean =
         java.util.Locale.getDefault().language == "zh"
 
-    actual fun startOfDay(millis: Long): Long {
+    fun startOfDay(millis: Long): Long {
         val cal = java.util.Calendar.getInstance()
         cal.timeInMillis = millis
         cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
@@ -200,10 +200,10 @@ actual object Platform {
         return cal.timeInMillis
     }
 
-    actual fun monthLabel(millis: Long): String =
+    fun monthLabel(millis: Long): String =
         java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.getDefault())
             .format(java.util.Date(millis))
 
-    actual fun normalizeNfc(text: String): String =
+    fun normalizeNfc(text: String): String =
         java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFC)
 }
