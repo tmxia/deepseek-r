@@ -75,6 +75,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -179,7 +180,8 @@ class ChatStore(
     // 自上次落盘以来内存相对磁盘有变更的会话 id。onStop 兜底只同步写这些会话，
     // 未变更的大会话跳过重复序列化 + fsync——浏览历史时 onStop 全量重写全部会话
     // （本例 38 万字符 / 58 条）是后台段主线程连续掉帧与回前台迟滞跳闪的主因。
-    private val dirtyIds = ConcurrentHashMap.newKeySet<String>()
+    private val dirtyIds: MutableSet<String> =
+        Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
     private val _activeId = MutableStateFlow<String?>(null)
     val activeId: StateFlow<String?> = _activeId
