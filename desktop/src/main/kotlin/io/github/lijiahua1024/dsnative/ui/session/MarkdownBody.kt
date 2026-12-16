@@ -125,6 +125,13 @@ private val mathBlock = Regex("\\$\\$([\\s\\S]+?)\\$\\$")
 
 private val CITE_RE = Regex("\\[citation:(\\d+)\\]")
 
+/**
+ * commonmark 按 CommonMark flanking 规则，会把紧贴标点开头/结尾的加粗（`**75%**`、`**-0.8**`、`**(备注)**`）
+ * 判为不可闭合，整段降为普通 Text；此处在文本层对漏网的成对 `**...**` 二次容错闭合并标 SemiBold，
+ * 避免字面星号裸露。已被 AST 识别为 StrongEmphasis 的节点不会进入此路径。
+ */
+internal val FALLBACK_BOLD_EMPHASIS_RE = Regex("""\*\*([^\s*][^*]*?[^\s*]|[^\s*])\*\*""")
+
 // 尾部残骸剥除所用正则：高频调用，提为常量复用，避免每帧重复编译。
 private val TAIL_SUFFIX_RE = Regex("""[a-z0-9:\[\]]+$""")
 private val CITE_DEBRIS_RE = Regex("""citation|:\d|\[|\]|:""")
@@ -2120,11 +2127,31 @@ private fun AnnotatedString.Builder.appendEmphasis(
 private fun AnnotatedString.Builder.appendEmphasisText(literal: String) {
     var pos = 0
     for (m in CITE_RE.findAll(literal)) {
-        if (m.range.first > pos) append(breakBrTags(literal.substring(pos, m.range.first)))
+        if (m.range.first > pos) appendPlainLiteral(literal.substring(pos, m.range.first))
         appendInlineContent("cite_" + m.groupValues[1], m.groupValues[1])
         pos = m.range.last + 1
     }
-    if (pos < literal.length) append(breakBrTags(literal.substring(pos)))
+    if (pos < literal.length) appendPlainLiteral(literal.substring(pos))
+}
+
+/**
+ * 渲染一段已剥离 citation 占位的普通文本字面：容错闭合漏网的成对 `**...**` 加粗并标 SemiBold；
+ * 未命中区间按正文普通体追加。内部统一完成 `<br>` 标签折行转换。
+ */
+private fun AnnotatedString.Builder.appendPlainLiteral(text: String) {
+    if (!FALLBACK_BOLD_EMPHASIS_RE.containsMatchIn(text)) {
+        append(breakBrTags(text))
+        return
+    }
+    var last = 0
+    for (m in FALLBACK_BOLD_EMPHASIS_RE.findAll(text)) {
+        if (m.range.first > last) append(breakBrTags(text.substring(last, m.range.first)))
+        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
+            append(breakBrTags(m.groupValues[1]))
+        }
+        last = m.range.last + 1
+    }
+    if (last < text.length) append(breakBrTags(text.substring(last)))
 }
 
 private fun inlineText(
@@ -2143,13 +2170,13 @@ private fun inlineText(
                 var hit = false
                 for (m in CITE_RE.findAll(ch.literal)) {
                     hit = true
-                    if (m.range.first > pos) append(breakBrTags(ch.literal.substring(pos, m.range.first)))
+                    if (m.range.first > pos) appendPlainLiteral(ch.literal.substring(pos, m.range.first))
                     // 备用文本只放编号，不带 [citation:N] 骨架；长字面在角标折行/缺键
                     // 回退时会被当普通文本折出裸标记。命中占位由胶囊组件替换。
                     appendInlineContent("cite_" + m.groupValues[1], m.groupValues[1])
                     pos = m.range.last + 1
                 }
-                if (!hit || pos < ch.literal.length) append(breakBrTags(ch.literal.substring(pos)))
+                if (!hit || pos < ch.literal.length) appendPlainLiteral(ch.literal.substring(pos))
             }
             is SoftLineBreak -> append('\n')
             is HardLineBreak -> append('\n')
