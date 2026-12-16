@@ -23,8 +23,26 @@ object IconLoader {
     private val cache = ConcurrentHashMap<String, ImageVector>()
     private val xmlNs = "android"
 
+    /**
+     * 启动后台预热的核心矢量图标清单，对齐安卓 `DeepSeekApp.onCreate` 中
+     * `preloadVectorIcons` 的批次；命名与 classpath `/drawable/<name>.xml` 同名。
+     */
+    private val coreIcons = listOf(
+        "ic_chevron_right", "ic_data", "ic_usage_outline_20", "ic_globe_lang",
+        "ic_light", "ic_moon", "ic_font_size", "ic_wand", "ic_sound", "ic_sound_muted",
+        "ic_info_circle", "ic_doc_edit", "ic_copy", "ic_thumb_up", "ic_thumb_up_filled",
+        "ic_thumb_down", "ic_thumb_down_filled", "ic_speaker", "ic_refresh", "ic_share",
+        "ic_ellipsis", "ic_sidebar_panel", "ic_new_chat", "ic_close", "ic_search",
+        "ic_select_chats", "ic_pin", "ic_trash", "ic_chat_item", "ic_warning",
+        "ic_think", "ic_globe", "ic_add_circle", "ic_voice_circle", "ic_send",
+        "ic_stop", "whale",
+    )
+
     fun imageVector(name: String): ImageVector? =
         cache[name] ?: runCatching { load(name)?.also { cache[name] = it } }.getOrNull()
+
+    /** 后台协程批量解析核心图标并入缓存，避免首屏图标首次显示时在主线程解析；缺图/异常由 [imageVector] 容错吞掉。 */
+    fun preloadCoreIcons() = coreIcons.forEach { imageVector(it) }
 
     private fun load(name: String): ImageVector? {
         val stream: InputStream =

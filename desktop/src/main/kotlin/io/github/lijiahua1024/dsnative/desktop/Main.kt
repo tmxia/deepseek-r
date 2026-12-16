@@ -50,9 +50,12 @@ fun main() = application {
     }
     val chatStore = remember { ChatStore(settings, scope) }
 
-    // 后台预热 markdown 解析器；与 app onCreate 的 prewarmMarkdownParser 对齐。
-    // preloadVectorIcons 依赖 android vector resId 清单，桌面 IconLoader 按需解析并缓存，不做等价预热。
-    scope.launch(Dispatchers.Default) { prewarmMarkdownParser() }
+    // 后台预热 markdown 解析器与核心矢量图标；与 app onCreate 的 prewarmMarkdownParser /
+    // preloadVectorIcons 对齐。图标解析结果由 IconLoader 按文件名缓存，预热仅提前缓存时机，不改渲染结果。
+    scope.launch(Dispatchers.Default) {
+        prewarmMarkdownParser()
+        io.github.lijiahua1024.dsnative.theme.IconLoader.preloadCoreIcons()
+    }
     // ReadAloud.init / MMKV / Platform.attachContext 为 android 句柄初始化，桌面占位空实现兜底。
 
     Window(
