@@ -1,6 +1,10 @@
 package io.github.lijiahua1024.dsnative.desktop
 
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -19,6 +23,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
 
 /**
  * 桌面独立工程入口。对齐 Android DeepSeekApp.onCreate 的初始化顺序：崩溃捕获 →
@@ -44,7 +50,6 @@ fun main() = application {
     // 后台预热 markdown 解析器；与 app onCreate 的 prewarmMarkdownParser 对齐。
     // preloadVectorIcons 依赖 android vector resId 清单，桌面 IconLoader 按需解析并缓存，不做等价预热。
     scope.launch(Dispatchers.Default) { prewarmMarkdownParser() }
-    // 前后台切换恢复中断流式（recoverInterruptedStreams）依赖 Activity 生命周期，桌面单窗口等价恢复随 #617；
     // ReadAloud.init / MMKV / Platform.attachContext 为 android 句柄初始化，桌面占位空实现兜底。
 
     Window(
@@ -56,6 +61,22 @@ fun main() = application {
         title = "dsnative",
         state = rememberWindowState(),
     ) {
+        // 对齐 app Activity 回前台：窗口失焦（切走/最小化）标记 enteredBackground，重新获焦时
+        // 恢复本地中断、可续写的流式回复；首启获焦未失焦不触发，等价 onCreate 不调 recover。
+        var enteredBackground by remember { mutableStateOf(false) }
+        DisposableEffect(window) {
+            val listener = object : WindowAdapter() {
+                override fun windowLostFocus(e: WindowEvent?) { enteredBackground = true }
+                override fun windowGainedFocus(e: WindowEvent?) {
+                    if (enteredBackground) {
+                        enteredBackground = false
+                        chatStore.recoverInterruptedStreams()
+                    }
+                }
+            }
+            window.addWindowFocusListener(listener)
+            onDispose { window.removeWindowFocusListener(listener) }
+        }
         App(settings, chatStore)
     }
 }
