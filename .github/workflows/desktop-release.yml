@@ -67,29 +67,30 @@ jobs:
           Write-Host "app-image dir: $app"
           "path=$app" >> $env:GITHUB_OUTPUT
 
-      - name: Package portable zip
+      - name: Package portable folder archive
         shell: powershell
         run: |
-          $zip = "dsnative-windows-portable-$env:VERSION.zip"
-          Compress-Archive -Path "$env:APPDIR\*" -DestinationPath "$env:GITHUB_WORKSPACE\$zip" -Force
-          Write-Host "portable zip: $zip"
+          $zip = "dsnative-windows-$env:VERSION.zip"
+          # 保留外层 dsnative 目录：解压即一个完整绿色文件夹（内含 exe/JRE/资源），无安装步骤。
+          Compress-Archive -Path $env:APPDIR -DestinationPath "$env:GITHUB_WORKSPACE\$zip" -Force
+          Write-Host "portable folder archive: $zip"
         env:
           APPDIR: ${{ steps.appimage.outputs.path }}
 
-      - name: Upload portable zip artifact
+      - name: Upload portable folder archive artifact
         uses: actions/upload-artifact@v4
         with:
-          name: dsnative-windows-portable
-          path: dsnative-windows-portable-*.zip
+          name: dsnative-windows
+          path: dsnative-windows-*.zip
           retention-days: 1
 
-      - name: Publish Release (portable zip)
+      - name: Publish Release (portable folder archive)
         if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.VERSION }}
           name: Release ${{ env.VERSION }}
-          files: dsnative-windows-portable-*.zip
+          files: dsnative-windows-*.zip
           overwrite_files: true
           prerelease: false
 
