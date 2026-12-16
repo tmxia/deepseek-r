@@ -12,7 +12,11 @@ import io.github.lijiahua1024.dsnative.api.isContextOverflow
 import io.github.lijiahua1024.dsnative.api.isUsableHistoryReply
 import io.github.lijiahua1024.dsnative.api.openScenarioStream
 import io.github.lijiahua1024.dsnative.api.StreamScenario
+import io.github.lijiahua1024.dsnative.api.deleteFile
+import io.github.lijiahua1024.dsnative.api.uploadFile
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -27,6 +31,9 @@ import org.xml.sax.InputSource
 import org.xml.sax.helpers.DefaultHandler
 import java.io.File
 import java.io.StringReader
+import java.util.UUID
+import org.apache.pdfbox.Loader
+import org.apache.pdfbox.pdmodel.PDDocument
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.ByteBuffer
@@ -704,9 +711,8 @@ fun readOfficeText(extension: String, file: File): String? {
 }
 
 /**
- * 桌面 PDF 分页切片占位：Android 用 PdfRenderer + PdfDocument 分批重绘重拼；
- * JVM 等价走 PDFBox（复制原页到新文档分批上传），依赖尚未解析缓存，先返回 null，
- * 调用方回退整文件上传并按 ApiError 处理，与解码失败兜底语义一致。
+ * 桌面 PDF 分页切片：PDFBox 把原文档 start..end 页复制到子文档分批上传总结；
+ * 大 PDF 触发 400/413 时按页折半重试。复制页面对象而非位图重拼，保真度优于 Android 位图链路。
  */
 private suspend fun summarizePdfPages(
     file: File,
@@ -716,7 +722,69 @@ private suspend fun summarizePdfPages(
     apiKey: String,
     initialPrevious: String?,
     summarize: suspend (SummaryRequestInput) -> String?,
-): String? = null
+): String? = withContext(Dispatchers.IO) {
+    val src = try {
+        Loader.loadPDF(file)
+    } catch (_: Exception) {
+        return@withContext null
+    }
+    try {
+        val total = src.getNumberOfPages()
+        if (total < 2) return@withContext null
+        var batchSize = min(PDF_BATCH_PAGES, ceil(total / 2.0).toInt())
+        var previous = initialPrevious
+        val stem = name.replace(Regex("""\.pdf$""", RegexOption.IGNORE_CASE), "")
+        var start = 0
+        while (start < total) {
+            val end = min(total, start + batchSize)
+            val tmpPdf = File(cacheDir, "pdfchunk_${UUID.randomUUID()}.pdf")
+            var tempServerId: String? = null
+            try {
+                val outDoc = PDDocument()
+                try {
+                    for (pageIdx in start until end) {
+                        outDoc.importPage(src.getPage(pageIdx))
+                    }
+                    outDoc.save(tmpPdf)
+                } finally {
+                    outDoc.close()
+                }
+                val chunkName = "$stem-${start + 1}-$end.pdf"
+                tempServerId = uploadFile(apiKey, tmpPdf, chunkName, "application/pdf", "rich_layout_recognition")
+                val label = "$name（原文第 ${start + 1}–$end 页，共 $total 页）"
+                val res = summarize(
+                    SummaryRequestInput(
+                        previous = previous,
+                        excerpts = listOf("附件 $label"),
+                        fileBlock = buildJsonObject {
+                            put("type", "document")
+                            put("source", buildJsonObject {
+                                put("type", "file")
+                                put("file_id", tempServerId)
+                            })
+                        },
+                    )
+                ) ?: return@withContext null
+                previous = res
+                start = end
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiError) {
+                val split = isContextOverflow(e) || e.status == 413
+                if (!split || end - start < 2) throw e
+                batchSize = ceil((end - start) / 2.0).toInt()
+            } finally {
+                tmpPdf.delete()
+                if (tempServerId != null && tempServerId != originalFileId) {
+                    deleteFile(apiKey, tempServerId)
+                }
+            }
+        }
+        previous
+    } finally {
+        runCatching { src.close() }
+    }
+}
 
 suspend fun summarizeCurrentInput(
     cacheDir: File,
