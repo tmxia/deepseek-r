@@ -58,10 +58,10 @@ Section "Main"
 
     ; 开始菜单快捷方式
     CreateDirectory "$SMPROGRAMS\DeepSeek-R"
-    CreateShortCut "$SMPROGRAMS\DeepSeek-R\DeepSeek-R.lnk" "$INSTDIR\${APP_EXE}" "" "" "$INSTDIR"
+    CreateShortCut "$SMPROGRAMS\DeepSeek-R\DeepSeek-R.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
 
     ; 桌面快捷方式
-    CreateShortCut "$DESKTOP\DeepSeek-R.lnk" "$INSTDIR\${APP_EXE}" "" "" "$INSTDIR"
+    CreateShortCut "$DESKTOP\DeepSeek-R.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
 
     ; 卸载器
     WriteUninstaller "$INSTDIR\Uninstall.exe"
