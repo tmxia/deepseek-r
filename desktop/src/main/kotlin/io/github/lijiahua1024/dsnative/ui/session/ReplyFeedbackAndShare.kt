@@ -48,8 +48,23 @@ import io.github.lijiahua1024.dsnative.theme.DsColors
 import io.github.lijiahua1024.dsnative.theme.DsTheme
 import io.github.lijiahua1024.dsnative.theme.Strings
 import io.github.lijiahua1024.dsnative.ui.DrawerGestureBlocker
+import io.github.lijiahua1024.dsnative.data.replyText
+import io.github.lijiahua1024.dsnative.shared.platform.Platform
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.awt.Font
+import java.awt.RenderingHints
+import java.awt.font.LineBreakMeasurer
+import java.awt.font.TextAttribute
+import java.awt.font.TextLayout
+import java.awt.geom.RoundRectangle2D
+import java.awt.image.BufferedImage
 import java.io.File
+import java.text.AttributedString
+import javax.imageio.ImageIO
+import kotlin.math.max
+import kotlin.math.min
 
 enum class FeedbackSheetVariant { FEEDBACK, REPORT }
 
@@ -288,13 +303,126 @@ internal fun formatShareTranscript(messages: List<Message>, selectedIds: Set<Str
     return parts.joinToString("\n\n")
 }
 
-// 分享卡片 PNG 生成占位：Android Bitmap/StaticLayout 截图链路在桌面需 BufferedImage +
-// FontRenderContext/LineBreakMeasurer 等价重写，随 #619 专项；当前返回 null，生成图片按钮走失败提示。
+/**
+ * 分享卡片 PNG 生成：对齐 app generateShareCardPng 固定 1080 宽 / 气泡配色 / 排版间距口径。
+ * Android Bitmap/Canvas/TextPaint/StaticLayout 截图链路 → Java2D BufferedImage/Graphics2D/
+ * Font/LineBreakMeasurer/TextLayout；字体回退 JRE 逻辑字体，不挂打包 ttf（导出图非界面渲染）。
+ */
 private suspend fun generateShareCardPng(
     messages: List<Message>,
     selectedIds: Set<String>,
     dark: Boolean,
-): File? = null
+): File? = withContext(Dispatchers.IO) {
+    val chosen = messages.filter { it.id in selectedIds }
+    if (chosen.isEmpty()) return@withContext null
+    try {
+        val width = 1080
+        val padX = 56f
+        val contentW = (width - padX * 2).toInt()
+        val bgColor = java.awt.Color(if (dark) 0xFF151517.toInt() else 0xFFFFFFFF.toInt())
+        val textColor = java.awt.Color(if (dark) 0xFFF3F4F6.toInt() else 0xFF0F0F0F.toInt())
+        val bubbleBg = java.awt.Color(if (dark) 0xFF282B33.toInt() else 0xFFEDF3FE.toInt())
+        val bubbleText = java.awt.Color(if (dark) 0xFFE5E7EB.toInt() else 0xFF262626.toInt())
+        val mutedColor = java.awt.Color(if (dark) 0xFF9CA3AF.toInt() else 0xFF8C8C8C.toInt())
+
+        val regular = Font(Font.SANS_SERIF, Font.PLAIN, 40)
+        val headerFont = Font(Font.SANS_SERIF, Font.BOLD, 44)
+        val footerFont = Font(Font.SANS_SERIF, Font.PLAIN, 30)
+
+        val probe = BufferedImage(width, 480, BufferedImage.TYPE_INT_ARGB)
+        val probeG = probe.createGraphics()
+        val frc = probeG.fontRenderContext
+        probeG.dispose()
+
+        data class BlockDraw(
+            val isUser: Boolean,
+            val lines: List<TextLayout>,
+            val blockW: Float,
+            val blockH: Float,
+        )
+        val blocks = ArrayList<BlockDraw>()
+        var totalH = 140f
+        for (m in chosen) {
+            val txt = when (m) {
+                is Message.User -> m.content.trim()
+                is Message.Assistant -> replyText(m).trim()
+            }
+            if (txt.isEmpty()) continue
+            val isUser = m is Message.User
+            val maxW = if (isUser) (contentW * 0.78f).toFloat() else contentW.toFloat()
+            val font = if (isUser) Font(Font.SANS_SERIF, Font.PLAIN, 40) else regular
+            val attr = AttributedString(txt)
+            attr.addAttribute(TextAttribute.FONT, font)
+            val measurer = LineBreakMeasurer(attr.iterator, frc)
+            val lines = ArrayList<TextLayout>()
+            var blockW = 0f
+            while (measurer.position < txt.length) {
+                val tl = measurer.nextLayout(maxW.toFloat())
+                lines.add(tl)
+                blockW = max(blockW, tl.advance)
+            }
+            if (lines.isEmpty()) continue
+            val blockH = lines.sumOf { (it.ascent + it.descent + it.leading).toDouble() }.toFloat()
+            blocks.add(BlockDraw(isUser, lines, blockW, blockH))
+            totalH += blockH + (if (isUser) 96f else 56f)
+        }
+        probe.flush()
+        totalH += 100f
+        val height = min(8192, max(480, totalH.toInt()))
+
+        val bmp = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
+        val g2d = bmp.createGraphics()
+        g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+        g2d.color = bgColor
+        g2d.fillRect(0, 0, width, height)
+
+        g2d.color = java.awt.Color(0xFF4D6BFE.toInt())
+        g2d.font = headerFont
+        g2d.drawString("DeepSeek", padX, 86f)
+
+        var y = 140f
+        for (b in blocks) {
+            if (y > height - 90f) break
+            if (b.isUser) {
+                val bw = b.blockW + 64f
+                val bh = b.blockH + 52f
+                val left = width - padX - bw
+                g2d.color = bubbleBg
+                g2d.fill(RoundRectangle2D.Float(left, y, bw, bh, 36f, 36f))
+                g2d.color = bubbleText
+                g2d.font = Font(Font.SANS_SERIF, Font.PLAIN, 40)
+                val tx = left + 32f
+                var baseline = y + 26f + b.lines.first().ascent
+                for (tl in b.lines) {
+                    tl.draw(g2d, tx, baseline)
+                    baseline += tl.ascent + tl.descent + tl.leading
+                }
+                y += bh + 40f
+            } else {
+                g2d.color = textColor
+                g2d.font = regular
+                var baseline = y + b.lines.first().ascent
+                for (tl in b.lines) {
+                    tl.draw(g2d, padX, baseline)
+                    baseline += tl.ascent + tl.descent + tl.leading
+                }
+                y += b.blockH + 48f
+            }
+        }
+        g2d.color = mutedColor
+        g2d.font = footerFont
+        g2d.drawString(Strings.get("androidContentCaveat"), padX, height - 38f)
+        g2d.dispose()
+
+        val shareDir = File(Platform.paths.cacheDir, "share").apply { mkdirs() }
+        val outFile = File(shareDir, "deepseek_share_${System.currentTimeMillis()}.png")
+        ImageIO.write(bmp, "png", outFile)
+        bmp.flush()
+        outFile
+    } catch (_: Exception) {
+        null
+    }
+}
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable

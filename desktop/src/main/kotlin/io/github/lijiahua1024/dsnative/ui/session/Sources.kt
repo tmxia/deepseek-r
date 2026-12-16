@@ -56,10 +56,14 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
+import kotlin.math.max
+import kotlin.math.min
 
 val LocalSources = compositionLocalOf<List<Source>> { emptyList() }
 val LocalOpenSources = compositionLocalOf<(List<Source>) -> Unit> { {} }
@@ -456,7 +460,8 @@ private object SiteIconCache {
                         failed.add(url)
                         return@withContext null
                     }
-                    val img = buffered.toComposeImageBitmap()
+                    val scaled = scaleDownIcon(buffered)
+                    val img = scaled.toComposeImageBitmap()
                     synchronized(cache) { cache[url] = img }
                     img
                 }
@@ -466,6 +471,24 @@ private object SiteIconCache {
             }
         }
     }
+}
+
+private const val ICON_MAX_EDGE = 128
+
+/** 对齐 app BitmapFactory inSampleSize 口径：站点 logo 长边降到 128px 上限，避免整图大图占缓存内存。 */
+private fun scaleDownIcon(src: BufferedImage): BufferedImage {
+    val w = src.width
+    val h = src.height
+    if (w <= ICON_MAX_EDGE && h <= ICON_MAX_EDGE) return src
+    val ratio = min(ICON_MAX_EDGE.toFloat() / w, ICON_MAX_EDGE.toFloat() / h)
+    val nw = max(1, (w * ratio).toInt())
+    val nh = max(1, (h * ratio).toInt())
+    val dst = BufferedImage(nw, nh, BufferedImage.TYPE_INT_ARGB)
+    val g = dst.createGraphics()
+    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+    g.drawImage(src, 0, 0, nw, nh, null)
+    g.dispose()
+    return dst
 }
 
 @Composable
