@@ -1,22 +1,47 @@
 package io.github.lijiahua1024.dsnative.desktop
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Text
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.remember
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import io.github.lijiahua1024.dsnative.api.ApiOrigin
+import io.github.lijiahua1024.dsnative.data.ChatStore
+import io.github.lijiahua1024.dsnative.data.CrashLog
+import io.github.lijiahua1024.dsnative.data.DebugLog
+import io.github.lijiahua1024.dsnative.data.KvMigrator
+import io.github.lijiahua1024.dsnative.data.MemoryStore
+import io.github.lijiahua1024.dsnative.data.RoleStore
+import io.github.lijiahua1024.dsnative.data.SettingsStore
+import io.github.lijiahua1024.dsnative.ui.App
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
-/** 桌面独立工程入口骨架：后续在此装配 platform 层、会话存储与共享 App UI。 */
+/**
+ * 桌面独立工程入口。对齐 Android DeepSeekApp.onCreate 的初始化顺序：崩溃捕获 →
+ * API 起源 → 旧数据迁移 → 设置/记忆/角色库 → 调试开关 → 会话存储，随后装配 [App]。
+ * 桌面无 Application/Activity 句柄，平台句柄类入参传 null，由各平台副本空实现兜底。
+ */
 fun main() = application {
+    val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Main) }
+
+    val settings = remember {
+        CrashLog.install(null)
+        ApiOrigin.init(null)
+        KvMigrator.migrateLegacySp(null)
+        val store = SettingsStore()
+        MemoryStore.init()
+        RoleStore.init()
+        DebugLog.enabled = store.debugMode.value
+        store
+    }
+    val chatStore = remember { ChatStore(settings, scope) }
+
     Window(
         onCloseRequest = ::exitApplication,
         title = "dsnative",
         state = rememberWindowState(),
     ) {
-        Box(Modifier.fillMaxSize()) {
-            Text("dsnative Desktop shell")
-        }
+        App(settings, chatStore)
     }
 }
