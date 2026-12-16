@@ -32,9 +32,9 @@ private const val MAX_AVATAR_EDGE = 256
  * 桌面头像编解码等价实现：与 app ProfileAvatarCodec 同口径。
  * - 解码：data-url base64 → JDK ImageIO 读 BufferedImage → toComposeImageBitmap，LRU 容量 8。
  * - 编码：选图后 ImageIO 读入 → 中心方形裁剪 → 长边压到 [MAX_AVATAR_EDGE] → PNG base64 data-url；
- *   ImageIO 内置编码器不支持 webp，暂输出 PNG（decode 端 ImageIO 可读），webp 编解码随 TwelveMonkeys(#619)接入。
- * - ImageIO 默认不识别 webp 输入（需 TwelveMonkeys 插件，未入仓）；webp data-url / webp 文件解码失败时
- *   回退人像剪影默认头像，与旧灰圆占位行为一致，不降级入口。
+ *   webp writer 在 TwelveMonkeys 插件中未提供，暂输出 PNG（decode 端 ImageIO 可读）。
+ * - webp 输入解码经 TwelveMonkeys reader（启动期 scanForPlugins 全局注册）；其余不支持格式
+ *   解码失败回退人像剪影默认头像，与旧灰圆占位行为一致，不降级入口。
  */
 private val avatarBitmapCache = object : LinkedHashMap<String, ImageBitmap>(8, 0.75f, true) {
     override fun removeEldestEntry(

@@ -25,6 +25,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
+import javax.imageio.ImageIO
 
 /**
  * 桌面独立工程入口。对齐 Android DeepSeekApp.onCreate 的初始化顺序：崩溃捕获 →
@@ -32,6 +33,8 @@ import java.awt.event.WindowEvent
  * 桌面无 Application/Activity 句柄，平台句柄类入参传 null，由各平台副本空实现兜底。
  */
 fun main() = application {
+    // 启动期扫描 ImageIO 服务注册表，全局注册 TwelveMonkeys webp reader（头像/附件解码均可发现）。
+    runCatching { ImageIO.scanForPlugins() }
     val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Main) }
 
     val settings = remember {

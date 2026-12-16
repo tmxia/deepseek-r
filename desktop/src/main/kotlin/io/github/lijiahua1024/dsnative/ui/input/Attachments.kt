@@ -92,10 +92,6 @@ import java.io.File
 import java.util.UUID
 import javax.imageio.ImageIO
 
-/** 首次解码前扫描 ImageIO 服务注册表，发现 TwelveMonkeys webp reader/writer。 */
-private val imageioPluginsRegistered: Boolean =
-    runCatching { ImageIO.scanForPlugins() }.isSuccess
-
 /**
  * 最近图库照片条目：Android 端 uri 为 content Uri；桌面用本地路径字符串等价。
  * 图库扫描枚举用户 Pictures/Downloads/Desktop 顶层图片（[queryRecentPhotos]）；
@@ -190,7 +186,6 @@ private fun decodeScaledBitmap(path: String, reqSize: Int): ImageBitmap? {
 /** 读入原始 BufferedImage（不解码方向、不重采样）；webp 经 TwelveMonkeys 插件解码，其余格式失败返回 null。 */
 private fun decodeBufferedImage(path: String): BufferedImage? {
     val raw = runCatching { ImageIO.read(File(path)) }.getOrNull() ?: return null
-    imageioPluginsRegistered
     return applyExifOrientation(raw, readExifOrientation(path))
 }
 
