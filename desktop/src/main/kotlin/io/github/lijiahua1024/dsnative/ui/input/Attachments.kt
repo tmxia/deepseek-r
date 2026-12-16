@@ -1,12 +1,17 @@
 package io.github.lijiahua1024.dsnative.ui.input
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -422,7 +428,8 @@ private fun AttachmentAction(modifier: Modifier, icon: String, label: String, on
     }
 }
 
-/** 草稿附件行占位：缩略图/移除/预览/建议词入口随 #619 附件 UI 落地。 */
+/** 草稿附件行：图片缩略图/文件图标块、移除钮、点击/长按预览，下方建议词胶囊横向行。 */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DraftAttachmentsRow(
     items: List<DraftAttachment>,
@@ -432,7 +439,106 @@ fun DraftAttachmentsRow(
     onPreview: (DraftAttachment) -> Unit,
     onSuggestion: (String) -> Unit,
 ) {
-    Box(Modifier)
+    val c = DsTheme.colors
+    AnimatedVisibility(
+        visible = items.isNotEmpty(),
+        enter = androidx.compose.animation.expandVertically(
+            androidx.compose.animation.core.tween(300,
+                easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)))
+            + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240)),
+        exit = androidx.compose.animation.shrinkVertically(
+            androidx.compose.animation.core.tween(300,
+                easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)))
+            + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(240)),
+    ) {
+        Column {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(start = 9.dp, end = 9.dp, top = 9.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                items.forEach { item ->
+                    val chipEnter = remember(item.id) { Animatable(0f) }
+                    LaunchedEffect(item.id) {
+                        chipEnter.animateTo(1f, androidx.compose.animation.core.tween(210, delayMillis = 90))
+                    }
+                    Box(
+                        Modifier.size(80.dp)
+                            .graphicsLayer {
+                                alpha = chipEnter.value
+                                translationY = 12.dp.toPx() * (1f - chipEnter.value)
+                                val s = 0.98f + 0.02f * chipEnter.value
+                                scaleX = s; scaleY = s
+                            }
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(c.bgSkeleton)
+                            .border(1.dp, c.borderL2, RoundedCornerShape(16.dp))
+                            .combinedClickable(
+                                indication = null,
+                                interactionSource = remember { MutableInteractionSource() },
+                                onClick = { onPreview(item) },
+                                onLongClick = { onPreview(item) },
+                            ),
+                    ) {
+                        if (item.isImage) {
+                            orientedThumbFor(item.localPath, 320)?.let {
+                                Image(it, item.name, Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop)
+                            }
+                        } else {
+                            Column(
+                                Modifier.align(Alignment.Center).padding(6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Icon(painterResource(R.drawable.ic_files_clip), item.name,
+                                    tint = c.labelSecondary, modifier = Modifier.size(20.dp))
+                                Text(
+                                    item.name.substringAfterLast('/'),
+                                    fontSize = 9.sp, color = c.labelSecondary, maxLines = 2,
+                                )
+                            }
+                        }
+                        Box(
+                            Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp)
+                                .size(16.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))
+                                .clickable { onRemove(item) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(painterResource(R.drawable.ic_close), Strings.get("remove"),
+                                tint = Color.White, modifier = Modifier.size(10.dp))
+                        }
+                    }
+                }
+            }
+            if (showSuggestions) {
+                val keys = listOf(
+                    "androidPhotoWhat", "androidPhotoAnalyze",
+                    "androidPhotoAdvice", "androidPhotoExplain",
+                )
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                        .padding(start = 9.dp, end = 9.dp, top = 14.dp, bottom = 3.6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    keys.forEach { key ->
+                        Row(
+                            Modifier.height(32.dp)
+                                .border(1.dp, c.borderL2, RoundedCornerShape(10.dp))
+                                .clickable(enabled = canSend) { onSuggestion(Strings.get(key)) }
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(Strings.get(key), fontSize = 14.sp, color = c.labelSecondary)
+                            Spacer(Modifier.width(6.dp))
+                            Icon(painterResource(R.drawable.ic_arrow_right_16), null,
+                                tint = c.labelSecondary, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** 图片预览浮层占位：大图预览/裁剪编辑器随 #619 落地。 */
