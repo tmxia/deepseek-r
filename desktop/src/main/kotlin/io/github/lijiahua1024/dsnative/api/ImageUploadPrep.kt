@@ -74,8 +74,8 @@ private fun pngName(originalName: String): String {
 
 /**
  * 桌面图片预处理等价实现：JDK ImageIO 解码 + Graphics2D 双线性缩放，PNG 兜底编码。
- * Exif 方向修正与 webp 编码需 metadata-extractor / TwelveMonkeys 依赖（尚未解析缓存），
- * 本批后置；读不出的格式（webp/heic/gif 等）回退原始文件，与 Android 解码失败兜底一致。
+ * Exif 方向经 [readExifOrientation] 校正、90/270/transpose/transverse 方向交换自然宽高；
+ * webp writer 未提供，转换出口仍写 PNG；读不出的格式回退原始文件，与 Android 解码失败兜底一致。
  */
 fun prepareImageForUpload(
     source: File,
@@ -106,9 +106,10 @@ fun prepareImageForUpload(
         )
     }
 
-    // Exif 方向后置：暂不交换宽高。
-    val naturalW = rawW
-    val naturalH = rawH
+    val orientation = readExifOrientation(source)
+    val swapped = isExifSwapped(orientation)
+    val naturalW = if (swapped) rawH else rawW
+    val naturalH = if (swapped) rawW else rawH
 
     val spec = computeImageTargetSpec(
         naturalWidth = naturalW,
@@ -136,7 +137,7 @@ fun prepareImageForUpload(
             converted = false,
         )
 
-    var current = decoded
+    var current = applyExifOrientation(decoded, orientation)
     try {
         if (current.width != spec.width || current.height != spec.height) {
             current = scaledCopy(current, spec.width, spec.height)
