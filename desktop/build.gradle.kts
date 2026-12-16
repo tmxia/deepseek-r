@@ -1,5 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import java.io.FileOutputStream
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
     kotlin("jvm")
@@ -44,7 +44,7 @@ dependencies {
 
 compose.desktop {
     application {
-        mainClass = "io.github.lijiahua1024.dsnative.desktop.MainKt"
+        mainClass = "io.github.tmxia.deepseekr.desktop.MainKt"
         jvmArgs("-Dfile.encoding=UTF-8")
         buildTypes {
             release {
@@ -57,64 +57,26 @@ compose.desktop {
             }
         }
         nativeDistributions {
-            // 绿色免安装包由独立 task packageReleaseAppImage 走 jpackage --type app-image 产出，
-            // 不经 WiX Exe/Msi 安装器（light.exe 在 runner 上退出 311）。故此处不再声明
-            // Exe/Msi targetFormats；app-image 目录由 CI 压缩为便携 zip。
-            // targetFormats(TargetFormat.Exe, TargetFormat.Msi)
-            packageName = "dsnative"
+            // Windows 标准 .exe 安装器（jpackage --type exe，WiX 链接），安装到 Program Files，
+            // 带开始菜单/桌面快捷方式与安装目录选择器；不再出绿色便携 zip / app-image 目录。
+            targetFormats(TargetFormat.Exe)
+            packageName = "DeepSeek-R"
             packageVersion = "0.1.0"
             vendor = "tmxia"
-            description = "DeepSeek R 原生客户端（桌面版）"
+            description = "DeepSeek-R 原生客户端（桌面版）"
             copyright = "tmxia"
             // 反射/ServiceLoader 加载较多（PDFBox、TwelveMonkeys、okhttp、serialization），
             // 包含全部模块避免 jlink 裁剪漏类；运行时体积换稳定性。
             includeAllModules = true
 
             windows {
-                // 绿色便携：不注册开始菜单/桌面快捷方式/安装目录选择器，不写 per-user 安装项。
                 console = false
-                shortcut = false
-                menu = false
+                shortcut = true
+                menu = true
+                dirChooser = true
                 perUserInstall = false
-                dirChooser = false
-                iconFile.set(project.layout.projectDirectory.file("icons/dsnative.ico"))
+                iconFile.set(project.layout.projectDirectory.file("icons/DeepSeek-R.ico"))
             }
         }
-    }
-}
-
-// 绿色免安装包：jpackage --type app-image 直接产出可运行目录，不经过 WiX 安装器
-// (Exe/Msi 链接阶段 light.exe 在 runner 上退出 311)。app-image 即用户需要的
-// 便携目录，由 CI 压缩为 zip。复用 release uber jar（已含全部依赖与 skiko natives）。
-tasks.register<Exec>("packageReleaseAppImage") {
-    dependsOn("packageReleaseUberJarForCurrentOS")
-    val jarsDir = layout.buildDirectory.dir("compose/jars").get().asFile
-    val destDir = layout.buildDirectory.dir("compose/binaries/app-image").get().asFile
-    val jpackageLog = layout.buildDirectory.file("compose/logs/appimage-jpackage.log").get().asFile
-    val isWindows = System.getProperty("os.name").lowercase().startsWith("win")
-    val jpackage = File(File(System.getProperty("java.home"), "bin"), if (isWindows) "jpackage.exe" else "jpackage")
-    val ico = project.layout.projectDirectory.file("icons/dsnative.ico").asFile
-
-    doFirst {
-        destDir.mkdirs()
-        jpackageLog.parentFile!!.mkdirs()
-        val uberJar = jarsDir.listFiles { f -> f.name.endsWith("-release.jar") }?.firstOrNull()
-            ?: throw GradleException("未找到 release uber jar 于 $jarsDir")
-        val cmd = listOf(
-            jpackage.absolutePath,
-            "--type", "app-image",
-            "--name", "dsnative",
-            "--app-version", "0.1.0",
-            "--vendor", "tmxia",
-            "--input", jarsDir.absolutePath,
-            "--main-jar", uberJar.name,
-            "--main-class", "io.github.lijiahua1024.dsnative.desktop.MainKt",
-            "--java-options", "-Dfile.encoding=UTF-8",
-            "--dest", destDir.absolutePath
-        ) + if (isWindows && ico.exists()) listOf("--icon", ico.absolutePath) else emptyList()
-        jpackageLog.writeText("jpackage command:\n${cmd.joinToString("\n  ")}\n\n")
-        standardOutput = FileOutputStream(jpackageLog, true)
-        errorOutput = FileOutputStream(jpackageLog, true)
-        commandLine(cmd)
     }
 }

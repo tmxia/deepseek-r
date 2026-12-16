@@ -10,11 +10,11 @@ plugins {
 }
 
 android {
-    namespace = "io.github.lijiahua1024.dsnative"
+    namespace = "io.github.tmxia.deepseekr"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "io.github.lijiahua1024.dsnative"
+        applicationId = "io.github.tmxia.deepseekr"
         minSdk = 23
         targetSdk = 35
         versionCode = 1

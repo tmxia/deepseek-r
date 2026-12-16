@@ -5,7 +5,7 @@
 - dp scale: 2.75 px/dp. Verified WebView `devicePixelRatio=2.75`, `innerWidth=393` → **1 CSS px = 1 dp** for all reference CSS values.
 - Both apps pinned to zh-CN via `cmd locale set-app-locales` (re-applied after every `pm clear`, which wipes it).
 - back_gesture_inset_scale_left/right = 0.0 (edge drags reach the app).
-- Packages: ref `io.github.lijiahua1024.dsreplica`, native `io.github.lijiahua1024.dsnative`.
+- Packages: ref `io.github.lijiahua1024.dsreplica`, native `io.github.tmxia.deepseekr`.
 - Reference: /tmp/webview-reference @ cbec0a6 (push DISABLED), built with `pnpm build` → `gradlew :app:assembleDebug` → `android/app/build/outputs/apk/debug/app-debug.apk`.
 - Native: `./gradlew assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk`.
 - Mock backend: `node tools/mock-api/server.js` on host :8321 (key `sk-mock-test-key`). Native reaches it via `http://10.0.2.2:8321` (debug buildConfig). Ref WebView forbids cleartext → `tools/refdrive.mjs` proxies requests over CDP to the same mock (all bytes flow through mock-api).

@@ -2,11 +2,11 @@
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 
 # 保留构建标识 BuildConfig（git 哈希/构建时间），release 混淆后启动日志仍可上报版本
--keep class io.github.lijiahua1024.dsnative.BuildConfig { *; }
+-keep class io.github.tmxia.deepseekr.BuildConfig { *; }
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
--keepclassmembers class io.github.lijiahua1024.dsnative.ui.session.** {
+-keepclassmembers class io.github.tmxia.deepseekr.ui.session.** {
     @android.webkit.JavascriptInterface <methods>;
 }
 
@@ -19,11 +19,11 @@
 -keepclasseswithmembers class kotlinx.serialization.json.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
--keep,includedescriptorclasses class io.github.lijiahua1024.dsnative.**$$serializer { *; }
--keepclassmembers class io.github.lijiahua1024.dsnative.** {
+-keep,includedescriptorclasses class io.github.tmxia.deepseekr.**$$serializer { *; }
+-keepclassmembers class io.github.tmxia.deepseekr.** {
     *** Companion;
 }
--keepclasseswithmembers class io.github.lijiahua1024.dsnative.** {
+-keepclasseswithmembers class io.github.tmxia.deepseekr.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
 -if @kotlinx.serialization.Serializable class **

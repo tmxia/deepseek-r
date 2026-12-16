@@ -1,7 +1,7 @@
 # Self-check — 第三轮 baseline（measured outputs only）
 
 Emulator: AVD `test`, emulator-5554, 1080x2340 @ 440dpi (1 CSS px = 1 dp = 2.75 px), SDK 34.
-Packages: ref `io.github.lijiahua1024.dsreplica`, native `io.github.lijiahua1024.dsnative`, both against mock `10.0.2.2:8321`, key `sk-mock-test-key`.
+Packages: ref `io.github.lijiahua1024.dsreplica`, native `io.github.tmxia.deepseekr`, both against mock `10.0.2.2:8321`, key `sk-mock-test-key`.
 第二轮 FINAL.md 结论不作数 — 以下为本轮重跑基线。
 
 ## 1. `python tools/inventory.py --check`

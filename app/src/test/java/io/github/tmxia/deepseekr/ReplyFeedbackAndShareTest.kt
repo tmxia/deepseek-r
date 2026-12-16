@@ -1,0 +1,54 @@
+package io.github.tmxia.deepseekr
+
+import io.github.tmxia.deepseekr.data.Message
+import io.github.tmxia.deepseekr.data.ReplyBlock
+import io.github.tmxia.deepseekr.data.ReplyStatus
+import io.github.tmxia.deepseekr.ui.input.canSubmitEditedMessage
+import io.github.tmxia.deepseekr.ui.session.formatShareTranscript
+import io.github.tmxia.deepseekr.ui.session.selectedShareGroupCount
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ReplyFeedbackAndShareTest {
+
+    @Test
+    fun shareTranscriptAndGroupCountFollowOfficialSelectionSemantics() {
+        val u1 = Message.User(id = "u1", content = "Hello", createdAt = 1L)
+        val a1 = Message.Assistant(
+            id = "a1",
+            createdAt = 2L,
+            status = ReplyStatus.DONE,
+            blocks = listOf(ReplyBlock.Thinking("hmm"), ReplyBlock.Text("Hi there!")),
+        )
+        val u2 = Message.User(id = "u2", content = "2+2?", createdAt = 3L)
+        val a2 = Message.Assistant(
+            id = "a2",
+            createdAt = 4L,
+            status = ReplyStatus.DONE,
+            blocks = listOf(ReplyBlock.Text("4")),
+        )
+        val msgs = listOf(u1, a1, u2, a2)
+
+        assertEquals(2, selectedShareGroupCount(msgs, setOf("u1", "a1", "u2", "a2")))
+        assertEquals(1, selectedShareGroupCount(msgs, setOf("u1", "a1", "a2")))
+
+        val formatted = formatShareTranscript(msgs, setOf("u1", "a1", "a2"))
+        assertTrue(formatted.contains("User:\nHello"))
+        assertTrue(formatted.contains("DeepSeek:\nHi there!"))
+        assertTrue(formatted.contains("DeepSeek:\n4"))
+        assertTrue(!formatted.contains("2+2?"))
+        assertTrue(!formatted.contains("hmm"))
+    }
+
+    @Test
+    fun editMessageSubmitRequiresNonBlankIdleDraft() {
+        assertFalse(canSubmitEditedMessage("", emptyList<Any>(), isStreaming = false))
+        assertFalse(canSubmitEditedMessage("   \n\t ", emptyList<Any>(), isStreaming = false))
+        assertFalse(canSubmitEditedMessage("edited", emptyList<Any>(), isStreaming = true))
+        assertTrue(canSubmitEditedMessage("edited question", emptyList<Any>(), isStreaming = false))
+        // 纯附件消息：文本为空但仍有草稿附件时可提交（对应编辑保留附件链路）。
+        assertTrue(canSubmitEditedMessage("", listOf("attachment"), isStreaming = false))
+    }
+}
