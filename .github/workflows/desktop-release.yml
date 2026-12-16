@@ -77,9 +77,8 @@ jobs:
             if ($found) { $makensis = $found.FullName }
           }
           if (-not $makensis) { throw "makensis.exe not found" }
-          # 定位 Include\MUI2.nsh，反推 NSISDIR（makensis 按 NSISDIR 找 Include/Stubs/Plugins）。
-          $mui = Get-ChildItem -Path $roots -Filter MUI2.nsh -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($mui) { $env:NSISDIR = Split-Path $mui.DirectoryName -Parent }
+          # NSISDIR 取 makensis.exe 父目录（Include/Stubs/Plugins 均在其下）。
+          $env:NSISDIR = Split-Path $makensis -Parent
           Write-Host "makensis: $makensis"
           Write-Host "NSISDIR: $env:NSISDIR"
           & $makensis /V2 desktop/installer/DeepSeek-R.nsi
