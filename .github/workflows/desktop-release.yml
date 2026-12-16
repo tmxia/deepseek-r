@@ -1,0 +1,89 @@
+name: Desktop Release
+
+# 桌面端独立发布链路：与 Android APK 发布（release.yml）平行，互不依赖、互不影响。
+# Windows runner 产出 jpackage app-image 免安装目录，压缩为绿色便携 zip；
+# exe/msi 安装器为附带产物。云端 Linux 无法绑定 Windows 运行时/原生库，桌面包只在 Windows runner 构建。
+
+on:
+  push:
+    branches: [ "main", "master" ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: write
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop-windows:
+    name: Windows portable package
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Extract Version
+        id: get_version
+        shell: bash
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            echo "VERSION=${{ github.ref_name }}" >> $GITHUB_ENV
+          else
+            VERSION_NAME=$(grep -E 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n 1 | awk -F '"' '{print $2}')
+            if [ -z "$VERSION_NAME" ]; then VERSION_NAME="1.0.0"; fi
+            echo "VERSION=v${VERSION_NAME}" >> $GITHUB_ENV
+          fi
+
+      - name: Build Windows distributable (release)
+        shell: powershell
+        run: .\gradlew.bat :desktop:packageReleaseDistributionForCurrentOS --console=plain
+
+      - name: Locate app-image (portable) directory
+        id: appimage
+        shell: powershell
+        run: |
+          $root = Get-ChildItem -Path "desktop/build/compose/binaries" -Recurse -Directory -Filter "app-image" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $root) { throw "未找到 jpackage app-image 目录" }
+          $app = Get-ChildItem -Path $root.FullName -Directory | Select-Object -First 1
+          if (-not $app) { $app = $root }
+          Write-Host "app-image root: $($app.FullName)"
+          "path=$($app.FullName)" >> $env:GITHUB_OUTPUT
+
+      - name: Package portable zip
+        shell: powershell
+        run: |
+          $zip = "dsnative-windows-portable-$env:VERSION.zip"
+          Compress-Archive -Path "$env:APPDIR\*" -DestinationPath "$env:GITHUB_WORKSPACE\$zip" -Force
+          Write-Host "portable zip: $zip"
+        env:
+          APPDIR: ${{ steps.appimage.outputs.path }}
+
+      - name: Upload portable zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dsnative-windows-portable
+          path: dsnative-windows-portable-*.zip
+          retention-days: 1
+
+      - name: Publish Release (portable zip)
+        if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.VERSION }}
+          name: Release ${{ env.VERSION }}
+          files: dsnative-windows-portable-*.zip
+          overwrite_files: true
+          prerelease: false

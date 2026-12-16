@@ -41,14 +41,29 @@ dependencies {
 compose.desktop {
     application {
         mainClass = "io.github.lijiahua1024.dsnative.desktop.MainKt"
+        jvmArgs("-Dfile.encoding=UTF-8")
         nativeDistributions {
             // 1.7.3 TargetFormat 仅 AppImage/Deb/Rpm/Dmg/Pkg/Exe/Msi，无 Zip 枚举；
-            // 绿色便携目录（jpackage app-image）与免安装 Zip 由 Windows CI 阶段产出，云端 Linux 仅出 uberJar。
+            // 绿色免安装目录取 jpackage app-image 中间产物，由 Windows CI 压缩为便携 zip。
             targetFormats(TargetFormat.Exe, TargetFormat.Msi)
             packageName = "dsnative"
             packageVersion = "0.1.0"
             vendor = "tmxia"
             description = "DeepSeek R 原生客户端（桌面版）"
+            copyright = "tmxia"
+            // 反射/ServiceLoader 加载较多（PDFBox、TwelveMonkeys、okhttp、serialization），
+            // 包含全部模块避免 jlink 裁剪漏类；运行时体积换稳定性。
+            includeAllModules = true
+
+            windows {
+                // 绿色便携：不注册开始菜单/桌面快捷方式/安装目录选择器，不写 per-user 安装项。
+                console = false
+                shortcut = false
+                menu = false
+                perUserInstall = false
+                dirChooser = false
+                iconFile.set(project.layout.projectDirectory.file("icons/dsnative.ico"))
+            }
         }
     }
 }
