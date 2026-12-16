@@ -1,5 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import java.io.FileOutputStream
 
 plugins {
     kotlin("jvm")
@@ -57,14 +57,13 @@ compose.desktop {
             }
         }
         nativeDistributions {
-            // Windows 标准 .exe 安装器（jpackage --type exe，WiX 链接），安装到 Program Files，
-            // 带开始菜单/桌面快捷方式与安装目录选择器；不再出绿色便携 zip / app-image 目录。
-            targetFormats(TargetFormat.Exe)
+            // 交付形态：jpackage --type app-image 出免安装目录，再由 NSIS 脚本（desktop/installer）
+            // 包装成单文件安装器（对齐官方 Electron 桌面端的 NSIS 交付）。此处不声明 Exe/Msi
+            // targetFormats，避免触发 WiX light 链接阶段。
             packageName = "DeepSeek-R"
             packageVersion = "0.1.0"
             vendor = "tmxia"
-            // WiX 安装器数据库代码页为 1252（西欧），description/vendor/copyright/packageName
-            // 等写入安装器元数据的字符串必须为 ASCII，否则 light.exe 报 LGHT0311 / 退出 311。
+            // 安装器元数据仅作记录；真正的安装目录/快捷方式/卸载项由 NSIS 脚本定义。
             description = "DeepSeek-R native desktop client"
             copyright = "tmxia"
             // 反射/ServiceLoader 加载较多（PDFBox、TwelveMonkeys、okhttp、serialization），
@@ -73,12 +72,44 @@ compose.desktop {
 
             windows {
                 console = false
-                shortcut = true
-                menu = true
-                dirChooser = true
-                perUserInstall = false
                 iconFile.set(project.layout.projectDirectory.file("icons/DeepSeek-R.ico"))
             }
         }
+    }
+}
+
+// 免安装应用镜像：jpackage --type app-image 产出可运行目录（JBR runtime + 启动 exe +
+// uber jar + skiko natives），不经 WiX 安装器；目录供 NSIS 脚本 File /r 整体打包。
+// 产物固定到 desktop/build/compose/binaries/app-image/DeepSeek-R/。
+tasks.register<Exec>("packageReleaseAppImage") {
+    dependsOn("packageReleaseUberJarForCurrentOS")
+    val jarsDir = layout.buildDirectory.dir("compose/jars").get().asFile
+    val destDir = layout.buildDirectory.dir("compose/binaries/app-image").get().asFile
+    val jpackageLog = layout.buildDirectory.file("compose/logs/appimage-jpackage.log").get().asFile
+    val isWindows = System.getProperty("os.name").lowercase().startsWith("win")
+    val jpackage = File(File(System.getProperty("java.home"), "bin"), if (isWindows) "jpackage.exe" else "jpackage")
+    val ico = project.layout.projectDirectory.file("icons/DeepSeek-R.ico").asFile
+
+    doFirst {
+        destDir.mkdirs()
+        jpackageLog.parentFile!!.mkdirs()
+        val uberJar = jarsDir.listFiles { f -> f.name.endsWith("-release.jar") }?.firstOrNull()
+            ?: throw GradleException("No release uber jar found under $jarsDir")
+        val cmd = listOf(
+            jpackage.absolutePath,
+            "--type", "app-image",
+            "--name", "DeepSeek-R",
+            "--app-version", "0.1.0",
+            "--vendor", "tmxia",
+            "--input", jarsDir.absolutePath,
+            "--main-jar", uberJar.name,
+            "--main-class", "io.github.tmxia.deepseekr.desktop.MainKt",
+            "--java-options", "-Dfile.encoding=UTF-8",
+            "--dest", destDir.absolutePath
+        ) + if (isWindows && ico.exists()) listOf("--icon", ico.absolutePath) else emptyList()
+        jpackageLog.writeText("jpackage command:\n${cmd.joinToString("\n  ")}\n\n")
+        standardOutput = FileOutputStream(jpackageLog, true)
+        errorOutput = FileOutputStream(jpackageLog, true)
+        commandLine(cmd)
     }
 }
