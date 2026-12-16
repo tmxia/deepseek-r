@@ -65,7 +65,7 @@ jobs:
         run: |
           $dir = "desktop/build/compose/binaries/main-release/exe"
           $exe = Get-ChildItem -Path $dir -Filter "*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $exe) { throw "未找到 jpackage 产出的 .exe 安装器于 $dir" }
+          if (-not $exe) { throw "Installer .exe not found under $dir" }
           Write-Host "installer: $($exe.FullName)"
           Copy-Item $exe.FullName "$env:GITHUB_WORKSPACE\deepseek-r-windows.exe" -Force
           "path=$env:GITHUB_WORKSPACE\deepseek-r-windows.exe" >> $env:GITHUB_OUTPUT
