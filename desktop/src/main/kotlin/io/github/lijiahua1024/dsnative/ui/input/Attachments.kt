@@ -12,6 +12,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,16 +30,21 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -44,19 +52,25 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lijiahua1024.dsnative.R
 import io.github.lijiahua1024.dsnative.api.guessMimeByName
 import io.github.lijiahua1024.dsnative.data.DraftAttachment
 import io.github.lijiahua1024.dsnative.shared.platform.Platform
+import io.github.lijiahua1024.dsnative.theme.DsColors
 import io.github.lijiahua1024.dsnative.theme.DsTheme
+import io.github.lijiahua1024.dsnative.theme.LocalDsColors
+import io.github.lijiahua1024.dsnative.theme.LocalDsFontFamily
 import io.github.lijiahua1024.dsnative.theme.Strings
 import io.github.lijiahua1024.dsnative.theme.dsPainterResource as painterResource
 import io.github.lijiahua1024.dsnative.theme.softShadow
 import io.github.lijiahua1024.dsnative.ui.DrawerGestureBlocker
+import io.github.lijiahua1024.dsnative.ui.TwoPhaseSpec
 import io.github.lijiahua1024.dsnative.ui.excludeFromDrawerGesture
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.image.BufferedImage
 import java.awt.RenderingHints
@@ -541,11 +555,235 @@ fun DraftAttachmentsRow(
     }
 }
 
-/** 图片预览浮层占位：大图预览/裁剪编辑器随 #619 落地。 */
+/** 预览大图解码状态：Loading / Ready(ImageBitmap) / Error。 */
+private sealed interface PreviewDecode {
+    data object Loading : PreviewDecode
+    data class Ready(val bitmap: ImageBitmap) : PreviewDecode
+    data object Error : PreviewDecode
+}
+
+@Composable
+private fun rememberPreviewDecode(path: String, maxEdge: Int): PreviewDecode {
+    val state by produceState<PreviewDecode>(PreviewDecode.Loading, path) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                decodeScaledBitmap(path, maxEdge)?.let { PreviewDecode.Ready(it) } ?: PreviewDecode.Error
+            } catch (_: Exception) {
+                PreviewDecode.Error
+            }
+        }
+    }
+    return state
+}
+
+/** 图片预览浮层：全屏蒙层淡入，大图 Fit 居中、双击/双指缩放平移，底部替换/移除/保存操作。裁剪编辑器随 #619 后续接入。 */
 @Composable
 fun ImagePreviewOverlay(
     request: PreviewRequest,
     onDismiss: () -> Unit,
 ) {
-    Box(Modifier)
+    val previewColors = DsTheme.colors
+    val previewFontFamily = DsTheme.fontFamily
+    val enterEase = TwoPhaseSpec.FadeInEase
+    val exitEase = TwoPhaseSpec.FadeOutEase
+    val prog = remember { Animatable(0f) }
+    var closing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        prog.animateTo(1f, androidx.compose.animation.core.tween(320, easing = enterEase))
+    }
+    val requestClose = {
+        if (!closing) {
+            closing = true
+            scope.launch {
+                prog.animateTo(0f, androidx.compose.animation.core.tween(260, easing = exitEase))
+                onDismiss()
+            }
+        }
+    }
+    val eff = prog.value.coerceIn(0f, 1f)
+    Box(Modifier.fillMaxSize().background(previewColors.bgBase.copy(alpha = eff))) {
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            alpha = ((eff - 0.12f) / 0.88f).coerceIn(0f, 1f)
+        }) {
+            PreviewContent(
+                item = request.item,
+                colors = previewColors,
+                fontFamily = previewFontFamily,
+                onClose = requestClose,
+                onCrop = request.onCrop,
+                onConfirmCrop = request.onConfirmCrop,
+                onDownload = request.onDownload,
+                onReplace = request.onReplace,
+                onRemove = request.onRemove,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PreviewContent(
+    item: DraftAttachment,
+    colors: DsColors,
+    fontFamily: FontFamily,
+    onClose: () -> Unit,
+    onCrop: () -> Unit,
+    onConfirmCrop: ((DraftAttachment) -> Unit)?,
+    onDownload: (() -> Unit)?,
+    onReplace: (() -> Unit)?,
+    onRemove: (() -> Unit)?,
+) {
+    CompositionLocalProvider(
+        LocalDsColors provides colors,
+        LocalDsFontFamily provides fontFamily,
+    ) {
+        val dlgScope = rememberCoroutineScope()
+        var downloadStatus by remember { mutableStateOf<String?>(null) }
+        var downloading by remember { mutableStateOf(false) }
+
+        var zoom by remember(item.id, item.localPath) { mutableStateOf(1f) }
+        var pan by remember(item.id, item.localPath) { mutableStateOf(Offset.Zero) }
+
+        LaunchedEffect(downloadStatus) {
+            if (downloadStatus != null) {
+                kotlinx.coroutines.delay(2500)
+                downloadStatus = null
+            }
+        }
+
+        Box(Modifier.fillMaxSize().background(colors.bgBase)) {
+            val decoded = rememberPreviewDecode(item.localPath, 2048)
+            when (decoded) {
+                PreviewDecode.Loading -> Box(
+                    Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(
+                        color = colors.labelSecondary,
+                        modifier = Modifier.size(24.dp),
+                        strokeWidth = 2.dp,
+                    )
+                }
+                is PreviewDecode.Ready -> {
+                    val bmp = decoded.bitmap
+                    val appear = remember(bmp) { Animatable(0f) }
+                    LaunchedEffect(bmp) {
+                        appear.animateTo(1f, androidx.compose.animation.core.tween(120, easing = TwoPhaseSpec.FadeInEase))
+                    }
+                    val appearAlpha = (0.35f + 0.65f * appear.value).coerceIn(0f, 1f)
+                    Box(
+                        Modifier.fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = zoom; scaleY = zoom
+                                translationX = pan.x; translationY = pan.y
+                            }
+                            .pointerInput(item.id) {
+                                detectTapGestures(
+                                    onTap = { if (zoom <= 1.01f) onClose() },
+                                    onDoubleTap = {
+                                        if (zoom > 1.15f) { zoom = 1f; pan = Offset.Zero }
+                                        else zoom = 2.4f
+                                    },
+                                )
+                            }
+                            .pointerInput(item.id) {
+                                detectTransformGestures { _, panDelta, zoomDelta, _ ->
+                                    zoom = (zoom * zoomDelta).coerceIn(1f, 5f)
+                                    if (zoom > 1.01f) pan += panDelta else pan = Offset.Zero
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(bmp, item.name, Modifier.fillMaxSize().graphicsLayer { alpha = appearAlpha },
+                            contentScale = ContentScale.Fit)
+                    }
+                }
+                PreviewDecode.Error -> Column(
+                    Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(painterResource(R.drawable.ic_photo_error), null,
+                        tint = colors.labelSecondary, modifier = Modifier.size(20.dp))
+                    Text(Strings.get("androidDraftImageLoadFailed"),
+                        color = colors.labelPrimary, fontSize = 14.sp)
+                }
+            }
+
+            Column(
+                Modifier.align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = 16.dp),
+                horizontalAlignment = Alignment.End,
+            ) {
+                downloadStatus?.let { key ->
+                    Box(
+                        Modifier.padding(bottom = 8.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF20242B))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(Strings.get(key), color = Color(0xFFF7F9FC), fontSize = 14.sp)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // 裁剪编辑器（裁剪框手势 + ImageIO 裁剪编码）随 #619 后续接入，本批暂不展示裁剪入口。
+                    if (onReplace != null) {
+                        Row(
+                            Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF20242B))
+                                .clickable { onReplace?.invoke(); onClose() }
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(painterResource(R.drawable.ic_image_outline), null,
+                                tint = Color(0xFFF7F9FC), modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(Strings.get("androidReplaceImage"),
+                                color = Color(0xFFF7F9FC), fontSize = 13.sp)
+                        }
+                    }
+                    if (onRemove != null) {
+                        Row(
+                            Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF20242B))
+                                .clickable { onRemove?.invoke(); onClose() }
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(painterResource(R.drawable.ic_trash), null,
+                                tint = Color(0xFFFF7A7A), modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(Strings.get("remove"),
+                                color = Color(0xFFFF7A7A), fontSize = 13.sp)
+                        }
+                    }
+                    if (onDownload != null) {
+                        Row(
+                            Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF20242B))
+                                .clickable(enabled = !downloading) {
+                                    downloading = true
+                                    downloadStatus = null
+                                    dlgScope.launch(Dispatchers.IO) {
+                                        val ok = saveImageToGallery(item.localPath, item.name, item.mimeType)
+                                        withContext(Dispatchers.Main) {
+                                            downloadStatus = if (ok) "androidImageSaved" else "androidImageSaveFailed"
+                                            downloading = false
+                                        }
+                                    }
+                                    onDownload?.invoke()
+                                }
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(painterResource(R.drawable.ic_download), null,
+                                tint = Color(0xFFF7F9FC), modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(Strings.get("androidSaveImage"),
+                                color = Color(0xFFF7F9FC), fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
