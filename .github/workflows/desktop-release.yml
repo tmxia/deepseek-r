@@ -66,12 +66,14 @@ jobs:
       - name: Compile NSIS installer
         shell: powershell
         run: |
-          $makensis = @(
-            "C:\Program Files (x86)\NSIS\makensis.exe",
-            "C:\Program Files\NSIS\makensis.exe"
-          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          $roots = @("C:\Program Files (x86)\NSIS", "C:\Program Files\NSIS")
+          $nsisRoot = $null
+          foreach ($r in $roots) { if (Test-Path "$r\Include\MUI2.nsi") { $nsisRoot = $r; break } }
+          if (-not $nsisRoot) { throw "NSIS Include dir not found" }
+          $env:NSISDIR = $nsisRoot
+          $makensis = Get-ChildItem -Path $nsisRoot -Filter makensis.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $makensis) { throw "makensis.exe not found" }
-          & $makensis /V2 desktop/installer/DeepSeek-R.nsi
+          & $makensis.FullName /V2 desktop/installer/DeepSeek-R.nsi
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Locate installer .exe
