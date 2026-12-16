@@ -198,14 +198,27 @@ fun ChatInput(
             if (focusAfter) chatStore.requestFocusComposer()
         }
     }
-    // 系统选择器：图片/文档走 FileDialogs 多选打开，选后经 addFiles 入草稿；相机/微信入口随 #619。
+    // 系统选择器：图片/文档走 FileDialogs 多选打开；替换态（replaceTarget 非空）取首项替换原附件，否则入草稿。
     val pickImages: () -> Unit = {
         inputScope.launch {
             val files = FileDialogs.openMultiple(
                 Strings.get("profileChooseAvatar"),
                 "png", "jpg", "jpeg", "gif", "webp", "bmp",
             )
-            if (files.isNotEmpty()) addFiles(files.map { it.absolutePath }, true)
+            if (files.isEmpty()) {
+                chatStore.requestFocusComposer()
+                return@launch
+            }
+            val target = replaceTarget
+            replaceTarget = null
+            if (target != null) {
+                files.firstOrNull()?.let { importToDraft(it.absolutePath) }?.let {
+                    chatStore.replaceDraftAttachment(activeId, target.id, it)
+                    chatStore.requestFocusComposer()
+                }
+            } else {
+                addFiles(files.map { it.absolutePath }, true)
+            }
         }
     }
     val openDocs: () -> Unit = {
@@ -331,7 +344,7 @@ fun ChatInput(
                         onDownload = {},
                         onReplace = {
                             replaceTarget = att
-                            // 替换图片选择（选图后替换当前附件）随 #619 裁剪/替换专项接入。
+                            pickImages()
                         },
                         onRemove = { chatStore.removeDraftAttachment(activeId, att.id) },
                     )
