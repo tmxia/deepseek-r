@@ -31,6 +31,12 @@ expect object Platform {
     /** 系统默认语言是否为中文；语言判断下沉平台。 */
     fun systemLanguageIsZh(): Boolean
 
+    /** 当地时区当天零点毫秒（会话历史按今天/昨天/近7天/近30天分组用）。 */
+    fun startOfDay(millis: Long): Long
+
+    /** "yyyy-MM" 月份标签（早于 30 天的会话分组标题）；日期格式化下沉平台。 */
+    fun monthLabel(millis: Long): String
+
     /** 文本 NFC 归一化；Unicode 规范化下沉平台。 */
     fun normalizeNfc(text: String): String
 

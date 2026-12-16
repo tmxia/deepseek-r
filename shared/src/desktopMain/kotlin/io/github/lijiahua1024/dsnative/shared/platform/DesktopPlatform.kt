@@ -231,6 +231,20 @@ actual object Platform {
     actual fun systemLanguageIsZh(): Boolean =
         java.util.Locale.getDefault().language == "zh"
 
+    actual fun startOfDay(millis: Long): Long {
+        val cal = java.util.Calendar.getInstance()
+        cal.timeInMillis = millis
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        return cal.timeInMillis
+    }
+
+    actual fun monthLabel(millis: Long): String =
+        java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.getDefault())
+            .format(java.util.Date(millis))
+
     actual fun normalizeNfc(text: String): String =
         java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFC)
 }

@@ -75,9 +75,6 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -138,37 +135,6 @@ internal fun atomicWriteText(target: File, content: String) {
 
 
 
-
-fun groupSessions(sessions: List<SessionSummary>, now: Long): List<Pair<String, List<SessionSummary>>> {
-    if (sessions.isEmpty()) return emptyList()
-    val day = 86_400_000L
-    val cal = java.util.Calendar.getInstance()
-    var monthFmt: SimpleDateFormat? = null
-    val groups = mutableListOf<Pair<String, MutableList<SessionSummary>>>()
-    for (session in sessions) {
-        cal.timeInMillis = session.updatedAt
-        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
-        cal.set(java.util.Calendar.MINUTE, 0)
-        cal.set(java.util.Calendar.SECOND, 0)
-        cal.set(java.util.Calendar.MILLISECOND, 0)
-        val startOfDay = cal.timeInMillis
-        val diff = ((now - startOfDay) / day).toInt()
-        val key = when {
-            diff <= 0 -> "sessionHistoryTimelineLabelToday"
-            diff <= 1 -> "sessionHistoryTimelineLabelYesterday"
-            diff < 7 -> "sessionHistoryTimelineLabel7days"
-            diff < 30 -> "sessionHistoryTimelineLabel30days"
-            else -> {
-                val fmt = monthFmt ?: SimpleDateFormat("yyyy-MM", Locale.getDefault()).also { monthFmt = it }
-                fmt.format(Date(session.updatedAt))
-            }
-        }
-        val last = groups.lastOrNull()
-        if (last?.first == key) last.second.add(session)
-        else groups.add(key to mutableListOf(session))
-    }
-    return groups
-}
 
 /**
  * 组内排序：未纳入自定义顺序的会话（新会话）按更新时间倒序排在前；
