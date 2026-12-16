@@ -30,6 +30,7 @@ ShowUninstDetails show
 VIProductVersion "0.1.0.0"
 VIAddVersionKey /LANG=1033 "ProductName" "${APP_NAME}"
 VIAddVersionKey /LANG=1033 "CompanyName" "${APP_PUBLISHER}"
+VIAddVersionKey /LANG=1033 "FileVersion" "${APP_VERSION}"
 VIAddVersionKey /LANG=1033 "FileDescription" "DeepSeek-R Setup"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "${APP_PUBLISHER}"
 VIAddVersionKey /LANG=1033 "ProductVersion" "${APP_VERSION}"
