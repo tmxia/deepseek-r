@@ -50,6 +50,7 @@ import io.github.lijiahua1024.dsnative.theme.Strings
 import io.github.lijiahua1024.dsnative.ui.DrawerGestureBlocker
 import io.github.lijiahua1024.dsnative.data.replyText
 import io.github.lijiahua1024.dsnative.shared.platform.Platform
+import io.github.lijiahua1024.dsnative.ui.input.saveImageToGallery
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -636,8 +637,11 @@ fun MessageShareOverlay(
                             DsToast.show(Strings.get("shareImageFailed"))
                             return@launch
                         }
-                        // 桌面系统分享（FileProvider/ACTION_SEND_STREAM）随 #619 接入。
-                        DsToast.show(Strings.get("shareImageFailed"))
+                        // 桌面无系统分享面板（FileProvider/ACTION_SEND_STREAM），等价把卡片图落盘到 Downloads。
+                        val ok = saveImageToGallery(file.absolutePath, file.name, "image/png")
+                        DsToast.show(
+                            if (ok) Strings.get("androidImageSaved") else Strings.get("shareImageFailed")
+                        )
                     }
                 }
                 ShareActionItem(
