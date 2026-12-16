@@ -1,13 +1,55 @@
 package io.github.lijiahua1024.dsnative.ui.input
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.lijiahua1024.dsnative.R
 import io.github.lijiahua1024.dsnative.api.guessMimeByName
 import io.github.lijiahua1024.dsnative.data.DraftAttachment
 import io.github.lijiahua1024.dsnative.shared.platform.Platform
+import io.github.lijiahua1024.dsnative.theme.DsTheme
+import io.github.lijiahua1024.dsnative.theme.Strings
+import io.github.lijiahua1024.dsnative.theme.dsPainterResource as painterResource
+import io.github.lijiahua1024.dsnative.theme.softShadow
+import io.github.lijiahua1024.dsnative.ui.DrawerGestureBlocker
+import io.github.lijiahua1024.dsnative.ui.excludeFromDrawerGesture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.awt.image.BufferedImage
@@ -206,7 +248,7 @@ data class PreviewRequest(
     val onRemove: (() -> Unit)? = null,
 )
 
-/** 附件选择面板占位：相机/图库/文件/微信文件入口与照片网格随 #619 落地。 */
+/** 附件选择面板：最近照片横向网格（选中态+勾选徽章）与拍照/相册/文件入口；文件来源弹层区分本地/微信。 */
 @Composable
 fun AttachmentsPanel(
     open: Boolean,
@@ -218,7 +260,166 @@ fun AttachmentsPanel(
     onFiles: () -> Unit,
     onWeChatFiles: () -> Unit = onFiles,
 ) {
-    Box(Modifier)
+    val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+    var showFileSources by remember { mutableStateOf(false) }
+    LaunchedEffect(open) {
+        if (!open) showFileSources = false
+    }
+    DrawerGestureBlocker(open && showFileSources)
+    val c = DsTheme.colors
+    AnimatedVisibility(visible = open,
+        enter = androidx.compose.animation.expandVertically(
+            androidx.compose.animation.core.tween(260, easing = ease))
+            + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)),
+        exit = androidx.compose.animation.shrinkVertically(
+            androidx.compose.animation.core.tween(260, easing = ease))
+            + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160))) {
+        Column(Modifier.fillMaxWidth()) {
+            if (photos.isNotEmpty()) {
+                LazyRow(
+                    Modifier.fillMaxWidth().padding(top = 12.dp).excludeFromDrawerGesture(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    itemsIndexed(photos, key = { _, p -> p.id }) { i, photo ->
+                        val selected = photo.id in selectedPhotoIds
+                        Box(
+                            Modifier.padding(
+                                start = if (i == 0) 20.dp else 0.dp,
+                                end = if (i == photos.lastIndex) 20.dp else 0.dp)
+                                .size(80.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(c.bgSkeleton)
+                                .border(1.dp, c.borderL2, RoundedCornerShape(16.dp))
+                                .clickable { onPhoto(photo) },
+                        ) {
+                            thumbFor(photo.path, 320)?.let {
+                                Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            }
+                            if (selected) {
+                                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
+                            }
+                            Box(
+                                Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp)
+                                    .size(17.dp)
+                                    .shadow(2.dp, CircleShape, clip = false)
+                                    .clip(CircleShape)
+                                    .background(if (selected) Color.White else Color(0x52000000))
+                                    .border(1.5.dp, Color.White, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (selected) {
+                                    Icon(painterResource(R.drawable.ic_check_badge), null,
+                                        tint = Color.Unspecified, modifier = Modifier.fillMaxSize())
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 50.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AttachmentAction(Modifier.weight(1f), R.drawable.ic_camera,
+                    Strings.get("androidCamera"), onCamera)
+                AttachmentAction(Modifier.weight(1f), R.drawable.ic_image_outline,
+                    Strings.get("androidGallery"), onGallery)
+                AttachmentAction(Modifier.weight(1f), R.drawable.ic_files_clip,
+                    Strings.get("androidFiles")) { showFileSources = true }
+            }
+        }
+    }
+    if (open && showFileSources) {
+        val atWindowOrigin = remember {
+            object : androidx.compose.ui.window.PopupPositionProvider {
+                override fun calculatePosition(
+                    anchorBounds: androidx.compose.ui.unit.IntRect,
+                    windowSize: androidx.compose.ui.unit.IntSize,
+                    layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+                    popupContentSize: androidx.compose.ui.unit.IntSize,
+                ) = androidx.compose.ui.unit.IntOffset(-anchorBounds.left, -anchorBounds.top)
+            }
+        }
+        androidx.compose.ui.window.Popup(
+            popupPositionProvider = atWindowOrigin,
+            onDismissRequest = { showFileSources = false },
+            properties = androidx.compose.ui.window.PopupProperties(
+                focusable = true,
+                dismissOnBackPress = true,
+                dismissOnClickOutside = true,
+            ),
+        ) {
+            Box(
+                Modifier.fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { showFileSources = false }
+            ) {
+                Box(
+                    Modifier.align(Alignment.BottomEnd)
+                        .padding(end = 32.dp, bottom = 215.dp)
+                        .width(208.dp)
+                        .softShadow(16.dp, 14.dp, 4.dp, color = Color.Black.copy(alpha = 0.12f))
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(c.menu)
+                        .clickable(enabled = false) {},
+                ) {
+                    Column {
+                        FileSourceRow(
+                            icon = R.drawable.ic_folder,
+                            label = Strings.get("androidLocalFiles"),
+                        ) { showFileSources = false; onFiles() }
+                        Box(Modifier.fillMaxWidth().height(0.7.dp).background(c.borderL1))
+                        FileSourceRow(
+                            icon = R.drawable.ic_wechat,
+                            label = Strings.get("androidWeChatFiles"),
+                        ) { showFileSources = false; onWeChatFiles() }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FileSourceRow(icon: String, label: String, onClick: () -> Unit) {
+    val c = DsTheme.colors
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    Row(
+        Modifier.fillMaxWidth().height(52.dp).clickable(src, null, onClick = onClick)
+            .background(DsTheme.pressTint(pressed, c.interactiveBgHover))
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(painterResource(icon), null, tint = c.labelPrimary, modifier = Modifier.size(20.dp))
+        Text(label, fontSize = 16.sp, lineHeight = 22.sp, color = c.labelPrimary)
+    }
+}
+
+@Composable
+private fun AttachmentAction(modifier: Modifier, icon: String, label: String, onClick: () -> Unit) {
+    val c = DsTheme.colors
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val tileBg = if (c.dark) {
+        if (pressed) Color(0xFF4A4A4C) else Color(0xFF3C3C3D)
+    } else {
+        c.labelPrimary.copy(alpha = DsTheme.pressAlpha(pressed, 0.10f, 0.05f))
+    }
+    Column(
+        modifier.height(84.dp).clip(RoundedCornerShape(18.dp))
+            .background(tileBg)
+            .clickable(src, null, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(painterResource(icon), null, tint = c.labelPrimary, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(6.dp))
+        Text(label, fontSize = 15.sp, color = c.labelPrimary)
+    }
 }
 
 /** 草稿附件行占位：缩略图/移除/预览/建议词入口随 #619 附件 UI 落地。 */
