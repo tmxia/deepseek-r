@@ -17,4 +17,5 @@ interface KVStore {
 
     fun remove(key: String)
     fun allKeys(): Set<String>
+    fun clear()
 }

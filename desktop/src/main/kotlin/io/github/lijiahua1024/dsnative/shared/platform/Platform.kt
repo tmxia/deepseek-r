@@ -76,6 +76,10 @@ private class DesktopKV(private val file: File) : KVStore {
     }
 
     override fun allKeys(): Set<String> = synchronized(lock) { map.keys.toSet() }
+
+    override fun clear() = synchronized(lock) {
+        map.clear(); persist()
+    }
 }
 
 private class DesktopSecure(private val baseDir: File) : SecureStore {
