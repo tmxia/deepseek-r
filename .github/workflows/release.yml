@@ -18,12 +18,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Purge all old workflow runs
+      - name: Purge old Release workflow runs
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          echo "⏳ 正在清理所有历史工作流记录..."
-          RUNS=$(gh run list -R ${{ github.repository }} --limit 100 --json databaseId --jq '.[].databaseId')
+          echo "⏳ 正在清理 Release 工作流历史记录..."
+          # 仅清理本工作流(release.yml)的旧 run；不跨工作流取消/删除并行的桌面(Desktop Release)与 CI run。
+          RUNS=$(gh run list -R ${{ github.repository }} --workflow=release.yml --limit 100 --json databaseId --jq '.[].databaseId')
           for id in $RUNS; do
             if [ "$id" == "${{ github.run_id }}" ]; then continue; fi
             gh api -X POST /repos/${{ github.repository }}/actions/runs/$id/cancel || true
