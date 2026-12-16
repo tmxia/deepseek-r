@@ -1,8 +1,9 @@
 name: Desktop Release
 
 # 桌面端独立发布链路：与 Android APK 发布（release.yml）平行，互不依赖、互不影响。
-# Windows runner 产出 jpackage app-image 免安装目录，压缩为绿色便携 zip；
-# exe/msi 安装器为附带产物。云端 Linux 无法绑定 Windows 运行时/原生库，桌面包只在 Windows runner 构建。
+# Windows runner 产出 jpackage app-image 免安装目录，压缩为绿色便携 zip。
+# 使用 settings-desktop.gradle.kts 只配置 :desktop，不加载 :app(AGP/Android SDK)，
+# 双端物理零耦合。云端 Linux 无法绑定 Windows 运行时/原生库，桌面包只在 Windows runner 构建。
 
 on:
   push:
@@ -42,14 +43,18 @@ jobs:
           if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             echo "VERSION=${{ github.ref_name }}" >> $GITHUB_ENV
           else
-            VERSION_NAME=$(grep -E 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n 1 | awk -F '"' '{print $2}')
+            VERSION_NAME=$(grep -E 'packageVersion\s*=\s*"[^"]+"' desktop/build.gradle.kts | head -n 1 | awk -F '"' '{print $2}')
             if [ -z "$VERSION_NAME" ]; then VERSION_NAME="1.0.0"; fi
             echo "VERSION=v${VERSION_NAME}" >> $GITHUB_ENV
           fi
 
+      - name: Compile desktop (JVM) sources
+        shell: powershell
+        run: .\gradlew.bat --settings-file settings-desktop.gradle.kts :desktop:compileKotlin :desktop:compileJava --console=plain
+
       - name: Build Windows distributable (release)
         shell: powershell
-        run: .\gradlew.bat :desktop:packageReleaseDistributionForCurrentOS --console=plain
+        run: .\gradlew.bat --settings-file settings-desktop.gradle.kts :desktop:packageReleaseDistributionForCurrentOS --console=plain
 
       - name: Locate app-image (portable) directory
         id: appimage
@@ -87,3 +92,14 @@ jobs:
           files: dsnative-windows-portable-*.zip
           overwrite_files: true
           prerelease: false
+
+      - name: Upload build diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-build-diagnostics
+          path: |
+            desktop/build/compose/binaries
+            desktop/build/reports
+          retention-days: 3
+          if-no-files-found: ignore
