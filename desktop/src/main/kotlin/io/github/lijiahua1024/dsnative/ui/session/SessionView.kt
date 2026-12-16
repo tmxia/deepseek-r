@@ -862,19 +862,19 @@ fun SessionView(
         var overlayPos by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
         var overlayH by remember { mutableIntStateOf(0) }
         var menuH by remember { mutableIntStateOf(0) }
-        // 桌面窗口宽度测量随 #617 接入（LocalWindowInfo 在当前 desktop 依赖未暴露）；先用占位常量宽。
-        val winW = 1280f
-        val endPad = with(density) { (winW - rect.right - 22f).coerceAtLeast(0f).toDp() }
         val navBottomPx = 0f
         val marginPx = with(density) { 8.dp.toPx() }
         val topPad = with(density) {
             clampMenuTopPx(rect.top - overlayPos.y + 97f, overlayH, menuH, navBottomPx, marginPx).toDp()
         }
-        Box(Modifier.fillMaxSize()
+        BoxWithConstraints(Modifier.fillMaxSize()
             .onPlaced {
                 overlayPos = it.localToRoot(androidx.compose.ui.geometry.Offset.Zero)
                 overlayH = it.size.height
             }) {
+            // 根约束宽度等价 app LocalView.current.width；constraints.maxWidth 为根容器内容宽度 px。
+            val winW = constraints.maxWidth.toFloat()
+            val endPad = with(density) { (winW - rect.right - 22f).coerceAtLeast(0f).toDp() }
             Box(Modifier.fillMaxSize().clickable(
                 indication = null,
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { bubbleMenu = null })
