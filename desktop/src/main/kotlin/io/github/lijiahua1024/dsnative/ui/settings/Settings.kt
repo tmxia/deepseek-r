@@ -641,8 +641,7 @@ private fun SettingsRootPage(
     val debugMode by settings.debugMode.collectAsState()
 
     var logNonce by remember { mutableStateOf(0) }
-    // 日志导出 FileChooser/写文件随 #619 接入；占位启动器不触发结果回调。
-    val exportLogLauncher = remember { EmptyFileLauncher() }
+    val scope = rememberCoroutineScope()
     val toggleDebug = {
         val next = !debugMode
         settings.setDebugMode(next)
@@ -693,7 +692,28 @@ private fun SettingsRootPage(
                 value = "$logCount", arrow = false) { onViewLog() }
             SettingsRow(c, muted, Strings.get("debugCrashView"), arrow = false) { onViewCrash() }
             SettingsRow(c, muted, Strings.get("debugLogExport"), arrow = false) {
-                exportLogLauncher.launch("dsnative-debug-${System.currentTimeMillis()}.log")
+                scope.launch {
+                    val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching<Boolean> {
+                            val debugText = DebugLog.all().joinToString("\n")
+                            val crashText = CrashLog.readAll()
+                            val body = buildString {
+                                append(debugText)
+                                if (crashText.isNotEmpty()) {
+                                    if (isNotEmpty()) append("\n\n")
+                                    append("===== crash.log =====\n").append(crashText)
+                                }
+                            }
+                            val paths = io.github.lijiahua1024.dsnative.shared.platform.Platform.paths
+                            val dir = java.io.File(paths.cacheDir ?: paths.filesDir)
+                            dir.mkdirs()
+                            java.io.File(dir, "dsnative-debug-${System.currentTimeMillis()}.log")
+                                .writeText(body, Charsets.UTF_8)
+                            true
+                        }.getOrDefault(false)
+                    }
+                    DsToast.show(Strings.get(if (ok) "debugLogExported" else "exportFailed"))
+                }
             }
             SettingsRow(c, muted, Strings.get("debugLogClear"), danger = true, arrow = false) {
                 DebugLog.clear()
