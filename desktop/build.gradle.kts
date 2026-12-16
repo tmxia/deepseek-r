@@ -34,6 +34,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.json:json:20240303")
     implementation("org.apache.pdfbox:pdfbox:3.0.3")
+    implementation("com.twelvemonkeys.imageio:imageio-webp:3.15.3")
+    implementation("com.drewnoakes:metadata-extractor:2.22.0")
 }
 
 compose.desktop {

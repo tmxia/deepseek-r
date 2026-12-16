@@ -82,6 +82,8 @@ import io.github.lijiahua1024.dsnative.ui.excludeFromDrawerGesture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.drew.imaging.ImageMetadataReader
+import com.drew.metadata.exif.ExifIFD0Directory
 import kotlin.math.hypot
 import java.awt.geom.AffineTransform
 import java.awt.image.BufferedImage
@@ -89,6 +91,10 @@ import java.awt.RenderingHints
 import java.io.File
 import java.util.UUID
 import javax.imageio.ImageIO
+
+/** 首次解码前扫描 ImageIO 服务注册表，发现 TwelveMonkeys webp reader/writer。 */
+private val imageioPluginsRegistered: Boolean =
+    runCatching { ImageIO.scanForPlugins() }.isSuccess
 
 /**
  * 最近图库照片条目：Android 端 uri 为 content Uri；桌面用本地路径字符串等价。
@@ -160,12 +166,11 @@ private val thumbCache = object : LinkedHashMap<String, ImageBitmap>(64, 0.75f, 
 }
 
 /**
- * ImageIO 读入并按长边重采样到 [reqSize]（BILINEAR，ARGB）。
- * 与 app `decodeScaled` 同口径（长边压到请求尺寸）；ImageIO 内置不识别 webp/heic，
- * 解码失败返回 null，由 UI 回退文件名/图标兜底。
+ * ImageIO 读入（含 Exif 方向校正、webp 经 TwelveMonkeys 插件）并按长边重采样到 [reqSize]
+ * （BILINEAR，ARGB）。与 app `decodeScaled` 同口径；解码失败返回 null，由 UI 回退文件名/图标兜底。
  */
 private fun decodeScaledBitmap(path: String, reqSize: Int): ImageBitmap? {
-    val src = runCatching { ImageIO.read(File(path)) }.getOrNull() ?: return null
+    val src = decodeBufferedImage(path) ?: return null
     val w = src.width
     val h = src.height
     if (w <= 0 || h <= 0) return null
@@ -182,9 +187,75 @@ private fun decodeScaledBitmap(path: String, reqSize: Int): ImageBitmap? {
     return img.toComposeImageBitmap()
 }
 
-/** 读入原始 BufferedImage（不解码方向、不重采样）；ImageIO 不识别 webp/heic 时返回 null。 */
-private fun decodeBufferedImage(path: String): BufferedImage? =
-    runCatching { ImageIO.read(File(path)) }.getOrNull()
+/** 读入原始 BufferedImage（不解码方向、不重采样）；webp 经 TwelveMonkeys 插件解码，其余格式失败返回 null。 */
+private fun decodeBufferedImage(path: String): BufferedImage? {
+    val raw = runCatching { ImageIO.read(File(path)) }.getOrNull() ?: return null
+    imageioPluginsRegistered
+    return applyExifOrientation(raw, readExifOrientation(path))
+}
+
+/** 读取 Exif Orientation（1..8）；缺失/异常归一为 1（NORMAL），口径对齐 app ExifInterface.TAG_ORIENTATION。 */
+private fun readExifOrientation(path: String): Int = runCatching {
+    val dir = ImageMetadataReader.readMetadata(File(path))
+        .getFirstDirectoryOfType(ExifIFD0Directory::class.java)
+    val v = dir?.getInt(ExifIFD0Directory.TAG_ORIENTATION) ?: 1
+    if (v in 1..8) v else 1
+}.getOrDefault(1)
+
+/** 顺时针旋转 [q] 次 90°；宽高随奇偶互换，ARGB 重绘，BILINEAR。 */
+private fun rotCw(src: BufferedImage, q: Int): BufferedImage {
+    val n = ((q % 4) + 4) % 4
+    if (n == 0) return src
+    val w = src.width
+    val h = src.height
+    val (tw, th) = if (n % 2 == 1) h to w else w to h
+    val out = BufferedImage(tw, th, BufferedImage.TYPE_INT_ARGB)
+    val g = out.createGraphics()
+    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+    val at = AffineTransform()
+    when (n) {
+        1 -> { at.translate(0.0, w.toDouble()); at.rotate(-Math.PI / 2) }
+        2 -> { at.translate(w.toDouble(), h.toDouble()); at.rotate(Math.PI) }
+        3 -> { at.translate(h.toDouble(), 0.0); at.rotate(Math.PI / 2) }
+    }
+    g.drawImage(src, at, null)
+    g.dispose()
+    return out
+}
+
+/** 水平镜像：先平移再 scale(-1, 1)，宽度不变。 */
+private fun flipHorizontal(src: BufferedImage): BufferedImage {
+    val w = src.width
+    val h = src.height
+    val out = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
+    val g = out.createGraphics()
+    val at = AffineTransform()
+    at.translate(w.toDouble(), 0.0)
+    at.scale(-1.0, 1.0)
+    g.drawImage(src, at, null)
+    g.dispose()
+    return out
+}
+
+/**
+ * 按 Exif 1..8 方向校正（对齐 app Matrix 分支）：
+ * 1 NORMAL / 2 FLIP_HORIZONTAL / 3 ROTATE_180 / 4 FLIP_VERTICAL /
+ * 5 TRANSPOSE / 6 ROTATE_90 / 7 TRANSVERSE / 8 ROTATE_270。
+ */
+private fun applyExifOrientation(src: BufferedImage, o: Int): BufferedImage {
+    var cur = src
+    when (o) {
+        2 -> cur = flipHorizontal(cur)
+        3 -> cur = rotCw(cur, 2)
+        4 -> cur = flipHorizontal(rotCw(cur, 2))
+        5 -> cur = flipHorizontal(rotCw(cur, 1))
+        6 -> cur = rotCw(cur, 1)
+        7 -> cur = flipHorizontal(rotCw(cur, 3))
+        8 -> cur = rotCw(cur, 3)
+        else -> Unit
+    }
+    return cur
+}
 
 /**
  * 逆时针旋转 [turns] 次 90°（对齐 app `rotateBitmapCcw`：Matrix.postRotate(-turns*90)）。
@@ -275,7 +346,7 @@ internal fun thumbFor(path: String, sizePx: Int): ImageBitmap? {    val key = "$
     return bmp
 }
 
-/** 带方向缩略图：Exif 方向旋转依赖 metadata-extractor（未入仓，#619）；当前同 [thumbFor]。 */
+/** 带方向缩略图：解码链已应用 Exif 校正（[decodeBufferedImage]），与 [thumbFor] 同口径。 */
 internal fun orientedThumbFor(path: String, sizePx: Int): ImageBitmap? = thumbFor(path, sizePx)
 
 private val IMAGE_EXTS = setOf("png", "jpg", "jpeg", "gif", "webp", "heic", "bmp")
