@@ -66,17 +66,19 @@ jobs:
       - name: Compile NSIS installer
         shell: powershell
         run: |
-          # choco 安装后当前会话 PATH 未刷新，先合并机器/用户环境变量。
-          $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
-          $cmd = Get-Command makensis.exe -ErrorAction SilentlyContinue
-          if (-not $cmd) {
-            $found = Get-ChildItem -Path "C:\Program Files (x86)\NSIS","C:\Program Files\NSIS","C:\ProgramData\chocolatey" -Filter makensis.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($found) { $cmd = $found }
+          $roots = @("C:\Program Files (x86)\NSIS", "C:\Program Files\NSIS")
+          $makensis = $null
+          foreach ($r in $roots) {
+            $cand = Join-Path $r "makensis.exe"
+            if (Test-Path $cand) { $makensis = $cand; break }
           }
-          if (-not $cmd) { throw "makensis.exe not found" }
-          $makensis = $cmd.Source
-          # 递归定位 Include\MUI2.nsi，反推 NSISDIR（makensis 按 NSISDIR 找 Include/Stubs/Plugins）。
-          $mui = Get-ChildItem -Path "C:\Program Files (x86)\NSIS","C:\Program Files\NSIS","C:\ProgramData\chocolatey" -Filter MUI2.nsi -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $makensis) {
+            $found = Get-ChildItem -Path $roots -Filter makensis.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($found) { $makensis = $found.FullName }
+          }
+          if (-not $makensis) { throw "makensis.exe not found" }
+          # 定位 Include\MUI2.nsh，反推 NSISDIR（makensis 按 NSISDIR 找 Include/Stubs/Plugins）。
+          $mui = Get-ChildItem -Path $roots -Filter MUI2.nsh -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           if ($mui) { $env:NSISDIR = Split-Path $mui.DirectoryName -Parent }
           Write-Host "makensis: $makensis"
           Write-Host "NSISDIR: $env:NSISDIR"

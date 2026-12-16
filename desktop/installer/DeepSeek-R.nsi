@@ -37,7 +37,7 @@ VIAddVersionKey /LANG=1033 "ProductVersion" "${APP_VERSION}"
 Icon "..\icons\DeepSeek-R.ico"
 UninstallIcon "..\icons\DeepSeek-R.ico"
 
-!include MUI2.nsi
+!include MUI2.nsh
 !include LogicLib.nsh
 
 !define MUI_ABORTWARNING
