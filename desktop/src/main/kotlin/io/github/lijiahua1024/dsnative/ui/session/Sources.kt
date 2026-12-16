@@ -1,6 +1,9 @@
 package io.github.lijiahua1024.dsnative.ui.session
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Modifier
 import io.github.lijiahua1024.dsnative.data.ReplyBlock
 import io.github.lijiahua1024.dsnative.data.Source
 import kotlinx.serialization.json.JsonArray
@@ -370,4 +373,16 @@ fun formatSourceDate(iso: String?): String {
         val d = fmt.parse(iso.substringBefore('.').substringBefore('+'))
         java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.US).format(d!!)
     } catch (_: Exception) { iso }
+}
+
+// 来源摘要与来源列表面板占位：真实 SiteLogo/StepRow/SourceItem 等 Composable 件随 #619 平移
+// app Sources.kt 后半段；当前空 Box 保证 SessionView 状态链编译贯通。
+@Composable
+fun SourcesSummary(sources: List<Source>, onClick: () -> Unit) {
+    Box(Modifier)
+}
+
+@Composable
+fun SearchSourcesPanel(sources: List<Source>, numbered: Boolean, onClose: () -> Unit) {
+    Box(Modifier)
 }

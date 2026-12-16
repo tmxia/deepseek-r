@@ -15,4 +15,8 @@ object DsToast {
         (message as MutableStateFlow<String?>).value = text
         Platform.toast(text)
     }
+
+    fun clear() {
+        (message as MutableStateFlow<String?>).value = null
+    }
 }
