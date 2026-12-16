@@ -244,7 +244,8 @@ class ChatStore(
                     
                     try {
                         json.decodeFromString<Session>(file.readText())
-                    } catch (_: Throwable) {
+                    } catch (t: Throwable) {
+                        DebugLog.exception("chat-load", t)
                         null
                     }
                 }
@@ -442,6 +443,11 @@ class ChatStore(
         ReadAloud.stop()
         clearEditTarget()
         _activeId.value = id
+        val s = _sessionCache.value[id]
+        DebugLog.log(
+            "chat-select",
+            "id=$id cached=${s != null} msgs=${s?.messages?.size ?: 0} root=${s?.rootMessageId} visible=${s?.let { visibleMessages(it).size } ?: 0}",
+        )
     }
 
     fun setDraft(sessionId: String?, text: String) {

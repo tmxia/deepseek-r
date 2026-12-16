@@ -93,7 +93,7 @@ object Strings {
             "sourcePageLoading" -> pick("正在加载...", "Loading...")
             "sourcePageLoadFailed" -> pick("页面加载失败，请重试", "Page failed to load. Try again")
             "settings" -> pick("设置", "Settings")
-            "appName" -> pick("DeepSeek Replica", "DeepSeek Replica")
+            "appName" -> pick("DeepSeek-R", "DeepSeek-R")
             "deleteSessionModalContentTitle" -> pick("永久删除对话", "Delete chat?")
             "deleteSessionWithFilesDescription" -> pick("删除后，该对话及其中上传的文件将不可恢复。确认删除吗？", "This chat and its uploaded files will be permanently deleted and cannot be recovered. Delete this chat?")
             "cancel" -> pick("取消", "Cancel")

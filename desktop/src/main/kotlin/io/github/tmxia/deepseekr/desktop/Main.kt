@@ -11,6 +11,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.painterResource
 import io.github.tmxia.deepseekr.api.ApiBase
 import io.github.tmxia.deepseekr.api.ApiOrigin
 import io.github.tmxia.deepseekr.data.ChatStore
@@ -68,6 +69,7 @@ fun main() = application {
             exitApplication()
         },
         title = "DeepSeek-R",
+        icon = painterResource("app-icon-256.png"),
         state = rememberWindowState(size = DpSize(1280.dp, 800.dp)),
     ) {
         // 桌面窗口最小尺寸，避免被拖成手机窄窗导致侧边栏/抽屉布局错乱。
