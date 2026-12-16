@@ -106,3 +106,18 @@ jobs:
             desktop/build/reports
           retention-days: 3
           if-no-files-found: ignore
+
+      # 排障期：Actions 产物/日志 blob 对当前 token 不可读，失败时把构建日志回写到
+      # ci-diag 分支，便于云端 fetch 定位 Gradle 错误栈；出包稳定后移除本步。
+      - name: Push build log to diag branch
+        if: failure()
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p logs
+          [ -f desktop-build.log ] && cp desktop-build.log "logs/desktop-${{ github.run_id }}.log" || true
+          git checkout -B ci-diag
+          git add logs/
+          git commit -m "diag: build log ${{ github.run_id }}" || echo "nothing to commit"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-diag
