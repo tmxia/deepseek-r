@@ -42,6 +42,16 @@ compose.desktop {
     application {
         mainClass = "io.github.lijiahua1024.dsnative.desktop.MainKt"
         jvmArgs("-Dfile.encoding=UTF-8")
+        buildTypes {
+            release {
+                proguard {
+                    // 关闭混淆/优化：依赖含 Java 21(class 65) 字节码，内置 ProGuard 7.2.2 仅支持到
+                    // Java 18(class 62) 会读取失败；且 PDFBox/TwelveMonkeys/okhttp/serialization
+                    // 大量反射与 ServiceLoader，便携包不做商业混淆，保留全量类更稳。
+                    isEnabled.set(false)
+                }
+            }
+        }
         nativeDistributions {
             // 1.7.3 TargetFormat 仅 AppImage/Deb/Rpm/Dmg/Pkg/Exe/Msi，无 Zip 枚举；
             // 绿色免安装目录取 jpackage app-image 中间产物，由 Windows CI 压缩为便携 zip。

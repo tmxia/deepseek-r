@@ -54,7 +54,9 @@ jobs:
 
       - name: Build Windows distributable (release)
         shell: powershell
-        run: .\gradlew.bat --settings-file settings-desktop.gradle.kts :desktop:packageReleaseDistributionForCurrentOS --console=plain
+        run: |
+          .\gradlew.bat --settings-file settings-desktop.gradle.kts :desktop:packageReleaseDistributionForCurrentOS --console=plain 2>&1 | Tee-Object -FilePath desktop-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Locate app-image (portable) directory
         id: appimage
@@ -99,6 +101,7 @@ jobs:
         with:
           name: desktop-build-diagnostics
           path: |
+            desktop-build.log
             desktop/build/compose/binaries
             desktop/build/reports
           retention-days: 3
