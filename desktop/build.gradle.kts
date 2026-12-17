@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.io.File
 import java.io.FileOutputStream
 
 plugins {
@@ -91,18 +92,28 @@ tasks.register<Exec>("packageReleaseAppImage") {
     val ico = project.layout.projectDirectory.file("icons/DeepSeek-R.ico").asFile
 
     doFirst {
+        // 重建前清空目标目录，避免上一版残留的旧 jar/归档随 jpackage 叠加进新镜像。
+        destDir.listFiles()?.forEach { it.deleteRecursively() }
         destDir.mkdirs()
         jpackageLog.parentFile!!.mkdirs()
         val uberJar = jarsDir.listFiles { f -> f.name.endsWith("-release.jar") }?.firstOrNull()
             ?: throw GradleException("No release uber jar found under $jarsDir")
+        // 干净 staging：jpackage --input 会把输入目录整体拷进安装目录 app/。jarsDir 是
+        // Compose 插件产物目录，可能混入其他 jar/归档/资源副产物；这里只复制 uber jar
+        // 到独立 staging 目录作为输入，避免安装目录 app/ 残留非运行时必需文件。
+        val stagingDir = layout.buildDirectory.dir("compose/staging-input").get().asFile
+        stagingDir.deleteRecursively()
+        stagingDir.mkdirs()
+        val stagedJar = File(stagingDir, uberJar.name)
+        uberJar.copyTo(stagedJar, overwrite = true)
         val cmd = listOf(
             jpackage.absolutePath,
             "--type", "app-image",
             "--name", "DeepSeek-R",
             "--app-version", "0.1.0",
             "--vendor", "tmxia",
-            "--input", jarsDir.absolutePath,
-            "--main-jar", uberJar.name,
+            "--input", stagingDir.absolutePath,
+            "--main-jar", stagedJar.name,
             "--main-class", "io.github.tmxia.deepseekr.desktop.MainKt",
             "--java-options", "-Dfile.encoding=UTF-8",
             "--dest", destDir.absolutePath
