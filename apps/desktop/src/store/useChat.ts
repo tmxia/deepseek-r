@@ -1,7 +1,7 @@
 // 聊天状态与流式链路：会话持久化、发送/重生成/停止、事件归约、反馈。
 import { useCallback, useRef, useState } from 'react'
 import type { AssistantMsg, FileAttachment, Message, Session, UserMsg } from '../models/types'
-import { resolveRole } from '../models/profile'
+import { GENERAL_ROLE_ID, resolveRole } from '../models/profile'
 import { buildMemoryPrompt, loadMemories, loadMemoryEnabled, loadRoles, recallMemory } from './profileStore'
 import { buildCreateMessageRequest } from '../api/protocol'
 import { ApiError, streamMessage, uploadFile } from '../api/client'
@@ -61,10 +61,12 @@ export function useChat() {
   const [streaming, setStreaming] = useState(false)
   const [attachments, setAttachments] = useState<FileAttachment[]>([])
   const [uploading, setUploading] = useState(false)
+  const [pendingRoleId, setPendingRoleId] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const indexMapRef = useRef<Map<number, number>>(new Map())
 
   const active = sessions.find((s) => s.id === activeId) ?? null
+  const activeRoleId = active?.roleId ?? pendingRoleId
 
   const persist = useCallback((next: Session[]) => {
     setSessions(next)
@@ -86,6 +88,21 @@ export function useChat() {
   const selectSession = useCallback((id: string) => {
     setActiveId(id)
   }, [])
+
+  const setRole = useCallback(
+    (roleId: string) => {
+      const id = roleId === GENERAL_ROLE_ID ? null : roleId
+      setPendingRoleId(id)
+      if (active) {
+        setSessions((prev) => {
+          const next = prev.map((s) => (s.id === active.id ? { ...s, roleId: id } : s))
+          next.forEach(upsertSession)
+          return next
+        })
+      }
+    },
+    [active],
+  )
 
   const removeSession = useCallback(
     (id: string) => {
@@ -246,15 +263,15 @@ export function useChat() {
           messages: [userMsg],
           rootMessageId: userMsg.id,
           contextCheckpoints: [],
-          roleId: null,
+          roleId: pendingRoleId,
         }
       }
       setInput('')
       setAttachments([])
-      const extras = composeExtras(active?.roleId ?? null, content)
+      const extras = composeExtras(activeRoleId, content)
       await runStream(base, history, userMsg, thinking, extras)
     },
-    [active, streaming, uploading, attachments, thinking, runStream, composeExtras],
+    [active, activeRoleId, pendingRoleId, streaming, uploading, attachments, thinking, runStream, composeExtras],
   )
 
   const regenerate = useCallback(async () => {
@@ -311,6 +328,8 @@ export function useChat() {
     sessions,
     active,
     activeId,
+    activeRoleId,
+    setRole,
     input,
     setInput,
     thinking,

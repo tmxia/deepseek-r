@@ -1,8 +1,10 @@
 import { useChat } from '../store/useChat'
 import { summaries } from '../store/sessionStore'
+import { formatTranscript } from '../models/share'
 import { Sidebar } from './Sidebar'
 import { MessageList, type MessageActions } from './MessageList'
 import { Composer } from './Composer'
+import { RolePicker } from './RolePicker'
 
 interface ChatPageProps {
   onOpenSettings: () => void
@@ -29,6 +31,11 @@ export function ChatPage({ onOpenSettings }: ChatPageProps) {
 
   const title = chat.active?.title || '新对话'
 
+  const shareTranscript = async () => {
+    const text = formatTranscript(chat.active?.messages ?? [])
+    if (text) await copyText(text)
+  }
+
   return (
     <div className="chat-layout">
       <Sidebar
@@ -41,6 +48,10 @@ export function ChatPage({ onOpenSettings }: ChatPageProps) {
       <main className="main">
         <div className="main-toolbar">
           <div className="main-title">{title}</div>
+          <RolePicker value={chat.activeRoleId} onChange={chat.setRole} />
+          <button className="action-btn" onClick={() => void shareTranscript()} title="复制对话文本">
+            分享
+          </button>
           <button className="action-btn" onClick={onOpenSettings} title="设置">
             ⚙ 设置
           </button>

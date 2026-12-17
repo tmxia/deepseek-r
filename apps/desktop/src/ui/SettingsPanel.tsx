@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent } from 'react'
 import { fetchBalance, verifyApiKey, type AccountBalance } from '../api/client'
-import { API_ORIGIN } from '../api/config'
+import { API_ORIGIN, APP_VERSION } from '../api/config'
+import { checkLatestRelease, type UpdateResult } from '../api/updater'
 import { backupSessions, restoreSessions, loadApiKey, loadOrigin, saveApiKey, saveOrigin, type ThemeMode } from '../store/sessionStore'
 import { backupProfile, restoreProfile } from '../store/profileStore'
 
@@ -31,6 +32,21 @@ export function SettingsPanel({ theme, onThemeChange, onClose, onApiKeySaved }: 
   const [balanceError, setBalanceError] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   const pendingImport = useRef<'sessions' | 'profile'>('sessions')
+  const [update, setUpdate] = useState<UpdateResult | null>(null)
+  const [updateBusy, setUpdateBusy] = useState(false)
+
+  const checkUpdate = async () => {
+    if (updateBusy) return
+    setUpdateBusy(true)
+    setUpdate(null)
+    try {
+      setUpdate(await checkLatestRelease(APP_VERSION))
+    } catch {
+      setUpdate({ upToDate: true })
+    } finally {
+      setUpdateBusy(false)
+    }
+  }
 
   const currencySymbol = (c: string | null): string =>
     c === 'CNY' ? '¥' : c === 'USD' ? '$' : ''
@@ -170,6 +186,25 @@ export function SettingsPanel({ theme, onThemeChange, onClose, onApiKeySaved }: 
               </button>
             ))}
           </div>
+        </div>
+
+        <div className="settings-group">
+          <label className="settings-label">更新</label>
+          <div className="settings-row">
+            <button className="action-btn" onClick={() => void checkUpdate()} disabled={updateBusy}>
+              {updateBusy ? '检查中…' : '检查更新'}
+            </button>
+            <span className="balance-sub">当前版本 {APP_VERSION}</span>
+          </div>
+          {update && !update.upToDate && (
+            <div className="balance-box">
+              发现新版本 <strong>{update.version}</strong>
+              <div className="balance-sub">
+                <a href={update.releaseUrl} target="_blank" rel="noreferrer">前往下载</a>
+              </div>
+            </div>
+          )}
+          {update && update.upToDate && <div className="balance-sub">已是最新版本</div>}
         </div>
 
         <div className="settings-group">

@@ -1,4 +1,5 @@
 // 构建常量：对齐现有 desktop BuildConfig / ApiConstants / Prompts。
+export const APP_VERSION = '0.1.0'
 export const API_ORIGIN = 'https://api.deepseek.com'
 export const MODEL = 'deepseek-flash'
 export const MAX_OUTPUT_TOKENS = 393_216
