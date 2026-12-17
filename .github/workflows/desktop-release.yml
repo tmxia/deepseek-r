@@ -31,6 +31,22 @@ jobs:
     name: Windows NSIS installer
     runs-on: windows-latest
     steps:
+      - name: Purge old Desktop Release workflow runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          echo "⏳ 正在清理 Desktop Release 工作流历史记录..."
+          # 仅清理本工作流(desktop-release.yml)的旧 run；不跨工作流取消/删除并行的
+          # Android Release(release.yml)与 CI(ci.yml) run。先 cancel 仍在运行的旧构建，
+          # 再删除其运行记录，只保留当下本次运行。
+          RUNS=$(gh run list -R ${{ github.repository }} --workflow=desktop-release.yml --limit 100 --json databaseId --jq '.[].databaseId')
+          for id in $RUNS; do
+            if [ "$id" == "${{ github.run_id }}" ]; then continue; fi
+            gh api -X POST /repos/${{ github.repository }}/actions/runs/$id/cancel || true
+            gh api -X DELETE /repos/${{ github.repository }}/actions/runs/$id || true
+          done
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
