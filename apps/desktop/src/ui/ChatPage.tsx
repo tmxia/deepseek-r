@@ -25,6 +25,7 @@ export function ChatPage({ onOpenSettings }: ChatPageProps) {
     streaming: chat.streaming,
     onCopy: (text) => void copyText(text),
     onRegenerate: () => void chat.regenerate(),
+    onContinue: (msgId) => void chat.continueReply(msgId),
     onReaction: (msgId, reaction) => chat.setReaction(msgId, reaction),
     onStop: chat.stop,
   }

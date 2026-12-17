@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AssistantMsg, Message, ReplyBlock, UserMsg } from '../models/types'
 import { replyText } from '../models/types'
+import { canContinueReply } from '../store/sessionLogic'
 import { Markdown } from './markdown/Markdown'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 
@@ -11,6 +12,7 @@ export interface MessageActions {
   streaming: boolean
   onCopy: (text: string) => void
   onRegenerate: (msgId: string) => void
+  onContinue: (msgId: string) => void
   onReaction: (msgId: string, reaction: string | null) => void
   onStop: () => void
 }
@@ -103,11 +105,13 @@ function AssistantRow({ msg, actions }: { msg: AssistantMsg; actions: MessageAct
   const tools = msg.blocks.filter((b): b is Extract<ReplyBlock, { kind: 'tool' }> => b.kind === 'tool')
   const usage = usageText(msg)
   const fullText = replyText(msg)
+  const canContinue = canContinueReply(msg)
 
   const menuItems: MenuItem[] = [
     { label: '复制', onClick: () => actions.onCopy(fullText) },
     { label: '重新生成', onClick: () => actions.onRegenerate(msg.id) },
   ]
+  if (canContinue) menuItems.push({ label: '续写', onClick: () => actions.onContinue(msg.id) })
   if (actions.streaming) menuItems.push({ label: '停止', onClick: actions.onStop, danger: true })
 
   const toggleReaction = (r: string) => {
@@ -139,30 +143,40 @@ function AssistantRow({ msg, actions }: { msg: AssistantMsg; actions: MessageAct
         {msg.status === 'ERROR' && msg.error && <div className="error-text">{msg.error.message}</div>}
         {usage && <div className="usage-text">{usage}</div>}
 
-        {msg.status === 'DONE' && (
-          <div className="message-actions">
-            <button className="action-btn" onClick={() => actions.onCopy(fullText)} title="复制">
-              复制
-            </button>
-            <button className="action-btn" onClick={() => actions.onRegenerate(msg.id)} title="重新生成">
-              重生成
-            </button>
-            <button
-              className={`action-btn${msg.reaction === 'up' ? ' active' : ''}`}
-              onClick={() => toggleReaction('up')}
-              title="赞"
-            >
-              👍
-            </button>
-            <button
-              className={`action-btn${msg.reaction === 'down' ? ' active' : ''}`}
-              onClick={() => toggleReaction('down')}
-              title="踩"
-            >
-              👎
-            </button>
-          </div>
-        )}
+        {!actions.streaming &&
+          (msg.status === 'DONE' || msg.status === 'STOPPED' || msg.status === 'ERROR') && (
+            <div className="message-actions">
+              <button className="action-btn" onClick={() => actions.onCopy(fullText)} title="复制">
+                复制
+              </button>
+              <button className="action-btn" onClick={() => actions.onRegenerate(msg.id)} title="重新生成">
+                重生成
+              </button>
+              {canContinue && (
+                <button className="action-btn" onClick={() => actions.onContinue(msg.id)} title="续写">
+                  续写
+                </button>
+              )}
+              {msg.status === 'DONE' && (
+                <>
+                  <button
+                    className={`action-btn${msg.reaction === 'up' ? ' active' : ''}`}
+                    onClick={() => toggleReaction('up')}
+                    title="赞"
+                  >
+                    👍
+                  </button>
+                  <button
+                    className={`action-btn${msg.reaction === 'down' ? ' active' : ''}`}
+                    onClick={() => toggleReaction('down')}
+                    title="踩"
+                  >
+                    👎
+                  </button>
+                </>
+              )}
+            </div>
+          )}
       </div>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />}
     </div>

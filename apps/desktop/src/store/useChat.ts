@@ -20,6 +20,7 @@ import {
   upsertSession,
 } from './sessionStore'
 import { bootstrapPersist, bootstrapConfig } from './persist'
+import { canContinueReply } from './sessionLogic'
 
 function now(): number {
   return Date.now()
@@ -174,7 +175,7 @@ export function useChat() {
     })
   }, [])
 
-  /** 执行一轮流式：在 base 会话末尾追加占位助手并归约事件。 */
+  /** 执行一轮流式：在 base 会话末尾追加占位助手并归约事件。续写场景复用原回复占位。 */
   const runStream = useCallback(
     async (
       base: Session,
@@ -182,13 +183,18 @@ export function useChat() {
       question: UserMsg,
       useThinking: boolean,
       extras?: { roleDirective?: string; memoryPrompt?: string },
+      reuse?: { prefix: AssistantMsg },
     ) => {
       const apiKey = loadApiKey()
       if (!apiKey) return
       const origin = loadOrigin() || API_ORIGIN
 
-      const assistant = emptyAssistant(useThinking)
-      const started: Session = { ...base, messages: [...base.messages, assistant], updatedAt: now() }
+      const assistant: AssistantMsg = reuse
+        ? reuse.prefix
+        : emptyAssistant(useThinking)
+      const started: Session = reuse
+        ? base
+        : { ...base, messages: [...base.messages, assistant], updatedAt: now() }
       persist([...sessions.filter((s) => s.id !== started.id), started])
       setActiveId(started.id)
       setStreaming(true)
@@ -198,6 +204,7 @@ export function useChat() {
         thinking: useThinking,
         roleDirective: extras?.roleDirective,
         memoryPrompt: extras?.memoryPrompt,
+        prefix: reuse?.prefix ?? null,
       })
       const controller = new AbortController()
       abortRef.current = controller
@@ -316,6 +323,36 @@ export function useChat() {
     await runStream(base, history, question, thinking, extras)
   }, [active, streaming, thinking, runStream, composeExtras])
 
+  const continueReply = useCallback(
+    async (messageId: string) => {
+      if (!active || streaming) return
+      const msgs = active.messages
+      let lastUserIdx = -1
+      let lastAsstIdx = -1
+      for (let i = msgs.length - 1; i >= 0; i--) {
+        if (lastAsstIdx < 0 && msgs[i].role === 'assistant') lastAsstIdx = i
+        if (lastUserIdx < 0 && msgs[i].role === 'user') lastUserIdx = i
+      }
+      if (lastAsstIdx < 0 || lastUserIdx < 0) return
+      const previous = msgs[lastAsstIdx]
+      if (previous.role !== 'assistant' || previous.id !== messageId) return
+      if (!canContinueReply(previous)) return
+      const question = msgs[lastUserIdx]
+      if (question.role !== 'user') return
+      // 续写复用原回复 id：重置为 PENDING、清错误与停止原因，新流追加在原块之后。
+      const reset: AssistantMsg = { ...previous, status: 'PENDING', stopReason: null, error: null }
+      const base: Session = {
+        ...active,
+        messages: msgs.map((m) => (m.id === messageId ? reset : m)),
+        updatedAt: now(),
+      }
+      const history = msgs.slice(0, lastUserIdx)
+      const extras = composeExtras(active.roleId, question.content)
+      await runStream(base, history, question, thinking, extras, { prefix: reset })
+    },
+    [active, streaming, thinking, runStream, composeExtras],
+  )
+
   const setReaction = useCallback(
     (messageId: string, reaction: string | null) => {
       setSessions((prev) => {
@@ -364,6 +401,7 @@ export function useChat() {
     removeSession,
     send,
     regenerate,
+    continueReply,
     setReaction,
     stop,
   }
