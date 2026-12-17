@@ -2,6 +2,7 @@ package io.github.tmxia.deepseekr.data
 
 import io.github.tmxia.deepseekr.api.redactSecrets
 import io.github.tmxia.deepseekr.shared.platform.Platform
+import java.io.File
 
 object DebugLog {
     private const val MAX = 2000
@@ -49,4 +50,22 @@ object DebugLog {
     }
 
     fun size(): Int = synchronized(entries) { entries.size }
+
+    // 未崩溃的静态排查场景（如历史会话不显示）进程不退出，内存日志取不到；会话选择/可见链/
+    // 遮罩揭罩这类关键打点同时追加落盘，便于真机复跑后直接取证。
+    private const val PERSIST_FILE = "chat-diag.log"
+    private const val PERSIST_MAX_BYTES = 256 * 1024
+
+    fun persist(tag: String, message: String) {
+        runCatching {
+            val stamp = Platform.formatStamp(Platform.currentTimeMillis())
+            val line = "[$stamp][$tag] ${redactSecrets(message)}"
+            val f = File(Platform.paths.filesDir, PERSIST_FILE)
+            if (f.exists() && f.length() > PERSIST_MAX_BYTES) {
+                f.writeText(line + "\n")
+            } else {
+                f.appendText(line + "\n")
+            }
+        }
+    }
 }

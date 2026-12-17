@@ -490,6 +490,18 @@ fun SessionView(
                     }.getOrDefault("session=$curSessionId")
                 }
             }
+            // 历史会话不显示取证：即时与延迟两拍记录可见条数、列表实际挂载条目数、遮罩揭罩状态。
+            // 用于区分三类根因：visible=0（数据链空）、total=0（条目未组合）、total>0 且 mask=false（遮罩未揭）。
+            LaunchedEffect(curSessionId, visible.size) {
+                if (curSessionId.isEmpty()) return@LaunchedEffect
+                DebugLog.persist("session-view", "session=$curSessionId visible=${visible.size} shown=${shown.size}")
+                kotlinx.coroutines.delay(600)
+                val total = listState.layoutInfo.totalItemsCount
+                DebugLog.persist(
+                    "session-view",
+                    "late session=$curSessionId visible=${visible.size} total=$total mask=$bottomPositioned",
+                )
+            }
             val onUserMenu = remember {
                 { m: Message.User, r: androidx.compose.ui.geometry.Rect -> bubbleMenu = m to r }
             }

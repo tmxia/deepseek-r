@@ -444,10 +444,27 @@ class ChatStore(
         clearEditTarget()
         _activeId.value = id
         val s = _sessionCache.value[id]
-        DebugLog.log(
-            "chat-select",
-            "id=$id cached=${s != null} msgs=${s?.messages?.size ?: 0} root=${s?.rootMessageId} visible=${s?.let { visibleMessages(it).size } ?: 0}",
-        )
+        val detail = s?.let { sess ->
+            val parts = sess.messages.map { m ->
+                when (m) {
+                    is Message.User -> "u(files=${m.files.size})"
+                    is Message.Assistant -> {
+                        val blk = m.blocks.joinToString("|") { b ->
+                            when (b) {
+                                is ReplyBlock.Thinking -> "think"
+                                is ReplyBlock.Text -> "text(cite=${b.citations.size},len=${b.text.length})"
+                                is ReplyBlock.Tool -> "tool"
+                            }
+                        }
+                        "a(status=${m.status},blocks=[${blk}],err=${m.error != null})"
+                    }
+                }
+            }
+            "id=$id cached=true msgs=${sess.messages.size} root=${sess.rootMessageId} " +
+                "visible=${visibleMessages(sess).size} [${parts.joinToString(",")}]"
+        } ?: "id=$id cached=false"
+        DebugLog.log("chat-select", detail)
+        DebugLog.persist("chat-select", detail)
     }
 
     fun setDraft(sessionId: String?, text: String) {
