@@ -34,6 +34,7 @@ jobs:
       - name: Purge old Desktop Release workflow runs
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MSYS_NO_PATHCONV: "1"
         shell: bash
         run: |
           echo "⏳ 正在清理 Desktop Release 工作流历史记录..."

@@ -34,6 +34,7 @@ jobs:
         working-directory: ${{ github.workspace }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MSYS_NO_PATHCONV: "1"
         shell: bash
         run: |
           echo "⏳ 正在清理 Desktop Web Release 工作流历史记录..."
@@ -67,8 +68,11 @@ jobs:
         id: exe
         shell: powershell
         run: |
-          $exe = Get-ChildItem -Path "apps/desktop/release" -Filter "*.exe" | Select-Object -First 1
-          if (-not $exe) { throw "NSIS installer .exe not found in apps/desktop/release" }
+          $installerDir = Join-Path $env:GITHUB_WORKSPACE "apps/desktop/release"
+          $exe = Get-ChildItem -Path $installerDir -Filter "*.exe" |
+            Where-Object { $_.Name -notlike "*__uninstaller*" } |
+            Select-Object -First 1
+          if (-not $exe) { throw "NSIS installer .exe not found in $installerDir" }
           Write-Host "installer: $($exe.FullName)"
           Copy-Item $exe.FullName "$env:GITHUB_WORKSPACE\deepseek-r-web-windows.exe" -Force
           "path=$env:GITHUB_WORKSPACE\deepseek-r-web-windows.exe" >> $env:GITHUB_OUTPUT
