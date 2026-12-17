@@ -1,6 +1,7 @@
 // 本地存储：本轮先用 localStorage 持久化会话与设置；后续接 Electron 主进程
 // 文件落盘（对齐现有 chat/<sessionId>.json 布局），渲染层接口保持不变。
 import type { Session, SessionSummary } from '../models/types'
+import { normalizeSessionList } from './legacyImport'
 
 const SESSIONS_KEY = 'dsr.sessions'
 const API_KEY_KEY = 'dsr.apiKey'
@@ -97,18 +98,12 @@ export interface SessionRestoreResult {
   merged: number
 }
 
-/** 合并恢复会话：同 id 覆盖更新，其余追加；本地独有保留。解析失败返回全零。 */
+/** 合并恢复会话：同 id 覆盖更新，其余追加；本地独有保留。解析失败返回全零。兼容旧端单文件/聚合包。 */
 export function restoreSessions(raw: string | null): SessionRestoreResult {
   const empty: SessionRestoreResult = { added: 0, merged: 0 }
   if (!raw || !raw.trim()) return empty
-  let obj: Record<string, unknown>
-  try {
-    obj = JSON.parse(raw.trim())
-  } catch {
-    return empty
-  }
-  const incoming = Array.isArray(obj.sessions) ? (obj.sessions as Session[]) : Array.isArray(obj) ? (obj as Session[]) : null
-  if (!incoming) return empty
+  const incoming = normalizeSessionList(raw)
+  if (incoming.length === 0) return empty
   const existing = loadSessions()
   const existingIds = new Set(existing.map((s) => s.id))
   const next = [...existing]
