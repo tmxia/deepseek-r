@@ -61,8 +61,12 @@ Var DesktopDialog
 !define MUI_BGCOLOR "FFFFFF"
 
 !define MUI_ABORTWARNING
-!define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
+; 内置 RUN 直接拉起 exe，不保证工作目录；jpackage 启动器按相对路径定位 runtime/ 与 app/，
+; 必须在回调里 SetOutPath $INSTDIR 后再启动，否则相对资源解析失败、进程起不来（勾选无效）。
+; FUNCTION 模式下 MUI_FINISHPAGE_RUN 仅作复选框开关、不带 exe 参数，启动动作交给 LaunchApp。
+!define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_TEXT "立即启动 DeepSeek-R"
+!define MUI_FINISHPAGE_RUN_FUNCTION "LaunchApp"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
@@ -79,19 +83,38 @@ Page custom DesktopShortcutPage DesktopShortcutLeave
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "English"
 
+; 桌面快捷方式选项默认勾选；.onInit 显式落初值，避免 leave 回调未触发时 flag 为空导致条件判定落空。
+Function .onInit
+    StrCpy $DesktopShortcutFlag ${BST_CHECKED}
+FunctionEnd
+
 Function DesktopShortcutPage
     !insertmacro MUI_HEADER_TEXT "快捷方式" "选择是否在桌面创建快捷方式"
     nsDialogs::Create 1018
     Pop $DesktopDialog
+    ${If} $DesktopDialog == error
+        Abort
+    ${EndIf}
     ${NSD_CreateLabel} 120u 70u 260u 20u "安装完成后可在开始菜单中找到 ${APP_NAME}。"
     ${NSD_CreateCheckBox} 120u 110u 260u 20u "在桌面创建快捷方式"
     Pop $DesktopCheckBox
-    ${NSD_SetState} $DesktopCheckBox ${BST_CHECKED}
+    ; 回退再进入本页时，按已记录的勾选状态恢复，避免每次进页被重置为勾选。
+    ${If} $DesktopShortcutFlag == ${BST_CHECKED}
+        ${NSD_SetState} $DesktopCheckBox ${BST_CHECKED}
+    ${Else}
+        ${NSD_SetState} $DesktopCheckBox ${BST_UNCHECKED}
+    ${EndIf}
     nsDialogs::Show
 FunctionEnd
 
 Function DesktopShortcutLeave
     ${NSD_GetState} $DesktopCheckBox $DesktopShortcutFlag
+FunctionEnd
+
+; 完成页“立即启动”回调：先把工作目录切到 $INSTDIR，再带工作目录拉起启动器。
+Function LaunchApp
+    SetOutPath $INSTDIR
+    ExecShell "" "$INSTDIR\${APP_EXE}" "" "$INSTDIR" "" SW_SHOWNORMAL
 FunctionEnd
 
 Section "Main"
