@@ -6,8 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.window.Window
-import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -30,6 +30,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.awt.Frame
+import java.awt.Rectangle
 import java.awt.Toolkit
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
@@ -119,16 +121,45 @@ fun main() {
         position = savedPosition,
     )
 
-    // 仅浮动状态记录边界；最大化时 position/size 为还原值，不落盘以免下次恢复到异常坐标。
+    // 关闭时直接以 AWT 帧的真实边界为准：WindowState.position/size 是 Compose 的请求态，
+    // 关闭瞬间可能尚未回写为 Absolute，旧逻辑把尺寸/位置一起包在 Absolute 判断里，非 Absolute
+    // 时整组边界都不落盘，表现为窗口记忆失效。这里在 Window 作用域内绑定 AWT 句柄与密度，
+    // persist 时读 AWT bounds，尺寸与位置解耦写入，不再受 position 类型限制。
+    var awtWindow: java.awt.Frame? = null
+    var awtDensity = 1f
+
+    // 仅浮动状态记录边界；最大化时 bounds 是还原前旧值，不落盘以免下次恢复到异常坐标。
+    // 位置直读 AWT 真实坐标（WindowState.position 关闭瞬间可能未回写 Absolute）；尺寸沿用
+    // WindowState.size 的内容尺寸口径，避免把标题栏/边框外框高度算进窗口尺寸造成累积偏大。
     fun persistWindowBounds() = runCatching {
-        if (windowState.placement == WindowPlacement.Maximized) return@runCatching
-        val pos = windowState.position
-        if (pos is WindowPosition.Absolute) {
-            windowKv.putString("x", pos.x.toString())
-            windowKv.putString("y", pos.y.toString())
-            windowKv.putInt("width", windowState.size.width.value.toInt())
-            windowKv.putInt("height", windowState.size.height.value.toInt())
+        val w = awtWindow ?: run {
+            DebugLog.persist("window", "persist skipped: awt window unavailable")
+            return@runCatching
         }
+        if (w.extendedState and Frame.MAXIMIZED_BOTH != 0) {
+            DebugLog.persist("window", "persist skipped: maximized")
+            return@runCatching
+        }
+        val b: Rectangle = w.bounds
+        val d = awtDensity.coerceAtLeast(1f)
+        val sizeW = windowState.size.width.value.toInt()
+        val sizeH = windowState.size.height.value.toInt()
+        if (sizeW < minW || sizeH < minH) {
+            DebugLog.persist("window", "persist skipped: too small w=$sizeW h=$sizeH")
+            return@runCatching
+        }
+        val x = b.x / d
+        val y = b.y / d
+        windowKv.putString("x", x.toString())
+        windowKv.putString("y", y.toString())
+        windowKv.putInt("width", sizeW)
+        windowKv.putInt("height", sizeH)
+        DebugLog.persist(
+            "window",
+            "persisted px=${b.x},${b.y} size=${sizeW}x${sizeH} dp=${x.toInt()},${y.toInt()} density=$d",
+        )
+    }.onFailure {
+        DebugLog.persist("window", "persist failed: ${it.javaClass.simpleName}: ${it.message}")
     }
 
     // 后台预热 markdown 解析器与核心矢量图标；与 app onCreate 的 prewarmMarkdownParser /
@@ -150,8 +181,14 @@ fun main() {
         icon = painterResource("app-icon-256.png"),
         state = windowState,
     ) {
-        // 桌面窗口最小尺寸，避免被拖成手机窄窗导致侧边栏/抽屉布局错乱。
-        LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(960, 600) }
+        // 绑定 AWT 帧句柄与密度：供退出时直读真实 bounds 落盘窗口记忆；同时设最小尺寸，
+        // 避免被拖成手机窄窗导致侧边栏/抽屉布局错乱。LocalDensity 须在 Composable 上下文读取。
+        val density = LocalDensity.current.density
+        LaunchedEffect(Unit) {
+            awtWindow = window
+            awtDensity = density
+            window.minimumSize = java.awt.Dimension(960, 600)
+        }
         // 首帧进入 Window：汇总入口→settings/Store→ChatStore→首帧各段耗时（ms），落盘 boot-trace。
         LaunchedEffect(Unit) {
             val t3 = System.nanoTime()
