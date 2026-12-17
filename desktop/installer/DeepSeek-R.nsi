@@ -1,4 +1,4 @@
-; DeepSeek-R Windows installer (NSIS)
+﻿; DeepSeek-R Windows installer (NSIS)
 ; 包装 jpackage app-image 为单文件安装器。口径：per-user 免 UAC、分步向导带目录选择、
 ; 开始菜单/桌面快捷方式、HKCU 卸载项；用户数据目录 data\ 卸载时保留。
 ; 对应官方 Electron 桌面端的 NSIS 交付形态（运行时仍为自带 JBR，不引入 Node/Python）。

@@ -107,7 +107,9 @@ jobs:
           # 切到脚本目录执行，使 File/Icon/位图等相对路径与 .nsi 所在目录一致。
           Push-Location desktop/installer
           # Tee 保留 makensis 原始输出（图标加载/告警进日志，便于核对 MUI_ICON 是否被采用）。
-          & $makensis /V2 DeepSeek-R.nsi 2>&1 | Tee-Object -FilePath nsis-build.log
+          # /INPUTCHARSET UTF8：脚本为 UTF-8（带 BOM），显式指定输入编码，避免无 BOM 时按
+          # 系统 ACP 误读中文导致向导文案乱码。
+          & $makensis /V2 /INPUTCHARSET UTF8 DeepSeek-R.nsi 2>&1 | Tee-Object -FilePath nsis-build.log
           $code = $LASTEXITCODE
           Pop-Location
           if ($code -ne 0) { exit $code }
