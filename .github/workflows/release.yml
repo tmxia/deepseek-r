@@ -4,6 +4,13 @@ on:
   push:
     branches: [ "main", "master" ]
     tags: [ 'v*' ]
+    paths:
+      - "app/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "gradle/**"
+      - "gradle.properties"
+      - "local.properties"
   workflow_dispatch:
 
 permissions:
