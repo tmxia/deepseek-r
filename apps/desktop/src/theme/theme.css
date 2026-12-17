@@ -528,6 +528,25 @@ button {
   color: var(--text-2);
 }
 
+/* ---------- 空会话占位 ---------- */
+.message-list.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.empty-state {
+  text-align: center;
+}
+.empty-title {
+  font-size: 24px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.empty-hint {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
 /* ---------- 消息操作条 ---------- */
 .message-actions {
   display: flex;

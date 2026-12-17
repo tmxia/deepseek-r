@@ -56,7 +56,7 @@ export interface CreateRequestOptions {
   thinking: boolean
 }
 
-/** 构造 /anthropic/v1/messages 请求体。动态 token 估算、附件、缓存控制、摘要后续迁。 */
+/** 构造 /anthropic/v1/messages 请求体。动态 token 估算、附件、摘要、搜索工具后续迁。 */
 export function buildCreateMessageRequest(
   history: Message[],
   question: UserMsg,
@@ -65,9 +65,13 @@ export function buildCreateMessageRequest(
   return {
     model: MODEL,
     max_tokens: FALLBACK_MAX_TOKENS,
-    system: [{ type: 'text', text: SYSTEM_PROMPT }],
+    system: [
+      { type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } },
+    ],
     messages: buildMessages(history, question),
     thinking: { type: opts.thinking ? 'enabled' : 'disabled' },
+    safety_check: { level: 'low' },
+    tools: [{ type: 'deepseek_read_url', name: 'deepseek_read_url' }],
     stream: true,
   }
 }

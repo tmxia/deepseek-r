@@ -45,7 +45,7 @@ export function ChatPage({ onOpenSettings }: ChatPageProps) {
             ⚙ 设置
           </button>
         </div>
-        <MessageList messages={chat.active?.messages ?? []} actions={actions} />
+        <MessageList key={chat.activeId} messages={chat.active?.messages ?? []} actions={actions} />
         <Composer
           input={chat.input}
           onInput={chat.setInput}

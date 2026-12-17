@@ -171,14 +171,32 @@ function AssistantRow({ msg, actions }: { msg: AssistantMsg; actions: MessageAct
 
 export function MessageList({ messages, actions }: { messages: Message[]; actions: MessageActions }) {
   const listRef = useRef<HTMLDivElement>(null)
+  const stickRef = useRef(true)
+
+  const onScroll = () => {
+    const el = listRef.current
+    if (!el) return
+    stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+  }
 
   useEffect(() => {
     const el = listRef.current
-    if (el) el.scrollTop = el.scrollHeight
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight
   }, [messages])
 
+  if (messages.length === 0) {
+    return (
+      <div className="message-list empty">
+        <div className="empty-state">
+          <div className="empty-title">DeepSeek-R</div>
+          <div className="empty-hint">输入消息开始对话</div>
+        </div>
+      </div>
+    )
+  }
+
   return (
-    <div className="message-list" ref={listRef}>
+    <div className="message-list" ref={listRef} onScroll={onScroll}>
       {messages.map((m) =>
         m.role === 'user' ? (
           <UserRow key={m.id} msg={m} actions={actions} />
