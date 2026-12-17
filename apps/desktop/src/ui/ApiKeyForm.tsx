@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { verifyApiKey } from '../api/client'
 import { API_ORIGIN } from '../api/config'
-import { saveApiKey } from '../store/sessionStore'
+import { loadOrigin, saveApiKey } from '../store/sessionStore'
 
 export function ApiKeyForm({ onSaved }: { onSaved: () => void }) {
   const [value, setValue] = useState('')
@@ -14,7 +14,7 @@ export function ApiKeyForm({ onSaved }: { onSaved: () => void }) {
     setBusy(true)
     setError('')
     try {
-      await verifyApiKey(key, API_ORIGIN)
+      await verifyApiKey(key, loadOrigin() || API_ORIGIN)
       saveApiKey(key)
       onSaved()
     } catch (e) {
