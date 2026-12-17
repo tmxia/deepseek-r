@@ -46,3 +46,5 @@ node_modules/
 apps/desktop/dist/
 apps/desktop/release/
 apps/desktop/electron-builder-out/
+# 例外：Electron 打包图标资源需入库
+!apps/desktop/build/

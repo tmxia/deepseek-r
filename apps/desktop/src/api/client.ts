@@ -167,3 +167,40 @@ export async function streamMessage(
   }
   for (const ev of parser.flush()) onEvent(ev)
 }
+
+const FILES_BETA = 'files-api-2025-04-14'
+
+/** 上传附件：multipart/form-data，返回服务端 file_id。 */
+export async function uploadFile(
+  apiKey: string,
+  origin: string,
+  blob: Blob,
+  name: string,
+  purpose?: string,
+): Promise<string> {
+  const form = new FormData()
+  if (purpose) form.append('purpose', purpose)
+  form.append('file', blob, name)
+
+  let resp: Response
+  try {
+    resp = await fetch(`${origin}/anthropic/v1/files`, {
+      method: 'POST',
+      headers: { 'x-api-key': apiKey, 'anthropic-beta': FILES_BETA, ...LEGACY_HEADERS },
+      body: form,
+    })
+  } catch (e) {
+    throw new ApiError('network', e instanceof Error ? e.message : String(e))
+  }
+
+  if (!resp.ok) {
+    const body = await resp.text().catch(() => '')
+    const { message, code } = readErrorDetail(body, resp.statusText)
+    throw new ApiError('http', message, resp.status, code)
+  }
+
+  const json = (await resp.json().catch(() => null)) as { id?: unknown } | null
+  const id = json?.id
+  if (typeof id !== 'string') throw new ApiError('protocol', 'missing file id')
+  return id
+}

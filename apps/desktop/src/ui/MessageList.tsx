@@ -26,7 +26,23 @@ function UserRow({ msg, actions }: { msg: UserMsg; actions: MessageActions }) {
         setMenu({ x: e.clientX, y: e.clientY })
       }}
     >
-      <div className="message-bubble">{msg.content}</div>
+      <div className="message-bubble">
+        {msg.files.length > 0 && (
+          <div className="attach-row">
+            {msg.files.map((a) => (
+              <div key={a.id} className="attach-chip">
+                {a.isImage && a.localPath ? (
+                  <img className="attach-thumb" src={a.localPath} alt={a.name} />
+                ) : (
+                  <span className="attach-file-icon">📄</span>
+                )}
+                <span className="attach-name">{a.name}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {msg.content && <div>{msg.content}</div>}
+      </div>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />}
     </div>
   )

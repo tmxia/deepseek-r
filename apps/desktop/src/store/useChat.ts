@@ -1,9 +1,10 @@
 // 聊天状态与流式链路：会话持久化、发送/重生成/停止、事件归约、反馈。
 import { useCallback, useRef, useState } from 'react'
-import type { AssistantMsg, Message, Session, UserMsg } from '../models/types'
+import type { AssistantMsg, FileAttachment, Message, Session, UserMsg } from '../models/types'
 import { buildCreateMessageRequest } from '../api/protocol'
-import { ApiError, streamMessage } from '../api/client'
+import { ApiError, streamMessage, uploadFile } from '../api/client'
 import { API_ORIGIN } from '../api/config'
+import { prepareImage } from '../api/imagePrep'
 import { applyEvent } from './replyReducer'
 import {
   deleteSession,
@@ -56,6 +57,8 @@ export function useChat() {
   }, [])
   const [thinking, setThinking] = useState<boolean>(() => loadThinking())
   const [streaming, setStreaming] = useState(false)
+  const [attachments, setAttachments] = useState<FileAttachment[]>([])
+  const [uploading, setUploading] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
   const indexMapRef = useRef<Map<number, number>>(new Map())
 
@@ -83,6 +86,46 @@ export function useChat() {
     },
     [sessions, activeId, persist],
   )
+
+  const addFiles = useCallback(
+    async (files: FileList | File[]) => {
+      const apiKey = loadApiKey()
+      if (!apiKey) return
+      const origin = loadOrigin() || API_ORIGIN
+      setUploading(true)
+      for (const file of Array.from(files)) {
+        const isImage = file.type.startsWith('image/')
+        try {
+          const prepared = await prepareImage(file)
+          const serverId = await uploadFile(apiKey, origin, prepared.blob, file.name)
+          const att: FileAttachment = {
+            id: uid(),
+            serverId,
+            name: file.name,
+            size: prepared.blob.size,
+            isImage,
+            mimeType: prepared.mimeType,
+            localPath: URL.createObjectURL(prepared.blob),
+            serverImageMaxEdge: Math.max(prepared.width, prepared.height) || null,
+            serverImageConverted: prepared.width !== 0,
+          }
+          setAttachments((prev) => [...prev, att])
+        } catch {
+          /* 单个附件失败跳过，后续可在消息区提示 */
+        }
+      }
+      setUploading(false)
+    },
+    [],
+  )
+
+  const removeAttachment = useCallback((id: string) => {
+    setAttachments((prev) => {
+      const target = prev.find((a) => a.id === id)
+      if (target?.localPath) URL.revokeObjectURL(target.localPath)
+      return prev.filter((a) => a.id !== id)
+    })
+  }, [])
 
   /** 执行一轮流式：在 base 会话末尾追加占位助手并归约事件。 */
   const runStream = useCallback(
@@ -158,13 +201,14 @@ export function useChat() {
   const send = useCallback(
     async (text: string) => {
       const content = text.trim()
-      if (!content || streaming) return
+      if (streaming || uploading) return
+      if (!content && attachments.length === 0) return
       const history = active?.messages ?? []
       const userMsg: UserMsg = {
         role: 'user',
         id: uid(),
         content,
-        files: [],
+        files: attachments,
         createdAt: now(),
         parentId: null,
         selectedChildId: null,
@@ -176,7 +220,7 @@ export function useChat() {
       } else {
         base = {
           id: uid(),
-          title: content.slice(0, 24),
+          title: (content || attachments[0]?.name || '新对话').slice(0, 24),
           createdAt: now(),
           updatedAt: now(),
           messages: [userMsg],
@@ -186,9 +230,10 @@ export function useChat() {
         }
       }
       setInput('')
+      setAttachments([])
       await runStream(base, history, userMsg, thinking)
     },
-    [active, streaming, thinking, runStream],
+    [active, streaming, uploading, attachments, thinking, runStream],
   )
 
   const regenerate = useCallback(async () => {
@@ -249,6 +294,10 @@ export function useChat() {
     thinking,
     toggleThinking,
     streaming,
+    attachments,
+    uploading,
+    addFiles,
+    removeAttachment,
     newSession,
     selectSession,
     removeSession,

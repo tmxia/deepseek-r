@@ -1,0 +1,100 @@
+name: Desktop Web Release
+
+# 新 Electron + React 19 + Vite + TS 桌面端独立发布链路：与旧 JVM 桌面端
+# (desktop-release.yml)、Android APK(release.yml) 平行，互不依赖、互不影响。
+# Windows runner：npm ci → 类型检查/渲染构建 → electron-builder 出 NSIS 安装器。
+# 云端 Linux 无法绑定 Windows 运行时，桌面包只在 Windows runner 构建。
+
+on:
+  push:
+    branches: [ "main", "master" ]
+    tags: [ 'v*' ]
+    paths:
+      - "apps/desktop/**"
+      - ".github/workflows/desktop-web-release.yml"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: write
+
+concurrency:
+  group: desktop-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop-web-windows:
+    name: Windows NSIS installer (Electron)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - name: Purge old Desktop Web Release workflow runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          echo "⏳ 正在清理 Desktop Web Release 工作流历史记录..."
+          # 仅清理本工作流(desktop-web-release.yml)的旧 run；不跨工作流取消/删除并行的
+          # 旧 JVM 桌面端(desktop-release.yml)、Android Release(release.yml)与 CI(ci.yml) run。
+          # 先 cancel 仍在运行的旧构建，再删除其运行记录，只保留当下本次运行。
+          RUNS=$(gh run list -R ${{ github.repository }} --workflow=desktop-web-release.yml --limit 100 --json databaseId --jq '.[].databaseId')
+          for id in $RUNS; do
+            if [ "$id" == "${{ github.run_id }}" ]; then continue; fi
+            gh api -X POST /repos/${{ github.repository }}/actions/runs/$id/cancel || true
+            gh api -X DELETE /repos/${{ github.repository }}/actions/runs/$id || true
+          done
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build and package (electron-builder)
+        run: npm run dist
+
+      - name: Locate installer .exe
+        id: exe
+        shell: powershell
+        run: |
+          $exe = Get-ChildItem -Path "apps/desktop/release" -Filter "*.exe" | Select-Object -First 1
+          if (-not $exe) { throw "NSIS installer .exe not found in apps/desktop/release" }
+          Write-Host "installer: $($exe.FullName)"
+          Copy-Item $exe.FullName "$env:GITHUB_WORKSPACE\deepseek-r-web-windows.exe" -Force
+          "path=$env:GITHUB_WORKSPACE\deepseek-r-web-windows.exe" >> $env:GITHUB_OUTPUT
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: deepseek-r-web-windows
+          path: deepseek-r-web-windows.exe
+          retention-days: 1
+
+      - name: Publish Release (installer)
+        if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Release ${{ github.ref_name }}
+          files: deepseek-r-web-windows.exe
+          overwrite_files: true
+          prerelease: false
+
+      - name: Upload build diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-web-build-diagnostics
+          path: |
+            apps/desktop/release
+          retention-days: 3
+          if-no-files-found: ignore

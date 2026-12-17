@@ -52,6 +52,10 @@ export function ChatPage({ onOpenSettings }: ChatPageProps) {
           thinking={chat.thinking}
           onToggleThinking={chat.toggleThinking}
           streaming={chat.streaming}
+          uploading={chat.uploading}
+          attachments={chat.attachments}
+          onAddFiles={chat.addFiles}
+          onRemoveAttachment={chat.removeAttachment}
           onSend={() => void chat.send(chat.input)}
           onStop={chat.stop}
         />

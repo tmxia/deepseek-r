@@ -21,6 +21,19 @@ function assistantContent(a: AssistantMsg): unknown[] {
   return content
 }
 
+/** user 消息 content：有附件时为块数组（image/document file_id + text），否则为字符串。 */
+function userContent(u: UserMsg): unknown {
+  const blocks: unknown[] = u.files
+    .filter((f) => f.serverId)
+    .map((f) => ({
+      type: f.isImage ? 'image' : 'document',
+      source: { type: 'file', file_id: f.serverId },
+    }))
+  if (blocks.length === 0) return u.content
+  if (u.content) blocks.push({ type: 'text', text: u.content })
+  return blocks
+}
+
 /** 构造请求 messages：成对历史 + 当前提问。 */
 export function buildMessages(history: Message[], question: UserMsg): unknown[] {
   const messages: unknown[] = []
@@ -29,13 +42,13 @@ export function buildMessages(history: Message[], question: UserMsg): unknown[] 
     const u = history[i]
     const a = history[i + 1]
     if (u.role === 'user' && a.role === 'assistant' && usableHistoryReply(a)) {
-      messages.push({ role: 'user', content: u.content })
+      messages.push({ role: 'user', content: userContent(u) })
       messages.push({ role: 'assistant', content: assistantContent(a) })
       i++
     }
     i++
   }
-  messages.push({ role: 'user', content: question.content })
+  messages.push({ role: 'user', content: userContent(question) })
   return messages
 }
 
