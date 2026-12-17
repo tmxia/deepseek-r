@@ -500,9 +500,10 @@ fun SessionView(
                 val total = info.totalItemsCount
                 // 可见条目实测高度/偏移：条目 size=0 指向测量被压成 0 高；size 正常却整列空白则指向绘制/图层层。
                 val items = info.visibleItemsInfo.joinToString(",") { "${it.index}:h${it.size}@y${it.offset}" }
+                val vp = info.viewportSize
                 DebugLog.persist(
                     "session-view",
-                    "late session=$curSessionId visible=${visible.size} total=$total mask=$bottomPositioned items=[$items]",
+                    "late session=$curSessionId visible=${visible.size} total=$total mask=$bottomPositioned vp=${vp.width}x${vp.height} items=[$items]",
                 )
             }
             val onUserMenu = remember {
@@ -1685,24 +1686,36 @@ fun AssistantView(
         while (bi < renderBlocks.size) {
             when (val block = renderBlocks[bi]) {
                 is ReplyBlock.Tool -> { bi++; continue }
-                is ReplyBlock.Thinking -> ThinkingBlock(
-                    block = block,
-                    messageId = msg.id,
-                    status = msg.status,
-                    hasResponse = hasResponse,
-                    foldThinking = foldThinking,
-                    listState = listState,
-                    onShrink = { retainResetSignal++ },
-                ).also { prevWasStep = true }
-                is ReplyBlock.Text -> {
-                    AssistantTextBlock(
+                is ReplyBlock.Thinking -> Box(
+                    Modifier.onSizeChanged { s ->
+                        DebugLog.persist("assistant-block", "msg=${msg.id.take(8)} kind=think h=${s.height}")
+                    }
+                ) {
+                    ThinkingBlock(
                         block = block,
-                        streaming = msg.status == ReplyStatus.STREAMING,
-                        fresh = fresh,
+                        messageId = msg.id,
+                        status = msg.status,
+                        hasResponse = hasResponse,
+                        foldThinking = foldThinking,
                         listState = listState,
-                        anchorPrefix = msg.id,
-                        topPadding = prevWasStep,
+                        onShrink = { retainResetSignal++ },
                     )
+                }.also { prevWasStep = true }
+                is ReplyBlock.Text -> {
+                    Box(
+                        Modifier.onSizeChanged { s ->
+                            DebugLog.persist("assistant-block", "msg=${msg.id.take(8)} kind=text h=${s.height}")
+                        }
+                    ) {
+                        AssistantTextBlock(
+                            block = block,
+                            streaming = msg.status == ReplyStatus.STREAMING,
+                            fresh = fresh,
+                            listState = listState,
+                            anchorPrefix = msg.id,
+                            topPadding = prevWasStep,
+                        )
+                    }
                     prevWasStep = false
                 }
             }
