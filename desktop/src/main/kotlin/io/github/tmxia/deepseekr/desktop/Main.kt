@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import androidx.compose.ui.unit.DpSize
@@ -21,12 +23,14 @@ import io.github.tmxia.deepseekr.data.KvMigrator
 import io.github.tmxia.deepseekr.data.MemoryStore
 import io.github.tmxia.deepseekr.data.RoleStore
 import io.github.tmxia.deepseekr.data.SettingsStore
+import io.github.tmxia.deepseekr.shared.platform.Platform
 import io.github.tmxia.deepseekr.ui.App
 import io.github.tmxia.deepseekr.ui.session.prewarmMarkdownParser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.awt.Toolkit
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import javax.imageio.ImageIO
@@ -93,6 +97,40 @@ fun main() {
     val chatStore = remember { ChatStore(settings, scope) }
     val t2 = System.nanoTime()
 
+    // 窗口位置/尺寸记忆：退出时把浮动状态下的边界落盘，下次启动恢复上次窗口位置与大小；
+    // 最大化/最小化状态不记位置（避免恢复到已拔掉的副屏或异常坐标）。
+    val windowKv = remember { Platform.kvStore("window") }
+    val screenSize = Toolkit.getDefaultToolkit().screenSize
+    val minW = 960
+    val minH = 600
+    val savedW = windowKv.getInt("width", 1280).coerceIn(minW, screenSize.width.coerceAtLeast(minW))
+    val savedH = windowKv.getInt("height", 800).coerceIn(minH, screenSize.height.coerceAtLeast(minH))
+    val savedX = windowKv.getString("x", null)?.toFloatOrNull()
+    val savedY = windowKv.getString("y", null)?.toFloatOrNull()
+    val savedPosition = when {
+        savedX != null && savedY != null &&
+            savedX >= 0f && savedY >= 0f &&
+            savedX < screenSize.width - 80f && savedY < screenSize.height - 80f ->
+            WindowPosition(savedX.dp, savedY.dp)
+        else -> WindowPosition.PlatformDefault
+    }
+    val windowState = rememberWindowState(
+        size = DpSize(savedW.dp, savedH.dp),
+        position = savedPosition,
+    )
+
+    // 仅浮动状态记录边界；最大化时 position/size 为还原值，不落盘以免下次恢复到异常坐标。
+    fun persistWindowBounds() = runCatching {
+        if (windowState.placement == WindowPlacement.Maximized) return@runCatching
+        val pos = windowState.position
+        if (pos is WindowPosition.Absolute) {
+            windowKv.putString("x", pos.x.toString())
+            windowKv.putString("y", pos.y.toString())
+            windowKv.putInt("width", windowState.size.width.value.toInt())
+            windowKv.putInt("height", windowState.size.height.value.toInt())
+        }
+    }
+
     // 后台预热 markdown 解析器与核心矢量图标；与 app onCreate 的 prewarmMarkdownParser /
     // preloadVectorIcons 对齐。图标解析结果由 IconLoader 按文件名缓存，预热仅提前缓存时机，不改渲染结果。
     scope.launch(Dispatchers.Default) {
@@ -103,13 +141,14 @@ fun main() {
 
     Window(
         onCloseRequest = {
-            // 对齐 app onStop：关闭前同步兜底落盘，异步 persist 来不及完成时结束态与流式渐进内容不丢。
+            // 退出前同步落盘窗口边界与会话；异步 persist 来不及完成时不丢结束态。
+            persistWindowBounds()
             chatStore.persistAllBlocking()
             exitApplication()
         },
         title = "DeepSeek-R",
         icon = painterResource("app-icon-256.png"),
-        state = rememberWindowState(size = DpSize(1280.dp, 800.dp)),
+        state = windowState,
     ) {
         // 桌面窗口最小尺寸，避免被拖成手机窄窗导致侧边栏/抽屉布局错乱。
         LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(960, 600) }
