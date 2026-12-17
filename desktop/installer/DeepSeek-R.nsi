@@ -111,10 +111,11 @@ Function DesktopShortcutLeave
     ${NSD_GetState} $DesktopCheckBox $DesktopShortcutFlag
 FunctionEnd
 
-; 完成页“立即启动”回调：先把工作目录切到 $INSTDIR，再带工作目录拉起启动器。
+; 完成页“立即启动”回调：先把工作目录切到 $INSTDIR，再拉起启动器。
+; ExecShell 无独立工作目录参数，工作目录由 SetOutPath 设定。
 Function LaunchApp
     SetOutPath $INSTDIR
-    ExecShell "" "$INSTDIR\${APP_EXE}" "" "$INSTDIR" "" SW_SHOWNORMAL
+    ExecShell "" "$INSTDIR\${APP_EXE}" "" SW_SHOWNORMAL
 FunctionEnd
 
 Section "Main"
