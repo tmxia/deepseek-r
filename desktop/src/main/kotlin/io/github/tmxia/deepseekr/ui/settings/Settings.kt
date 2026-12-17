@@ -88,8 +88,10 @@ fun ApiKeyScreen(settings: SettingsStore) {
     
     
     
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(top = 22.5.dp),
+        Modifier.widthIn(max = 420.dp).fillMaxWidth()
+            .padding(horizontal = 24.dp).padding(top = 22.5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -154,6 +156,7 @@ fun ApiKeyScreen(settings: SettingsStore) {
             modifier = Modifier.clickable {
                 uriHandler.openUri("https://platform.deepseek.com/api_keys")
             })
+    }
     }
 }
 
@@ -297,8 +300,12 @@ fun AndroidSettings(
                                 translationX = subCtrl.layerShiftDp(layerPage).dp.toPx()
                             },
                         ) {
+                            Box(
+                                Modifier.weight(1f).fillMaxWidth(),
+                                contentAlignment = Alignment.TopCenter,
+                            ) {
                             Column(
-                                Modifier.weight(1f)
+                                Modifier.widthIn(max = 640.dp).fillMaxWidth()
                                     .verticalScroll(rememberScrollState())
                                     .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
                             ) {
@@ -345,6 +352,7 @@ fun AndroidSettings(
                                         }
                                     },
                                 )
+                            }
                             }
                             if (layerPage == "font") FontPanel(c, card, muted, settings)
                         }

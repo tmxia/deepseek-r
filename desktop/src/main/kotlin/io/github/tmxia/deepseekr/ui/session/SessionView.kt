@@ -927,9 +927,8 @@ fun SessionView(
         var menuH by remember { mutableIntStateOf(0) }
         val navBottomPx = 0f
         val marginPx = with(density) { 8.dp.toPx() }
-        val topPad = with(density) {
-            clampMenuTopPx(rect.top - overlayPos.y + 97f, overlayH, menuH, navBottomPx, marginPx).toDp()
-        }
+        val menuW = 136.dp
+        val menuWPx = with(density) { menuW.toPx() }
         BoxWithConstraints(Modifier.fillMaxSize()
             .onPlaced {
                 overlayPos = it.localToRoot(androidx.compose.ui.geometry.Offset.Zero)
@@ -937,7 +936,14 @@ fun SessionView(
             }) {
             // 根约束宽度等价 app LocalView.current.width；constraints.maxWidth 为根容器内容宽度 px。
             val winW = constraints.maxWidth.toFloat()
-            val endPad = with(density) { (winW - rect.right - 22f).coerceAtLeast(0f).toDp() }
+            // 垂直：菜单贴气泡下方，底部放不下时 clamp 翻到气泡上方。
+            val rawTop = rect.bottom - overlayPos.y + marginPx
+            val topPx = clampMenuTopPx(rawTop, overlayH, menuH, navBottomPx, marginPx)
+            // 水平：菜单右缘贴气泡右缘，左右边缘防溢出。坐标换算到浮层根系。
+            var xPx = (rect.right - overlayPos.x) - menuWPx
+            xPx = xPx.coerceIn(marginPx, (winW - menuWPx - marginPx).coerceAtLeast(marginPx))
+            val topPad = with(density) { topPx.toDp() }
+            val startPad = with(density) { xPx.toDp() }
             Box(Modifier.fillMaxSize().clickable(
                 indication = null,
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { bubbleMenu = null })
@@ -946,10 +952,9 @@ fun SessionView(
                 color = c.menu, shape = RoundedCornerShape(12.dp),
                 // ref .menu: box-shadow 0 12px 32px rgba(0,0,0,.08) + 0 0 1px .2
                 shadowElevation = 16.dp,
-                modifier = Modifier.align(Alignment.TopEnd)
-                    .padding(end = endPad)
-                    .offset(y = topPad)
-                    .width(136.dp)
+                modifier = Modifier
+                    .offset(x = startPad, y = topPad)
+                    .width(menuW)
                     .onPlaced { menuH = it.size.height },
             ) {
                 Column(Modifier.padding(4.dp)) {
@@ -985,20 +990,22 @@ fun SessionView(
         var menuH by remember { mutableIntStateOf(0) }
         val navBottomPx = 0f
         val marginPx = with(density) { 8.dp.toPx() }
-        val topPad = with(density) {
-            clampMenuTopPx(
-                rawTopPx = (rect.top - overlayPos.y + 40f).coerceAtLeast(marginPx),
-                containerHeightPx = overlayH,
-                menuHeightPx = menuH,
-                bottomInsetPx = navBottomPx,
-                marginPx = marginPx,
-            ).toDp()
-        }
-        Box(Modifier.fillMaxSize()
+        val menuW = 154.dp
+        val menuWPx = with(density) { menuW.toPx() }
+        BoxWithConstraints(Modifier.fillMaxSize()
             .onPlaced {
                 overlayPos = it.localToRoot(androidx.compose.ui.geometry.Offset.Zero)
                 overlayH = it.size.height
             }) {
+            val winW = constraints.maxWidth.toFloat()
+            // 垂直：菜单贴气泡下方，底部放不下时 clamp 翻到气泡上方。
+            val rawTop = rect.bottom - overlayPos.y + marginPx
+            val topPx = clampMenuTopPx(rawTop, overlayH, menuH, navBottomPx, marginPx)
+            // 水平：菜单左缘贴气泡左缘，左右边缘防溢出。坐标换算到浮层根系。
+            var xPx = rect.left - overlayPos.x
+            xPx = xPx.coerceIn(marginPx, (winW - menuWPx - marginPx).coerceAtLeast(marginPx))
+            val topPad = with(density) { topPx.toDp() }
+            val startPad = with(density) { xPx.toDp() }
             Box(Modifier.fillMaxSize().clickable(
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() }) { assistantMenu = null })
@@ -1007,10 +1014,8 @@ fun SessionView(
                 shape = RoundedCornerShape(12.dp),
                 shadowElevation = 16.dp,
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 24.dp)
-                    .offset(y = topPad)
-                    .width(154.dp)
+                    .offset(x = startPad, y = topPad)
+                    .width(menuW)
                     .onPlaced { menuH = it.size.height },
             ) {
                 Column(Modifier.padding(4.dp)) {
@@ -1663,8 +1668,12 @@ fun AssistantView(
                         // 只挂右键检测器弹菜单：父级不注册 tap 检测器，避免与思考块标题/内容行
                         // 内层 clickable 竞争吞掉点击（桌面右键替代安卓长按 contextmenu）。
                         .onSecondaryClick {
-                            val rect = coordsRef.coords?.takeIf { it.isAttached }?.boundsInWindow()
-                                ?: androidx.compose.ui.geometry.Rect.Zero
+                            val rect = coordsRef.coords?.takeIf { it.isAttached }?.let {
+                                val p = it.localToRoot(androidx.compose.ui.geometry.Offset.Zero)
+                                androidx.compose.ui.geometry.Rect(
+                                    p.x, p.y, p.x + it.size.width, p.y + it.size.height,
+                                )
+                            } ?: androidx.compose.ui.geometry.Rect.Zero
                             onOpenMenu(msg, rect)
                         }
                 } else Modifier,
