@@ -84,7 +84,8 @@ Function DesktopShortcutPage
     nsDialogs::Create 1018
     Pop $DesktopDialog
     ${NSD_CreateLabel} 120u 70u 260u 20u "安装完成后可在开始菜单中找到 ${APP_NAME}。"
-    ${NSD_CreateCheckBox} 120u 110u 260u 20u "在桌面创建快捷方式" $DesktopCheckBox
+    ${NSD_CreateCheckBox} 120u 110u 260u 20u "在桌面创建快捷方式"
+    Pop $DesktopCheckBox
     ${NSD_SetState} $DesktopCheckBox ${BST_CHECKED}
     nsDialogs::Show
 FunctionEnd
