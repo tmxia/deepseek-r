@@ -109,13 +109,17 @@ fun main() {
     val savedH = windowKv.getInt("height", 800).coerceIn(minH, screenSize.height.coerceAtLeast(minH))
     val savedX = windowKv.getString("x", null)?.toFloatOrNull()
     val savedY = windowKv.getString("y", null)?.toFloatOrNull()
+    val positionValid = savedX != null && savedY != null &&
+        savedX >= 0f && savedY >= 0f &&
+        savedX < screenSize.width - 80f && savedY < screenSize.height - 80f
     val savedPosition = when {
-        savedX != null && savedY != null &&
-            savedX >= 0f && savedY >= 0f &&
-            savedX < screenSize.width - 80f && savedY < screenSize.height - 80f ->
-            WindowPosition(savedX.dp, savedY.dp)
+        positionValid -> WindowPosition(savedX!!.dp, savedY!!.dp)
         else -> WindowPosition.PlatformDefault
     }
+    DebugLog.persist(
+        "window",
+        "restore saved=${savedW}x${savedH} x=$savedX y=$savedY valid=$positionValid pos=${savedPosition::class.simpleName}",
+    )
     val windowState = rememberWindowState(
         size = DpSize(savedW.dp, savedH.dp),
         position = savedPosition,
@@ -188,6 +192,14 @@ fun main() {
             awtWindow = window
             awtDensity = density
             window.minimumSize = java.awt.Dimension(960, 600)
+            kotlinx.coroutines.delay(300)
+            runCatching {
+                val b: Rectangle = window.bounds
+                DebugLog.persist(
+                    "window",
+                    "shown bounds px=${b.x},${b.y} size=${b.width}x${b.height} density=$density",
+                )
+            }
         }
         // 首帧进入 Window：汇总入口→settings/Store→ChatStore→首帧各段耗时（ms），落盘 boot-trace。
         LaunchedEffect(Unit) {

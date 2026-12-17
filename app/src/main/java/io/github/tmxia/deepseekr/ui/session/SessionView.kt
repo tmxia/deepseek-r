@@ -1911,17 +1911,20 @@ private fun AssistantTextBlock(
             chunks = ch
         }
     }
-    chunks.forEachIndexed { index, chunk ->
-        MarkdownBody(
-            chunk,
-            Modifier.padding(top = if (index == 0 && topPadding) 5.dp else 0.dp),
-            streaming = streaming,
-            // fresh 是「是否最新主动轮」的轮次标记，与切段序号无关：后续段仍属同一主动轮，
-            // 否则未达超长阈值的代码块会被当成历史轮默认折叠。段序只用于顶部内边距。
-            fresh = fresh,
-            listState = listState,
-            anchorPrefix = anchorPrefix,
-        )
+    // 切段后的多个 chunk 在自身纵向 Column 内排列，不依赖父容器布局。
+    Column(Modifier.fillMaxWidth()) {
+        chunks.forEachIndexed { index, chunk ->
+            MarkdownBody(
+                chunk,
+                Modifier.padding(top = if (index == 0 && topPadding) 5.dp else 0.dp),
+                streaming = streaming,
+                // fresh 是「是否最新主动轮」的轮次标记，与切段序号无关：后续段仍属同一主动轮，
+                // 否则未达超长阈值的代码块会被当成历史轮默认折叠。段序只用于顶部内边距。
+                fresh = fresh,
+                listState = listState,
+                anchorPrefix = anchorPrefix,
+            )
+        }
     }
 }
 
