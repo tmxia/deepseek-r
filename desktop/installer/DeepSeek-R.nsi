@@ -35,11 +35,13 @@ VIAddVersionKey /LANG=1033 "FileDescription" "DeepSeek-R Setup"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "${APP_PUBLISHER}"
 VIAddVersionKey /LANG=1033 "ProductVersion" "${APP_VERSION}"
 
-Icon "..\icons\DeepSeek-R.ico"
-UninstallIcon "..\icons\DeepSeek-R.ico"
-
 !include MUI2.nsh
 !include LogicLib.nsh
+
+; 安装器/卸载器图标：MUI2 下裸 Icon/UninstallIcon 指令不生效，会被 MUI 内置默认
+; modern-install.ico 覆盖；必须用 MUI_ICON/MUI_UNICON define（在任何 MUI_PAGE 之前）。
+!define MUI_ICON "../icons/DeepSeek-R.ico"
+!define MUI_UNICON "../icons/DeepSeek-R.ico"
 
 ; ---- 品牌化现代向导界面（对齐 electron-builder 现代 NSIS 观感）----
 ; 欢迎/完成页左侧品牌竖栏；目录/安装中页顶部页眉横图；卸载侧复用同一组位图。
