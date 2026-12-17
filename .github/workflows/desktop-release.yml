@@ -85,6 +85,11 @@ jobs:
         run: |
           .\gradlew.bat --settings-file settings-desktop.gradle.kts :desktop:packageReleaseAppImage --console=plain 2>&1 | Tee-Object -FilePath desktop-build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # 取证：列出 app-image 内所有 zip/jar 归档与 app 目录清单，定位残留分发包来源。
+          Write-Host "=== app-image archives ==="
+          Get-ChildItem -Recurse "desktop/build/compose/binaries/app-image/DeepSeek-R" -Include *.zip,*.jar | Select-Object FullName, Length | Format-Table -AutoSize
+          Write-Host "=== app dir ==="
+          Get-ChildItem -Recurse "desktop/build/compose/binaries/app-image/DeepSeek-R/app" -ErrorAction SilentlyContinue | Select-Object FullName, Length | Format-Table -AutoSize
 
       - name: Compile NSIS installer
         shell: powershell

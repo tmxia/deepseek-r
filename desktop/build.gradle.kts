@@ -132,5 +132,8 @@ tasks.register<Exec>("packageReleaseAppImage") {
         destDir.walkTopDown().filter { junk.contains(it.name) }.forEach {
             if (it.isDirectory) it.deleteRecursively() else it.delete()
         }
+        // 冗余归档剔除：运行时只加载 app 目录下的启动主 jar；任何残留的分发包 zip
+        // （构建中间产物被 jpackage --input 带入）不参与启动，且徒增安装包体积。
+        destDir.walkTopDown().filter { it.isFile && it.extension == "zip" }.forEach { it.delete() }
     }
 }
