@@ -1,7 +1,10 @@
-const { contextBridge } = require('electron')
+const { contextBridge, ipcRenderer } = require('electron')
 
-// 预加载桥：渲染层通过 window.desktop 访问受限能力。
-// 本轮仅暴露平台；后续文件对话框、本地路径、自动更新等经此通道暴露。
+// 预加载桥：渲染层仅通过 window.desktop 访问受限的桌面能力，
+// 保持 contextIsolation，不暴露 Node 能力。落盘读写与版本查询走主进程 IPC。
 contextBridge.exposeInMainWorld('desktop', {
   platform: process.platform,
+  getVersion: () => ipcRenderer.invoke('desktop:getVersion'),
+  readJson: (name) => ipcRenderer.invoke('desktop:readJson', name),
+  writeJson: (name, data) => ipcRenderer.invoke('desktop:writeJson', name, data),
 })
