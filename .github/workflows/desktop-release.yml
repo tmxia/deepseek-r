@@ -104,8 +104,12 @@ jobs:
           $env:NSISDIR = Split-Path $makensis -Parent
           Write-Host "makensis: $makensis"
           Write-Host "NSISDIR: $env:NSISDIR"
-          & $makensis /V2 desktop/installer/DeepSeek-R.nsi
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # 切到脚本目录执行，使 File/Icon/位图等相对路径与 .nsi 所在目录一致。
+          Push-Location desktop/installer
+          & $makensis /V2 DeepSeek-R.nsi
+          $code = $LASTEXITCODE
+          Pop-Location
+          if ($code -ne 0) { exit $code }
 
       - name: Locate installer .exe
         id: exe

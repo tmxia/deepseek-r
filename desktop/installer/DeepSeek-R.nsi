@@ -41,6 +41,16 @@ UninstallIcon "..\icons\DeepSeek-R.ico"
 !include MUI2.nsh
 !include LogicLib.nsh
 
+; ---- 品牌化现代向导界面（对齐 electron-builder 现代 NSIS 观感）----
+; 欢迎/完成页左侧品牌竖栏；目录/安装中页顶部页眉横图；卸载侧复用同一组位图。
+!define MUI_WELCOMEFINISHPAGE_BITMAP "bmp\welcome.bmp"
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP "bmp\welcome.bmp"
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_BITMAP "bmp\header.bmp"
+!define MUI_UNHEADERIMAGE_BITMAP "bmp\header.bmp"
+; 页面背景与品牌蓝协调（浅灰白）。
+!define MUI_BGCOLOR "FFFFFF"
+
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Launch DeepSeek-R"
@@ -49,6 +59,10 @@ UninstallIcon "..\icons\DeepSeek-R.ico"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
+
+!insertmacro MUI_UNPAGE_WELCOME
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
 
 !insertmacro MUI_LANGUAGE "English"
 
