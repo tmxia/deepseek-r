@@ -1797,7 +1797,11 @@ private fun InlineLazyCodeBlock(
     val maxH = with(density) {
         (17.sp * CODE_INLINE_VISIBLE_LINES).toDp()
     }
-    Box(modifier.heightIn(max = maxH)) {
+    // 子懒列表必须带确定高度：外层会话流 LazyColumn 条目在无限高约束下只给 heightIn(max)
+    // 上限，桌面硬件后端首帧解析子列表 viewport 高度异常，可见行组合/绘制缺失（历史长代码块
+    // 冷启动整列空白）。useLazyCode 分支代码必超 50 行，实际本就被压到 maxH，固定高度与
+    // heightIn 视觉等价，内层滚动与预览口径不变。
+    Box(modifier.height(maxH)) {
         LazyColumn(Modifier.fillMaxWidth()) {
             items(lineAnnot.size) { i ->
                 val row = lineAnnot[i]
