@@ -123,4 +123,14 @@ tasks.register<Exec>("packageReleaseAppImage") {
         errorOutput = FileOutputStream(jpackageLog, true)
         commandLine(cmd)
     }
+
+    doLast {
+        // 运行时无用产物剔除：ct.sym 为编译期符号表，jdwp 为 JDWP 调试代理；release 运行不加载。
+        val junk = setOf(
+            "ct.sym", "libjdwp.so", "jdwp.dll", "jdwp.dylib", "jdk.jdwp.agent",
+        )
+        destDir.walkTopDown().filter { junk.contains(it.name) }.forEach {
+            if (it.isDirectory) it.deleteRecursively() else it.delete()
+        }
+    }
 }
