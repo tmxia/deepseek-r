@@ -80,3 +80,50 @@ export function loadThinking(): boolean {
 export function saveThinking(v: boolean): void {
   localStorage.setItem(THINKING_KEY, v ? '1' : '0')
 }
+
+// ---------- 会话全量备份 / 恢复 ----------
+
+const SESSION_BACKUP_VERSION = 1
+
+export function backupSessions(): string {
+  return JSON.stringify({
+    format_version: SESSION_BACKUP_VERSION,
+    sessions: loadSessions(),
+  })
+}
+
+export interface SessionRestoreResult {
+  added: number
+  merged: number
+}
+
+/** 合并恢复会话：同 id 覆盖更新，其余追加；本地独有保留。解析失败返回全零。 */
+export function restoreSessions(raw: string | null): SessionRestoreResult {
+  const empty: SessionRestoreResult = { added: 0, merged: 0 }
+  if (!raw || !raw.trim()) return empty
+  let obj: Record<string, unknown>
+  try {
+    obj = JSON.parse(raw.trim())
+  } catch {
+    return empty
+  }
+  const incoming = Array.isArray(obj.sessions) ? (obj.sessions as Session[]) : Array.isArray(obj) ? (obj as Session[]) : null
+  if (!incoming) return empty
+  const existing = loadSessions()
+  const existingIds = new Set(existing.map((s) => s.id))
+  const next = [...existing]
+  let added = 0
+  let merged = 0
+  for (const inc of incoming) {
+    if (existingIds.has(inc.id)) {
+      const idx = next.findIndex((s) => s.id === inc.id)
+      if (idx >= 0) next[idx] = inc
+      merged++
+    } else {
+      next.push(inc)
+      added++
+    }
+  }
+  saveSessions(next)
+  return { added, merged }
+}

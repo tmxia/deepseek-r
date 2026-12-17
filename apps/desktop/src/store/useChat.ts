@@ -1,6 +1,8 @@
 // 聊天状态与流式链路：会话持久化、发送/重生成/停止、事件归约、反馈。
 import { useCallback, useRef, useState } from 'react'
 import type { AssistantMsg, FileAttachment, Message, Session, UserMsg } from '../models/types'
+import { resolveRole } from '../models/profile'
+import { buildMemoryPrompt, loadMemories, loadMemoryEnabled, loadRoles, recallMemory } from './profileStore'
 import { buildCreateMessageRequest } from '../api/protocol'
 import { ApiError, streamMessage, uploadFile } from '../api/client'
 import { API_ORIGIN } from '../api/config'
@@ -69,6 +71,14 @@ export function useChat() {
     next.forEach(upsertSession)
   }, [])
 
+  /** 组装本轮系统提示附加片段：角色指令 + 长期记忆召回。 */
+  const composeExtras = useCallback((roleId: string | null, query: string) => {
+    const roles = loadRoles()
+    const role = resolveRole(roleId, roles)
+    const memories = loadMemoryEnabled() ? recallMemory(loadMemories(), query, roleId) : []
+    return { roleDirective: role.directive, memoryPrompt: buildMemoryPrompt(memories) }
+  }, [])
+
   const newSession = useCallback(() => {
     setActiveId(null)
   }, [])
@@ -129,7 +139,13 @@ export function useChat() {
 
   /** 执行一轮流式：在 base 会话末尾追加占位助手并归约事件。 */
   const runStream = useCallback(
-    async (base: Session, history: Message[], question: UserMsg, useThinking: boolean) => {
+    async (
+      base: Session,
+      history: Message[],
+      question: UserMsg,
+      useThinking: boolean,
+      extras?: { roleDirective?: string; memoryPrompt?: string },
+    ) => {
       const apiKey = loadApiKey()
       if (!apiKey) return
       const origin = loadOrigin() || API_ORIGIN
@@ -141,7 +157,11 @@ export function useChat() {
       setStreaming(true)
       indexMapRef.current = new Map()
 
-      const body = buildCreateMessageRequest(history, question, { thinking: useThinking })
+      const body = buildCreateMessageRequest(history, question, {
+        thinking: useThinking,
+        roleDirective: extras?.roleDirective,
+        memoryPrompt: extras?.memoryPrompt,
+      })
       const controller = new AbortController()
       abortRef.current = controller
 
@@ -231,9 +251,10 @@ export function useChat() {
       }
       setInput('')
       setAttachments([])
-      await runStream(base, history, userMsg, thinking)
+      const extras = composeExtras(active?.roleId ?? null, content)
+      await runStream(base, history, userMsg, thinking, extras)
     },
-    [active, streaming, uploading, attachments, thinking, runStream],
+    [active, streaming, uploading, attachments, thinking, runStream, composeExtras],
   )
 
   const regenerate = useCallback(async () => {
@@ -254,8 +275,9 @@ export function useChat() {
       messages: active.messages.slice(0, lastUserIdx + 1),
       updatedAt: now(),
     }
-    await runStream(base, history, question, thinking)
-  }, [active, streaming, thinking, runStream])
+    const extras = composeExtras(active.roleId, question.content)
+    await runStream(base, history, question, thinking, extras)
+  }, [active, streaming, thinking, runStream, composeExtras])
 
   const setReaction = useCallback(
     (messageId: string, reaction: string | null) => {

@@ -1,5 +1,6 @@
 import type { Message, ReplyBlock } from '../models/types'
-import { FALLBACK_MAX_TOKENS, MODEL, SYSTEM_PROMPT } from './config'
+import { MODEL, SYSTEM_PROMPT } from './config'
+import { computeDynamicMaxTokens, estimateRequestInputTokens } from './tokens'
 
 type AssistantMsg = Extract<Message, { role: 'assistant' }>
 type UserMsg = Extract<Message, { role: 'user' }>
@@ -57,24 +58,31 @@ export function buildMessages(history: Message[], question: UserMsg): unknown[] 
 
 export interface CreateRequestOptions {
   thinking: boolean
+  search?: boolean
+  roleDirective?: string
+  memoryPrompt?: string
 }
 
-/** 构造 /anthropic/v1/messages 请求体。动态 token 估算、上下文摘要、搜索工具、续传 prefix 后续迁。 */
+/** 构造 /anthropic/v1/messages 请求体。上下文摘要、续传 prefix 后续迁。 */
 export function buildCreateMessageRequest(
   history: Message[],
   question: UserMsg,
   opts: CreateRequestOptions,
 ): Record<string, unknown> {
+  const tools: Record<string, string>[] = [{ type: 'deepseek_read_url', name: 'deepseek_read_url' }]
+  if (opts.search) tools.push({ type: 'deepseek_web_search', name: 'deepseek_web_search' })
+  const maxTokens = computeDynamicMaxTokens(estimateRequestInputTokens(history, question))
+  const systemParts = [SYSTEM_PROMPT, opts.roleDirective, opts.memoryPrompt].filter((p) => p && p.trim())
   return {
     model: MODEL,
-    max_tokens: FALLBACK_MAX_TOKENS,
+    max_tokens: maxTokens,
     system: [
-      { type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: systemParts.join('\n'), cache_control: { type: 'ephemeral' } },
     ],
     messages: buildMessages(history, question),
     thinking: { type: opts.thinking ? 'enabled' : 'disabled' },
     safety_check: { level: 'low' },
-    tools: [{ type: 'deepseek_read_url', name: 'deepseek_read_url' }],
+    tools,
     stream: true,
   }
 }

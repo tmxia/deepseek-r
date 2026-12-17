@@ -1,13 +1,18 @@
-import { useState } from 'react'
+import { useRef, useState, type ChangeEvent } from 'react'
 import { fetchBalance, verifyApiKey, type AccountBalance } from '../api/client'
 import { API_ORIGIN } from '../api/config'
-import {
-  loadApiKey,
-  loadOrigin,
-  saveApiKey,
-  saveOrigin,
-  type ThemeMode,
-} from '../store/sessionStore'
+import { backupSessions, restoreSessions, loadApiKey, loadOrigin, saveApiKey, saveOrigin, type ThemeMode } from '../store/sessionStore'
+import { backupProfile, restoreProfile } from '../store/profileStore'
+
+function downloadJson(filename: string, text: string): void {
+  const blob = new Blob([text], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}
 interface SettingsPanelProps {
   theme: ThemeMode
   onThemeChange: (v: ThemeMode) => void
@@ -24,9 +29,31 @@ export function SettingsPanel({ theme, onThemeChange, onClose, onApiKeySaved }: 
   const [balance, setBalance] = useState<AccountBalance | null>(null)
   const [balanceBusy, setBalanceBusy] = useState(false)
   const [balanceError, setBalanceError] = useState('')
+  const fileRef = useRef<HTMLInputElement>(null)
+  const pendingImport = useRef<'sessions' | 'profile'>('sessions')
 
   const currencySymbol = (c: string | null): string =>
     c === 'CNY' ? '¥' : c === 'USD' ? '$' : ''
+
+  const triggerImport = (kind: 'sessions' | 'profile') => {
+    pendingImport.current = kind
+    fileRef.current?.click()
+  }
+
+  const onImportFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    const raw = await file.text()
+    if (pendingImport.current === 'sessions') {
+      const r = restoreSessions(raw)
+      setSaved(`会话恢复：新增 ${r.added}，合并 ${r.merged}`)
+    } else {
+      const r = restoreProfile(raw)
+      setSaved(`资料恢复：角色 +${r.rolesAdded}/合并 ${r.rolesMerged}，记忆 +${r.memoryAdded}/合并 ${r.memoryMerged}`)
+    }
+    window.setTimeout(() => window.location.reload(), 600)
+  }
 
   const queryBalance = async () => {
     const key = apiKey.trim()
@@ -143,6 +170,27 @@ export function SettingsPanel({ theme, onThemeChange, onClose, onApiKeySaved }: 
               </button>
             ))}
           </div>
+        </div>
+
+        <div className="settings-group">
+          <label className="settings-label">数据备份与恢复</label>
+          <div className="settings-row">
+            <button className="action-btn" onClick={() => downloadJson('deepseek-r-sessions.json', backupSessions())}>
+              导出会话
+            </button>
+            <button className="action-btn" onClick={() => triggerImport('sessions')}>
+              导入会话
+            </button>
+          </div>
+          <div className="settings-row">
+            <button className="action-btn" onClick={() => downloadJson('deepseek-r-profile.json', backupProfile())}>
+              导出角色/记忆
+            </button>
+            <button className="action-btn" onClick={() => triggerImport('profile')}>
+              导入角色/记忆
+            </button>
+          </div>
+          <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={onImportFile} />
         </div>
 
         {error && <div className="error-text">{error}</div>}

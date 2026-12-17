@@ -9,6 +9,3 @@ export const SYSTEM_PROMPT =
   '涉及代码时用 Markdown 代码块呈现，不编造未提供的信息。需要做数据对比或趋势图时，' +
   '用 mermaid xychart-beta 代码块：x-axis 写分类标签列表，y-axis 写单位与数值范围，' +
   'bar 或 line 写对应数值序列；不要用文字字符拼条形图。'
-
-// 兜底输出上限；动态 token 估算、上下文摘要、续传 prefix 链路后续迁。
-export const FALLBACK_MAX_TOKENS = 4096

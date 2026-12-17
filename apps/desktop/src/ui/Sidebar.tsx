@@ -1,4 +1,5 @@
 import type { SessionSummary } from '../models/types'
+import { groupSessions } from '../store/grouping'
 
 interface SidebarProps {
   summaries: SessionSummary[]
@@ -18,6 +19,7 @@ function formatTime(ts: number): string {
 }
 
 export function Sidebar({ summaries, activeId, onNew, onSelect, onRemove }: SidebarProps) {
+  const groups = groupSessions(summaries, Date.now())
   return (
     <aside className="sidebar">
       <div className="sidebar-header">
@@ -26,31 +28,36 @@ export function Sidebar({ summaries, activeId, onNew, onSelect, onRemove }: Side
         </button>
       </div>
       <div className="sidebar-list">
-        {summaries.map((s) => (
-          <div
-            key={s.id}
-            className={`sidebar-item${s.id === activeId ? ' active' : ''}`}
-            onClick={() => onSelect(s.id)}
-            onContextMenu={(e) => {
-              e.preventDefault()
-              onRemove(s.id)
-            }}
-            title="右键删除会话"
-          >
-            <div className="sidebar-item-main">
-              <div className="sidebar-item-title">{s.title || '新对话'}</div>
-              <div className="sidebar-item-time">{formatTime(s.updatedAt)}</div>
-            </div>
-            <button
-              className="sidebar-item-del"
-              title="删除会话"
-              onClick={(e) => {
-                e.stopPropagation()
-                onRemove(s.id)
-              }}
-            >
-              ×
-            </button>
+        {groups.map((g) => (
+          <div key={g.label}>
+            <div className="sidebar-group-label">{g.label}</div>
+            {g.items.map((s) => (
+              <div
+                key={s.id}
+                className={`sidebar-item${s.id === activeId ? ' active' : ''}`}
+                onClick={() => onSelect(s.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  onRemove(s.id)
+                }}
+                title="右键删除会话"
+              >
+                <div className="sidebar-item-main">
+                  <div className="sidebar-item-title">{s.title || '新对话'}</div>
+                  <div className="sidebar-item-time">{formatTime(s.updatedAt)}</div>
+                </div>
+                <button
+                  className="sidebar-item-del"
+                  title="删除会话"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onRemove(s.id)
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
           </div>
         ))}
         {summaries.length === 0 && <div className="sidebar-item-time">暂无会话</div>}

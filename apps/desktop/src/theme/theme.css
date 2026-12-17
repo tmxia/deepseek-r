@@ -136,6 +136,11 @@ button {
   color: var(--text-2);
   margin-top: 2px;
 }
+.sidebar-group-label {
+  font-size: 11px;
+  color: var(--text-2);
+  padding: 10px 10px 4px;
+}
 
 .main {
   flex: 1;
