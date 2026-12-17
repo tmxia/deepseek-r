@@ -31,6 +31,7 @@ jobs:
         working-directory: apps/desktop
     steps:
       - name: Purge old Desktop Web Release workflow runs
+        working-directory: ${{ github.workspace }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
