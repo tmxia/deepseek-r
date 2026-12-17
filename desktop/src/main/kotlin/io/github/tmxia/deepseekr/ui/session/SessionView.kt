@@ -11,7 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import io.github.tmxia.deepseekr.ui.onSecondaryClick
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -1303,12 +1303,10 @@ fun UserBubble(
                     Modifier.align(Alignment.TopEnd)
                         .clip(bubbleShape)
                         .background(c.bubble)
-                        // 长按检测器挂在整张卡片本体：文字内边距、底部胶囊行等背景空白处长按也能
-                        // 唤起菜单，不再只有按到文字笔画才有效。仅注册长按，不注册 tap；折叠/胶囊
-                        // 按钮作为子节点 clickable 优先消费点击，与之互不竞争。
-                        .pointerInput(msg.id) {
-                            detectTapGestures(onLongPress = { openMenu() })
-                        },
+                // 右键唤起菜单挂在整张卡片本体：文字内边距、底部胶囊行等背景空白处右键也能
+                // 弹出菜单，不再只有点到文字笔画才有效。桌面无长按手势，替代安卓 onLongPress；
+                // 折叠/胶囊按钮作为子节点 clickable 优先消费左键点击，互不竞争。
+                .onSecondaryClick { openMenu() },
                 ) {
                     Box(
                         Modifier
@@ -1480,8 +1478,8 @@ private fun MessageFileView(
                             onDownload = {},
                         )
                     )
-                },
-                onLongClick = onLongClick)) {
+                })
+            .onSecondaryClick { onLongClick() }) {
             file.localPath?.let { io.github.tmxia.deepseekr.ui.input.orientedThumbFor(it, 320) }
                 ?.let { Image(it, file.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             if (uploading) {
@@ -1511,8 +1509,8 @@ private fun MessageFileView(
             .combinedClickable(
                 indication = null,
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                onClick = { if (uploadError != null) chatStore.retryUpload(sessionId, uploadError.id) },
-                onLongClick = onLongClick)
+                onClick = { if (uploadError != null) chatStore.retryUpload(sessionId, uploadError.id) })
+            .onSecondaryClick { onLongClick() }
             .padding(start = 14.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(28.dp).padding(end = 0.dp), contentAlignment = Alignment.Center) {
@@ -1653,16 +1651,12 @@ fun AssistantView(
                 if (hasFinishedReply) {
                     Modifier
                         .onPlaced { coordsRef.coords = it }
-                        // 只挂长按检测器弹菜单：父级不注册 tap 检测器，避免与思考块标题/内容行
-                        // 内层 clickable 竞争吞掉点击（对齐 Web：内容区仅响应长按 contextmenu）。
-                        .pointerInput(msg.id) {
-                            detectTapGestures(
-                                onLongPress = {
-                                    val rect = coordsRef.coords?.takeIf { it.isAttached }?.boundsInWindow()
-                                        ?: androidx.compose.ui.geometry.Rect.Zero
-                                    onOpenMenu(msg, rect)
-                                },
-                            )
+                        // 只挂右键检测器弹菜单：父级不注册 tap 检测器，避免与思考块标题/内容行
+                        // 内层 clickable 竞争吞掉点击（桌面右键替代安卓长按 contextmenu）。
+                        .onSecondaryClick {
+                            val rect = coordsRef.coords?.takeIf { it.isAttached }?.boundsInWindow()
+                                ?: androidx.compose.ui.geometry.Rect.Zero
+                            onOpenMenu(msg, rect)
                         }
                 } else Modifier,
             ),

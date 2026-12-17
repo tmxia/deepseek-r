@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import io.github.tmxia.deepseekr.theme.dsPainterResource as painterResource
+import io.github.tmxia.deepseekr.ui.onSecondaryClick
 import io.github.tmxia.deepseekr.ui.handCursor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -349,8 +350,8 @@ fun Sider(
                                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                                 indication = null,
                                 onClick = {},
-                                onLongClick = { if (isPinnedGroup) reorderMode = !reorderMode },
-                            ),
+                            )
+                            .onSecondaryClick { if (isPinnedGroup) reorderMode = !reorderMode },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -367,7 +368,6 @@ fun Sider(
                                     onClick = {
                                         selectionMode = true; selected = emptySet(); reorderMode = false
                                     },
-                                    onLongClick = {},
                                 ),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -894,7 +894,8 @@ private fun SiderRow(s: SessionSummary, active: Boolean, selectionMode: Boolean,
                     }
             )
             .handCursor()
-            .combinedClickable(pressSrc, null, onClick = onClick, onLongClick = onLongClick)
+            .combinedClickable(pressSrc, null, onClick = onClick)
+            .onSecondaryClick(onLongClick)
             .padding(start = 20.62.dp, end = 20.62.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

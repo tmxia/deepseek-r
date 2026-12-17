@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import io.github.tmxia.deepseekr.ui.backdropBlur
 import io.github.tmxia.deepseekr.ui.excludeFromDrawerGesture
 import io.github.tmxia.deepseekr.ui.handCursor
+import io.github.tmxia.deepseekr.ui.onSecondaryClick
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
@@ -794,7 +795,8 @@ private fun SettingsRow(
         .clip(RoundedCornerShape(12.dp))
         .background(if (pressed && enabled) DsTheme.pressTint(pressed, c.interactiveBgHover) else Color.Transparent)
         .handCursor()
-        .combinedClickable(src, null, enabled = enabled, onClick = onClick, onLongClick = onLongClick)
+        .combinedClickable(src, null, enabled = enabled, onClick = onClick)
+        .onSecondaryClick { onLongClick?.invoke() }
         .padding(start = 16.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) {

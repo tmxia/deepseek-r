@@ -594,7 +594,6 @@ fun DraftAttachmentsRow(
                                 indication = null,
                                 interactionSource = remember { MutableInteractionSource() },
                                 onClick = { onPreview(item) },
-                                onLongClick = { onPreview(item) },
                             ),
                     ) {
                         if (item.isImage) {
