@@ -59,7 +59,7 @@ export interface CreateRequestOptions {
   thinking: boolean
 }
 
-/** 构造 /anthropic/v1/messages 请求体。动态 token 估算、附件、摘要、搜索工具后续迁。 */
+/** 构造 /anthropic/v1/messages 请求体。动态 token 估算、上下文摘要、搜索工具、续传 prefix 后续迁。 */
 export function buildCreateMessageRequest(
   history: Message[],
   question: UserMsg,
