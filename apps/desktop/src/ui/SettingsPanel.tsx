@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { verifyApiKey } from '../api/client'
+import { fetchBalance, verifyApiKey, type AccountBalance } from '../api/client'
 import { API_ORIGIN } from '../api/config'
 import {
   loadApiKey,
@@ -21,6 +21,27 @@ export function SettingsPanel({ theme, onThemeChange, onClose, onApiKeySaved }: 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState('')
+  const [balance, setBalance] = useState<AccountBalance | null>(null)
+  const [balanceBusy, setBalanceBusy] = useState(false)
+  const [balanceError, setBalanceError] = useState('')
+
+  const currencySymbol = (c: string | null): string =>
+    c === 'CNY' ? '¥' : c === 'USD' ? '$' : ''
+
+  const queryBalance = async () => {
+    const key = apiKey.trim()
+    if (!key || balanceBusy) return
+    setBalanceBusy(true)
+    setBalanceError('')
+    setBalance(null)
+    try {
+      setBalance(await fetchBalance(key, origin))
+    } catch (e) {
+      setBalanceError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBalanceBusy(false)
+    }
+  }
 
   const saveKey = async () => {
     const key = apiKey.trim()
@@ -87,6 +108,26 @@ export function SettingsPanel({ theme, onThemeChange, onClose, onApiKeySaved }: 
               保存地址
             </button>
           </div>
+        </div>
+
+        <div className="settings-group">
+          <label className="settings-label">账户余额</label>
+          <div className="settings-row">
+            <button className="action-btn" onClick={() => void queryBalance()} disabled={balanceBusy}>
+              {balanceBusy ? '查询中…' : '查询余额'}
+            </button>
+          </div>
+          {balance && (
+            <div className="balance-box">
+              <div>
+                可用总额 <strong>{currencySymbol(balance.currency)}{balance.totalBalance}</strong>
+              </div>
+              <div className="balance-sub">
+                赠送 {balance.currency ?? ''} {balance.grantedBalance} · 充值 {balance.toppedUpBalance}
+              </div>
+            </div>
+          )}
+          {balanceError && <div className="error-text">{balanceError}</div>}
         </div>
 
         <div className="settings-group">

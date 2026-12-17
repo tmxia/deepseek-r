@@ -170,6 +170,51 @@ export async function streamMessage(
 
 const FILES_BETA = 'files-api-2025-04-14'
 
+export interface AccountBalance {
+  isAvailable: boolean
+  currency: string | null
+  totalBalance: string
+  grantedBalance: string
+  toppedUpBalance: string
+}
+
+function asAmount(v: string | null | undefined): string {
+  return v && v.trim() ? v.trim() : '0.00'
+}
+
+/** 查询账户余额：GET /user/balance，Bearer 鉴权。 */
+export async function fetchBalance(apiKey: string, origin: string): Promise<AccountBalance> {
+  let resp: Response
+  try {
+    resp = await fetch(`${origin}/user/balance`, {
+      headers: { Authorization: `Bearer ${apiKey}`, ...LEGACY_HEADERS },
+    })
+  } catch (e) {
+    throw new ApiError('network', e instanceof Error ? e.message : String(e))
+  }
+  if (!resp.ok) {
+    const body = await resp.text().catch(() => '')
+    const { message, code } = readErrorDetail(body, resp.statusText)
+    throw new ApiError('http', message, resp.status, code)
+  }
+  const root = (await resp.json().catch(() => null)) as Record<string, unknown> | null
+  const infos = Array.isArray(root?.balance_infos) ? (root!.balance_infos as Record<string, unknown>[]) : []
+  const info = infos[0] ?? (root ?? {})
+  const text = (k: string): string | null => {
+    const v = info[k]
+    return typeof v === 'string' && v.trim() ? v : null
+  }
+  const availEl = root?.is_available
+  const isAvailable = availEl == null || availEl === 'null' || availEl !== false
+  return {
+    isAvailable,
+    currency: text('currency'),
+    totalBalance: asAmount(text('total_balance')),
+    grantedBalance: asAmount(text('granted_balance')),
+    toppedUpBalance: asAmount(text('topped_up_balance')),
+  }
+}
+
 /** 上传附件：multipart/form-data，返回服务端 file_id。 */
 export async function uploadFile(
   apiKey: string,

@@ -679,6 +679,22 @@ button {
   color: #188038;
 }
 
+.balance-box {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--code-bg);
+  font-size: 13px;
+}
+.balance-box strong {
+  font-size: 15px;
+}
+.balance-sub {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
 /* ---------- 暗色代码高亮 ---------- */
 [data-theme='dark'] .hljs {
   color: #e6e6e6;
