@@ -490,21 +490,30 @@ fun SessionView(
                     }.getOrDefault("session=$curSessionId")
                 }
             }
-            // 历史会话不显示取证：即时与延迟两拍记录可见条数、列表实际挂载条目数、遮罩揭罩状态。
-            // 用于区分三类根因：visible=0（数据链空）、total=0（条目未组合）、total>0 且 mask=false（遮罩未揭）。
+            // 历史会话不显示取证：进入后逐帧 + 延迟多拍记录可见条数、挂载条目数、遮罩揭罩状态、
+            // 视口首项下标/偏移与可见条目几何。用于区分：visible=0（数据链空）、total=0（条目未组合）、
+            // 首帧定位落空（idx/off 错位、items 空/错位）、条目测量正常却像素未上屏（几何正常而整列白）。
             LaunchedEffect(curSessionId, visible.size) {
                 if (curSessionId.isEmpty()) return@LaunchedEffect
-                DebugLog.persist("session-view", "session=$curSessionId visible=${visible.size} shown=${shown.size}")
-                kotlinx.coroutines.delay(600)
-                val info = listState.layoutInfo
-                val total = info.totalItemsCount
-                // 可见条目实测高度/偏移：条目 size=0 指向测量被压成 0 高；size 正常却整列空白则指向绘制/图层层。
-                val items = info.visibleItemsInfo.joinToString(",") { "${it.index}:h${it.size}@y${it.offset}" }
-                val vp = info.viewportSize
-                DebugLog.persist(
-                    "session-view",
-                    "late session=$curSessionId visible=${visible.size} total=$total mask=$bottomPositioned vp=${vp.width}x${vp.height} items=[$items]",
-                )
+                fun snap(tag: String) {
+                    val info = listState.layoutInfo
+                    val total = info.totalItemsCount
+                    val items = info.visibleItemsInfo.joinToString(",") { "${it.index}:h${it.size}@y${it.offset}" }
+                    val vp = info.viewportSize
+                    DebugLog.persist(
+                        "session-view",
+                        "snap=$tag session=$curSessionId visible=${visible.size} shown=${shown.size} total=$total " +
+                            "mask=$bottomPositioned idx=${listState.firstVisibleItemIndex} " +
+                            "off=${listState.firstVisibleItemScrollOffset} nearBottom=$nearBottom " +
+                            "vp=${vp.width}x${vp.height} items=[$items]",
+                    )
+                }
+                snap("init")
+                repeat(2) { withFrameNanos { }; snap("frame${it + 2}") }
+                kotlinx.coroutines.delay(300)
+                snap("t300")
+                kotlinx.coroutines.delay(300)
+                snap("late")
             }
             val onUserMenu = remember {
                 { m: Message.User, r: androidx.compose.ui.geometry.Rect -> bubbleMenu = m to r }
