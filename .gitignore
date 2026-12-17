@@ -40,11 +40,3 @@ google-services.json
 *.hprof
 tools/__pycache__/
 tools/device/__pycache__/
-
-# Node / Electron desktop web app
-node_modules/
-apps/desktop/dist/
-apps/desktop/release/
-apps/desktop/electron-builder-out/
-# 例外：Electron 打包图标资源需入库
-!apps/desktop/build/
