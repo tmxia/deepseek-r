@@ -202,7 +202,12 @@ export function buildMemoryPrompt(items: MemoryItem[]): string {
   return '【长期记忆】以下是需要长期记住的用户偏好与事实，回答时保持一致：\n' + lines.join('\n')
 }
 
-// ---------- 合并备份 / 恢复 ----------
+/** 统计绑定到指定角色的记忆条目数；通用条目（roleIds 为空）不计入。 */
+export function countBoundToRole(roleId: string): number {
+  return loadMemories().filter((m) => m.roleIds.includes(roleId)).length
+}
+
+/** 合并备份 / 恢复 ---------- */
 
 export interface ProfileBackupResult {
   rolesAdded: number

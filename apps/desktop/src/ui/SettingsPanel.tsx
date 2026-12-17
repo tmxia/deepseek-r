@@ -4,6 +4,7 @@ import { API_ORIGIN, APP_VERSION } from '../api/config'
 import { checkLatestRelease, type UpdateResult } from '../api/updater'
 import { backupSessions, restoreSessions, loadApiKey, loadOrigin, saveApiKey, saveOrigin, type ThemeMode } from '../store/sessionStore'
 import { backupProfile, restoreProfile } from '../store/profileStore'
+import { ProfileManager } from './ProfileManager'
 
 function downloadJson(filename: string, text: string): void {
   const blob = new Blob([text], { type: 'application/json' })
@@ -206,6 +207,8 @@ export function SettingsPanel({ theme, onThemeChange, onClose, onApiKeySaved }: 
           )}
           {update && update.upToDate && <div className="balance-sub">已是最新版本</div>}
         </div>
+
+        <ProfileManager />
 
         <div className="settings-group">
           <label className="settings-label">数据备份与恢复</label>
