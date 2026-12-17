@@ -284,6 +284,8 @@ object Strings {
             "settingsThemeDark" -> pick("深色", "Dark")
             "settingsAutoFold" -> pick("思考内容自动折叠", "Collapse thinking automatically")
             "settingsAutoFoldCaption" -> pick("开启后，思考结束后将自动折叠思考内容", "Collapse thinking once an answer is ready.")
+            "historyTreeTitle" -> pick("会话历史节点树", "Conversation history tree")
+            "historyTreeCaption" -> pick("开启后展示提问与回复的分支导航，点击节点定位到对应消息", "Show a branch navigator of questions and replies; tap a node to locate its message.")
             "settingsDefaultRole" -> pick("默认角色", "Default role")
             "roleManage" -> pick("角色", "Roles")
             "roleBuiltinSection" -> pick("内置角色", "Built-in")

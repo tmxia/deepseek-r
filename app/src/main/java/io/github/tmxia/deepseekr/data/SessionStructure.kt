@@ -26,6 +26,60 @@ fun visibleMessages(session: Session): List<Message> {
     return ids.mapNotNull { byId[it] }
 }
 
+/**
+ * 会话历史分支树节点：提问节点下挂其全部回复版本（含未选中的历史分支）。
+ * [ReplyNode.isSelected] 标记该回复是否在当前可见链路上；[branchIndex]/[branchTotal] 用于多版本序号展示。
+ */
+sealed interface HistoryTreeNode {
+    val id: String
+    val createdAt: Long
+
+    data class QuestionNode(
+        val msg: Message.User,
+        val replies: List<HistoryTreeNode.ReplyNode>,
+    ) : HistoryTreeNode {
+        override val id: String get() = msg.id
+        override val createdAt: Long get() = msg.createdAt
+    }
+
+    data class ReplyNode(
+        val msg: Message.Assistant,
+        val isSelected: Boolean,
+        val branchIndex: Int,
+        val branchTotal: Int,
+    ) : HistoryTreeNode {
+        override val id: String get() = msg.id
+        override val createdAt: Long get() = msg.createdAt
+    }
+}
+
+/**
+ * 由全量消息构建分支树：以用户提问为节点，其下挂 parentId 指向该提问的全部助手回复版本。
+ * 未选中分支也纳入树，便于在导航面板里查看并切换到历史版本。
+ */
+fun buildHistoryTree(session: Session): List<HistoryTreeNode.QuestionNode> {
+    val messages = session.messages
+    if (messages.isEmpty()) return emptyList()
+    val selectedIds = visibleMessageIds(session).toHashSet()
+    val repliesByParent = messages.filterIsInstance<Message.Assistant>()
+        .groupBy { it.parentId }
+    val questions = messages.filterIsInstance<Message.User>()
+    return questions.map { user ->
+        val branchList = repliesByParent[user.id].orEmpty()
+        val total = branchList.size
+        val replies = branchList
+            .mapIndexed { index, reply ->
+                HistoryTreeNode.ReplyNode(
+                    msg = reply,
+                    isSelected = reply.id in selectedIds,
+                    branchIndex = index + 1,
+                    branchTotal = total,
+                )
+            }
+        HistoryTreeNode.QuestionNode(msg = user, replies = replies)
+    }
+}
+
 fun orphanAttachmentPaths(
     removed: Session?,
     removedDrafts: List<DraftAttachment>,

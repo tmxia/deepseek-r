@@ -1509,6 +1509,7 @@ private fun AgreementsPage(c: io.github.tmxia.deepseekr.theme.DsColors, card: Co
 @Composable
 private fun PersonalizationPage(c: io.github.tmxia.deepseekr.theme.DsColors, card: Color, muted: Color, settings: SettingsStore, onPopup: (String) -> Unit) {
     val foldThinking by settings.foldThinking.collectAsStateWithLifecycle()
+    val historyTree by settings.historyTree.collectAsStateWithLifecycle()
     val safetyLevel by settings.safetyLevel.collectAsStateWithLifecycle()
     fun safetyLabel(level: String): String =
         Strings.get(if (level == "high") "safetyLevelHigh" else "safetyLevelLow")
@@ -1522,6 +1523,17 @@ private fun PersonalizationPage(c: io.github.tmxia.deepseekr.theme.DsColors, car
         }
     }
     Text(Strings.get("settingsAutoFoldCaption"), fontSize = 13.sp, lineHeight = 19.sp, color = muted,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp))
+
+    SettingsGroup(null, card, muted, topGap = 8.dp) {
+        Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+            .padding(start = 16.dp, end = 15.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(Strings.get("historyTreeTitle"), fontSize = 16.sp, color = c.labelPrimary, modifier = Modifier.weight(1f))
+            RefSwitch(historyTree) { settings.setHistoryTree(it) }
+        }
+    }
+    Text(Strings.get("historyTreeCaption"), fontSize = 13.sp, lineHeight = 19.sp, color = muted,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp))
 
     SettingsGroup(null, card, muted, topGap = 8.dp) {

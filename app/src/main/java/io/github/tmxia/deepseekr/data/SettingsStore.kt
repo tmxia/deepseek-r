@@ -84,6 +84,10 @@ class SettingsStore() {
     private val _foldThinking = MutableStateFlow(kv.getBoolean("fold-thinking", true))
     val foldThinking: StateFlow<Boolean> = _foldThinking
 
+    // 会话历史节点树（分支导航面板）。移动端默认关闭，桌面端默认开启；两端在各自 SettingsStore 内取不同默认值。
+    private val _historyTree = MutableStateFlow(kv.getBoolean("history-tree", false))
+    val historyTree: StateFlow<Boolean> = _historyTree
+
     private val _pinnedSessions = MutableStateFlow(readStringList("pinned-sessions"))
     val pinnedSessions: StateFlow<List<String>> = _pinnedSessions
 
@@ -225,6 +229,11 @@ class SettingsStore() {
     fun setFoldThinking(value: Boolean) {
         kv.putBoolean("fold-thinking", value)
         _foldThinking.value = value
+    }
+
+    fun setHistoryTree(value: Boolean) {
+        kv.putBoolean("history-tree", value)
+        _historyTree.value = value
     }
 
     fun setTtsVoice(value: String) {

@@ -240,7 +240,7 @@ fun SessionView(
     val rootCtx = LocalContext.current
     val autoRead by settings.autoRead.collectAsStateWithLifecycle()
     val foldThinking by settings.foldThinking.collectAsStateWithLifecycle()
-
+    val historyTree by settings.historyTree.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize().background(c.bgBase).statusBarsPadding()) {
     
@@ -395,6 +395,24 @@ fun SessionView(
             )
         } else {
             val scope = rememberCoroutineScope()
+            // 历史树节点跳转：按消息 id 在可见链中定位，落在未加载段时先补载再落锚。
+            val jumpToMessage: (String) -> Unit = jump@ { targetId ->
+                val absIdx = visible.indexOfFirst { it.id == targetId }
+                if (absIdx < 0) return@jump
+                if (absIdx < windowStart) {
+                    loadedCount = maxOf(loadedCount, visible.size - absIdx)
+                }
+                scope.launch {
+                    repeat(2) { withFrameNanos { } }
+                    val curList = curShown
+                    val idx = curList.indexOfFirst { it.id == targetId }
+                    if (idx in curList.indices) {
+                        val viewportH = listState.layoutInfo.viewportSize.height
+                        val offset = if (viewportH > 0) (viewportH * 0.32f).toInt() else 0
+                        listState.scrollToItem(idx, offset)
+                    }
+                }
+            }
             val density = androidx.compose.ui.platform.LocalDensity.current
             val jumpThreshPx = with(density) { 44.8f.dp.toPx() }
             val stickyPx = with(density) { 40.dp.toPx() }
@@ -475,6 +493,8 @@ fun SessionView(
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
+            Row(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxSize()) {
             // 最新一轮判定基准只算一次，避免每个条目组合都整表扫描 visible。
             val lastUserIdx = visible.indexOfLast { it is Message.User }
             // 列表只承载 shown；条目内的一切下标都要换算回 visible 的绝对坐标
@@ -528,6 +548,11 @@ fun SessionView(
                         )
                     }
                 }
+            }
+            }
+            }
+            if (historyTree) {
+                HistoryTreePanel(session = session, onSelect = jumpToMessage, modifier = Modifier.width(200.dp))
             }
             }
             // 输入框持焦时在列表之上叠一层透明点击区：点正文任意非按钮处先失焦收键盘
