@@ -1,24 +1,27 @@
-import type { Message } from '../models/types'
+import type { Message, ReplyBlock } from '../models/types'
 import { FALLBACK_MAX_TOKENS, MODEL, SYSTEM_PROMPT } from './config'
 
 type AssistantMsg = Extract<Message, { role: 'assistant' }>
 type UserMsg = Extract<Message, { role: 'user' }>
+type TextBlock = Extract<ReplyBlock, { kind: 'text' }>
 
 /** 历史 assistant 是否可作为上下文回灌（对齐 Kotlin isUsableHistoryReply 的最小口径）。 */
 function usableHistoryReply(a: AssistantMsg): boolean {
   if (a.status !== 'DONE' && a.status !== 'STOPPED') return false
   if (a.stopReason === 'refusal') return false
-  return a.blocks.some((b) => b.kind === 'text' && b.text.trim().length > 0)
+  const texts = a.blocks.filter((b): b is TextBlock => b.kind === 'text')
+  if (texts.some((b) => b.isTemplate)) return false
+  return texts.some((b) => b.text.trim().length > 0)
 }
 
-/** assistant blocks → Anthropic 兼容 content 数组；tool 块本轮不入请求。 */
+/** 历史 assistant 回灌：只合并正文 text，thinking/tool 块不入历史（对齐旧端）。 */
 function assistantContent(a: AssistantMsg): unknown[] {
-  const content: unknown[] = []
-  for (const b of a.blocks) {
-    if (b.kind === 'thinking') content.push({ type: 'thinking', thinking: b.thinking })
-    else if (b.kind === 'text') content.push({ type: 'text', text: b.text })
-  }
-  return content
+  const texts = a.blocks
+    .filter((b): b is TextBlock => b.kind === 'text' && !b.isTemplate)
+    .map((b) => b.text)
+    .filter((t) => t.length > 0)
+  if (texts.length === 0) return []
+  return [{ type: 'text', text: texts.join('\n\n') }]
 }
 
 /** user 消息 content：有附件时为块数组（image/document file_id + text），否则为字符串。 */
