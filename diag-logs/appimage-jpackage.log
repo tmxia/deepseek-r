@@ -1,0 +1,23 @@
+jpackage command:
+C:\hostedtoolcache\windows\Java_Temurin-Hotspot_jdk\21.0.13-100000002.0\x64\bin\jpackage.exe
+  --type
+  app-image
+  --name
+  DeepSeek-R
+  --app-version
+  0.1.0
+  --vendor
+  tmxia
+  --input
+  D:\a\deepseek-r\deepseek-r\desktop\build\compose\staging-input
+  --main-jar
+  DeepSeek-R-windows-x64-0.1.0-release.jar
+  --main-class
+  io.github.tmxia.deepseekr.desktop.MainKt
+  --java-options
+  -Dfile.encoding=UTF-8
+  --dest
+  D:\a\deepseek-r\deepseek-r\desktop\build\compose\binaries\app-image
+  --icon
+  D:\a\deepseek-r\deepseek-r\desktop\icons\DeepSeek-R.ico
+
