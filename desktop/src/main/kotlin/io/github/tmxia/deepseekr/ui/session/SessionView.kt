@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.ContentScale
@@ -547,7 +548,13 @@ fun SessionView(
             // （最新轮判定、下一条上传回复、是否末条都按绝对下标算，否则补页后会错位）。
             CompositionLocalProvider(LocalFoldAnchor provides foldController) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()
-                .graphicsLayer { alpha = if (bottomPositioned) 1f else 0f },
+                // ModulateAlpha：alpha=0 的首帧不创建离屏缓冲，直接把透明度调制进条目绘制；
+                // 默认 Auto 策略在 alpha<1 时整层走 Offscreen，硬件后端（Windows skiko/D3D）
+                // 可能残留 alpha=0 的空离屏帧，揭罩后整列不重绘而表现为历史会话整屏白。
+                .graphicsLayer {
+                    alpha = if (bottomPositioned) 1f else 0f
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                },
                 contentPadding = PaddingValues(bottom = 20.5.dp)) {
                 if (windowStart > 0) {
                     item(key = "load-earlier", contentType = "loader") {
