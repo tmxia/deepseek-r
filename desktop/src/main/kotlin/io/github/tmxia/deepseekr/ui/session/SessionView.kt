@@ -547,12 +547,7 @@ fun SessionView(
             // 列表只承载 shown；条目内的一切下标都要换算回 visible 的绝对坐标
             // （最新轮判定、下一条上传回复、是否末条都按绝对下标算，否则补页后会错位）。
             CompositionLocalProvider(LocalFoldAnchor provides foldController) {
-            LazyColumn(state = listState, modifier = Modifier.fillMaxSize()
-                // 首帧定位完成前不绘制子树（等效隐藏）。不使用 graphicsLayer alpha 图层：
-                // alpha<1 会把整列推入离屏缓冲，Windows skiko/D3D 后端在揭罩（alpha 0→1）
-                // 后可能复用旧空离屏帧，揭罩后整列不重绘而表现为历史会话整屏白。drawWithContent
-                // 在主画布按定位状态决定是否 drawContent，不创建离屏图层，测量/布局/定位照常。
-                .drawWithContent { if (bottomPositioned) drawContent() },
+            LazyColumn(state = listState, modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 20.5.dp)) {
                 if (windowStart > 0) {
                     item(key = "load-earlier", contentType = "loader") {

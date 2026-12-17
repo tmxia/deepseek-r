@@ -70,14 +70,22 @@ fun main() {
     runCatching { ImageIO.scanForPlugins() }
     val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Main) }
 
+    var tBoot0 = 0L
+    var tBoot1 = 0L
+    var tBoot2 = 0L
+    var tBoot3 = 0L
     val settings = remember {
         CrashLog.install(null)
         ApiOrigin.init(null)
         ApiBase.originProvider = { ApiOrigin.get() }
         KvMigrator.migrateLegacySp(null)
+        tBoot0 = System.nanoTime()
         val store = SettingsStore()
+        tBoot1 = System.nanoTime()
         MemoryStore.init()
+        tBoot2 = System.nanoTime()
         RoleStore.init()
+        tBoot3 = System.nanoTime()
         DebugLog.enabled = store.debugMode.value
         store
     }
@@ -112,7 +120,9 @@ fun main() {
                 fun ms(n: Long) = (n / 1_000_000).toString()
                 DebugLog.persist(
                     "boot-trace",
-                    "total=${ms(t3 - t0)} settings=${ms(t1 - t0)} chatStore=${ms(t2 - t1)} firstFrame=${ms(t3 - t2)}",
+                    "total=${ms(t3 - t0)} settings=${ms(t1 - t0)} chatStore=${ms(t2 - t1)} firstFrame=${ms(t3 - t2)} " +
+                        "| preInit=${ms(tBoot0 - t0)} store=${ms(tBoot1 - tBoot0)} " +
+                        "memory=${ms(tBoot2 - tBoot1)} role=${ms(tBoot3 - tBoot2)}",
                 )
             }
         }
