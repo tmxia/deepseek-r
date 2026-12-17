@@ -32,11 +32,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.ContentScale
@@ -548,13 +548,11 @@ fun SessionView(
             // （最新轮判定、下一条上传回复、是否末条都按绝对下标算，否则补页后会错位）。
             CompositionLocalProvider(LocalFoldAnchor provides foldController) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()
-                // ModulateAlpha：alpha=0 的首帧不创建离屏缓冲，直接把透明度调制进条目绘制；
-                // 默认 Auto 策略在 alpha<1 时整层走 Offscreen，硬件后端（Windows skiko/D3D）
-                // 可能残留 alpha=0 的空离屏帧，揭罩后整列不重绘而表现为历史会话整屏白。
-                .graphicsLayer {
-                    alpha = if (bottomPositioned) 1f else 0f
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
-                },
+                // 首帧定位完成前不绘制子树（等效隐藏）。不使用 graphicsLayer alpha 图层：
+                // alpha<1 会把整列推入离屏缓冲，Windows skiko/D3D 后端在揭罩（alpha 0→1）
+                // 后可能复用旧空离屏帧，揭罩后整列不重绘而表现为历史会话整屏白。drawWithContent
+                // 在主画布按定位状态决定是否 drawContent，不创建离屏图层，测量/布局/定位照常。
+                .drawWithContent { if (bottomPositioned) drawContent() },
                 contentPadding = PaddingValues(bottom = 20.5.dp)) {
                 if (windowStart > 0) {
                     item(key = "load-earlier", contentType = "loader") {

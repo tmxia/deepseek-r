@@ -37,11 +37,18 @@ VIAddVersionKey /LANG=1033 "ProductVersion" "${APP_VERSION}"
 
 !include MUI2.nsh
 !include LogicLib.nsh
+!include nsDialogs.nsh
+!include WinMessages.nsh
 
 ; 安装器/卸载器图标：MUI2 下裸 Icon/UninstallIcon 指令不生效，会被 MUI 内置默认
 ; modern-install.ico 覆盖；必须用 MUI_ICON/MUI_UNICON define（在任何 MUI_PAGE 之前）。
 !define MUI_ICON "../icons/DeepSeek-R.ico"
 !define MUI_UNICON "../icons/DeepSeek-R.ico"
+
+; 桌面快捷方式选项：默认勾选；安装段按勾选状态决定是否写桌面快捷方式。
+Var DesktopCheckBox
+Var DesktopShortcutFlag
+Var DesktopDialog
 
 ; ---- 品牌化现代向导界面（对齐 electron-builder 现代 NSIS 观感）----
 ; 欢迎/完成页左侧品牌竖栏；目录/安装中页顶部页眉横图；卸载侧复用同一组位图。
@@ -55,10 +62,12 @@ VIAddVersionKey /LANG=1033 "ProductVersion" "${APP_VERSION}"
 
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
-!define MUI_FINISHPAGE_RUN_TEXT "Launch DeepSeek-R"
+!define MUI_FINISHPAGE_RUN_TEXT "立即启动 DeepSeek-R"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
+; 快捷方式选项页：目录选择之后、复制文件之前，勾选是否创建桌面快捷方式。
+Page custom DesktopShortcutPage DesktopShortcutLeave
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 
@@ -66,19 +75,37 @@ VIAddVersionKey /LANG=1033 "ProductVersion" "${APP_VERSION}"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 
+; 默认简体中文（首项为兜底语言），English 作为系统无匹配时的回退。
+!insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "English"
+
+Function DesktopShortcutPage
+    !insertmacro MUI_HEADER_TEXT "快捷方式" "选择是否在桌面创建快捷方式"
+    nsDialogs::Create 1018
+    Pop $DesktopDialog
+    ${NSD_CreateLabel} 120u 70u 260u 20u "安装完成后可在开始菜单中找到 ${APP_NAME}。"
+    ${NSD_CreateCheckBox} 120u 110u 260u 20u "在桌面创建快捷方式" $DesktopCheckBox
+    ${NSD_SetState} $DesktopCheckBox ${BST_CHECKED}
+    nsDialogs::Show
+FunctionEnd
+
+Function DesktopShortcutLeave
+    ${NSD_GetState} $DesktopCheckBox $DesktopShortcutFlag
+FunctionEnd
 
 Section "Main"
     SetOutPath $INSTDIR
     ; 整体拷贝 jpackage app-image（根目录启动器、app/ jar、runtime/ JBR）。
     File /r "..\build\compose\binaries\app-image\DeepSeek-R\*"
 
-    ; 开始菜单快捷方式
+    ; 开始菜单快捷方式（无条件创建）
     CreateDirectory "$SMPROGRAMS\DeepSeek-R"
     CreateShortCut "$SMPROGRAMS\DeepSeek-R\DeepSeek-R.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
 
-    ; 桌面快捷方式
-    CreateShortCut "$DESKTOP\DeepSeek-R.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
+    ; 桌面快捷方式：按选项页勾选状态创建。
+    ${If} $DesktopShortcutFlag == ${BST_CHECKED}
+        CreateShortCut "$DESKTOP\DeepSeek-R.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
+    ${EndIf}
 
     ; 卸载器
     WriteUninstaller "$INSTDIR\Uninstall.exe"
