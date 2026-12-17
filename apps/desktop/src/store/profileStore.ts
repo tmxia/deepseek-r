@@ -1,4 +1,5 @@
 // 角色与长期记忆本地持久化、召回与合并备份：对齐 Kotlin RoleStore/MemoryStore/ProfileBackup。
+// 持久化走 persist.ts 适配层：Electron 主进程文件为权威，localStorage 为缓存/兜底。
 import type { CustomRole, MemoryItem } from '../models/profile'
 import {
   MEMORY_MAX_TEXT_LENGTH,
@@ -8,33 +9,21 @@ import {
   ROLE_MAX_NAME_LENGTH,
   isKnownRoleId,
 } from '../models/profile'
+import { loadConfig, persistConfig } from './persist'
 
-const ROLES_KEY = 'dsr.customRoles'
-const MEMORIES_KEY = 'dsr.memories'
-const MEMORY_ENABLED_KEY = 'dsr.memoryEnabled'
+const ROLES_KEY = 'customRoles'
+const MEMORIES_KEY = 'memories'
+const MEMORY_ENABLED_KEY = 'memoryEnabled'
 const PROFILE_BACKUP_VERSION = 1
-
-function readJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key)
-    return raw ? (JSON.parse(raw) as T) : fallback
-  } catch {
-    return fallback
-  }
-}
-
-function writeJson(key: string, value: unknown): void {
-  localStorage.setItem(key, JSON.stringify(value))
-}
 
 // ---------- 角色 ----------
 
 export function loadRoles(): CustomRole[] {
-  return readJson<CustomRole[]>(ROLES_KEY, [])
+  return loadConfig<CustomRole[]>(ROLES_KEY, [])
 }
 
 export function saveRoles(roles: CustomRole[]): void {
-  writeJson(ROLES_KEY, roles)
+  persistConfig(ROLES_KEY, roles)
 }
 
 export function addRole(name: string, directive: string): CustomRole | null {
@@ -96,19 +85,19 @@ export function mergeRoles(existing: CustomRole[], incoming: CustomRole[], now: 
 // ---------- 记忆 ----------
 
 export function loadMemories(): MemoryItem[] {
-  return readJson<MemoryItem[]>(MEMORIES_KEY, [])
+  return loadConfig<MemoryItem[]>(MEMORIES_KEY, [])
 }
 
 export function saveMemories(items: MemoryItem[]): void {
-  writeJson(MEMORIES_KEY, items)
+  persistConfig(MEMORIES_KEY, items)
 }
 
 export function loadMemoryEnabled(): boolean {
-  return localStorage.getItem(MEMORY_ENABLED_KEY) !== '0'
+  return loadConfig<boolean>(MEMORY_ENABLED_KEY, true)
 }
 
 export function saveMemoryEnabled(enabled: boolean): void {
-  localStorage.setItem(MEMORY_ENABLED_KEY, enabled ? '1' : '0')
+  persistConfig(MEMORY_ENABLED_KEY, enabled)
 }
 
 export function addMemory(text: string, tags: string[], roleIds: string[]): MemoryItem | null {

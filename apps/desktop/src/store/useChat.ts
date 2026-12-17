@@ -1,5 +1,5 @@
 // 聊天状态与流式链路：会话持久化、发送/重生成/停止、事件归约、反馈。
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AssistantMsg, FileAttachment, Message, Session, UserMsg } from '../models/types'
 import { GENERAL_ROLE_ID, resolveRole } from '../models/profile'
 import { buildMemoryPrompt, loadMemories, loadMemoryEnabled, loadRoles, recallMemory } from './profileStore'
@@ -19,6 +19,7 @@ import {
   saveThinking,
   upsertSession,
 } from './sessionStore'
+import { bootstrapPersist, bootstrapConfig } from './persist'
 
 function now(): number {
   return Date.now()
@@ -51,6 +52,25 @@ function emptyAssistant(thinking: boolean): AssistantMsg {
 
 export function useChat() {
   const [sessions, setSessions] = useState<Session[]>(() => loadSessions())
+
+  // 启动时从 Electron 主进程目录回填会话与角色/记忆配置（磁盘权威）；浏览器/dev 下回缓存。
+  useEffect(() => {
+    let cancelled = false
+    void bootstrapPersist().then((next) => {
+      if (!cancelled) setSessions(next)
+    })
+    void bootstrapConfig('customRoles', [])
+    void bootstrapConfig('memories', [])
+    void bootstrapConfig('memoryEnabled', true)
+    void bootstrapConfig('apiKey', '')
+    void bootstrapConfig('origin', '')
+    void bootstrapConfig('theme', 'system')
+    void bootstrapConfig('thinking', true)
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const [activeId, setActiveId] = useState<string | null>(null)
   const [input, setInputState] = useState(() => loadDraft())
   const setInput = useCallback((v: string) => {

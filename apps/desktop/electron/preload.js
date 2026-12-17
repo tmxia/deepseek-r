@@ -7,4 +7,6 @@ contextBridge.exposeInMainWorld('desktop', {
   getVersion: () => ipcRenderer.invoke('desktop:getVersion'),
   readJson: (name) => ipcRenderer.invoke('desktop:readJson', name),
   writeJson: (name, data) => ipcRenderer.invoke('desktop:writeJson', name, data),
+  deleteJson: (name) => ipcRenderer.invoke('desktop:deleteJson', name),
+  listSessions: () => ipcRenderer.invoke('desktop:listSessions'),
 })

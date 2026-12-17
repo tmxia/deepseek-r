@@ -55,6 +55,35 @@ async function writeJsonFile(name, data) {
   return true
 }
 
+async function deleteJsonFile(name) {
+  const file = safeFileName(name)
+  if (!file) throw new Error('invalid file name')
+  const dir = chatDataDir()
+  const target = join(dir, file)
+  if (isAbsolute(target) && !target.startsWith(dir)) throw new Error('path outside data dir')
+  await fs.rm(target, { force: true })
+  return true
+}
+
+async function listSessionFiles() {
+  const dir = chatDataDir()
+  await fs.mkdir(dir, { recursive: true })
+  const entries = await fs.readdir(dir)
+  const out = []
+  for (const name of entries) {
+    if (!name.endsWith('.json')) continue
+    const safe = safeFileName(name)
+    if (!safe) continue
+    try {
+      const raw = await fs.readFile(join(dir, safe), 'utf8')
+      out.push(JSON.parse(raw))
+    } catch {
+      /* 跳过损坏文件，不阻断启动 */
+    }
+  }
+  return out
+}
+
 /** 标准原生菜单：编辑/视图/帮助，加速器对齐 Windows/macOS 桌面惯例。 */
 function buildMenu(win) {
   const edit = {
@@ -153,6 +182,8 @@ function createWindow() {
 ipcMain.handle('desktop:getVersion', () => app.getVersion())
 ipcMain.handle('desktop:readJson', (_event, name) => readJsonFile(name))
 ipcMain.handle('desktop:writeJson', (_event, name, data) => writeJsonFile(name, data))
+ipcMain.handle('desktop:deleteJson', (_event, name) => deleteJsonFile(name))
+ipcMain.handle('desktop:listSessions', () => listSessionFiles())
 
 app.on('second-instance', () => {
   if (mainWindow) {

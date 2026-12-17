@@ -1,38 +1,35 @@
-// 本地存储：本轮先用 localStorage 持久化会话与设置；后续接 Electron 主进程
-// 文件落盘（对齐现有 chat/<sessionId>.json 布局），渲染层接口保持不变。
+// 本地存储：Electron 主进程文件为权威落盘，localStorage 为同步缓存/兜底（见 persist.ts）。
 import type { Session, SessionSummary } from '../models/types'
 import { normalizeSessionList } from './legacyImport'
+import {
+  loadCachedSessions,
+  loadConfig,
+  persistConfig,
+  persistRemoveSession,
+  persistSession,
+  saveCachedSessions,
+} from './persist'
 
-const SESSIONS_KEY = 'dsr.sessions'
-const API_KEY_KEY = 'dsr.apiKey'
-const ORIGIN_KEY = 'dsr.origin'
-const THINKING_KEY = 'dsr.thinking'
-const THEME_KEY = 'dsr.theme'
-const DRAFT_KEY = 'dsr.draft'
+const API_KEY_KEY = 'apiKey'
+const ORIGIN_KEY = 'origin'
+const THINKING_KEY = 'thinking'
+const THEME_KEY = 'theme'
+const DRAFT_KEY = 'draft'
 
 export function loadSessions(): Session[] {
-  try {
-    const raw = localStorage.getItem(SESSIONS_KEY)
-    return raw ? (JSON.parse(raw) as Session[]) : []
-  } catch {
-    return []
-  }
+  return loadCachedSessions()
 }
 
 export function saveSessions(sessions: Session[]): void {
-  localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions))
+  saveCachedSessions(sessions)
 }
 
 export function upsertSession(session: Session): void {
-  const all = loadSessions()
-  const idx = all.findIndex((x) => x.id === session.id)
-  if (idx >= 0) all[idx] = session
-  else all.push(session)
-  saveSessions(all)
+  persistSession(session)
 }
 
 export function deleteSession(id: string): void {
-  saveSessions(loadSessions().filter((x) => x.id !== id))
+  persistRemoveSession(id)
 }
 
 export function summaries(sessions: Session[]): SessionSummary[] {
@@ -40,46 +37,46 @@ export function summaries(sessions: Session[]): SessionSummary[] {
 }
 
 export function loadApiKey(): string {
-  return localStorage.getItem(API_KEY_KEY) ?? ''
+  return loadConfig<string>(API_KEY_KEY, '')
 }
 
 export function saveApiKey(v: string): void {
-  localStorage.setItem(API_KEY_KEY, v)
+  persistConfig(API_KEY_KEY, v)
 }
 
 export function loadOrigin(): string {
-  return localStorage.getItem(ORIGIN_KEY) ?? ''
+  return loadConfig<string>(ORIGIN_KEY, '')
 }
 
 export function saveOrigin(v: string): void {
-  localStorage.setItem(ORIGIN_KEY, v.trim())
+  persistConfig(ORIGIN_KEY, v.trim())
 }
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 
 export function loadTheme(): ThemeMode {
-  const v = localStorage.getItem(THEME_KEY)
+  const v = loadConfig<string>(THEME_KEY, 'system')
   return v === 'light' || v === 'dark' || v === 'system' ? v : 'system'
 }
 
 export function saveTheme(v: ThemeMode): void {
-  localStorage.setItem(THEME_KEY, v)
+  persistConfig(THEME_KEY, v)
 }
 
 export function loadDraft(): string {
-  return localStorage.getItem(DRAFT_KEY) ?? ''
+  return loadConfig<string>(DRAFT_KEY, '')
 }
 
 export function saveDraft(v: string): void {
-  localStorage.setItem(DRAFT_KEY, v)
+  persistConfig(DRAFT_KEY, v)
 }
 
 export function loadThinking(): boolean {
-  return localStorage.getItem(THINKING_KEY) !== '0'
+  return loadConfig<boolean>(THINKING_KEY, true)
 }
 
 export function saveThinking(v: boolean): void {
-  localStorage.setItem(THINKING_KEY, v ? '1' : '0')
+  persistConfig(THINKING_KEY, v)
 }
 
 // ---------- 会话全量备份 / 恢复 ----------
