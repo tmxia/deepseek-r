@@ -1,11 +1,33 @@
 import { useChat } from '../store/useChat'
 import { summaries } from '../store/sessionStore'
 import { Sidebar } from './Sidebar'
-import { MessageList } from './MessageList'
+import { MessageList, type MessageActions } from './MessageList'
 import { Composer } from './Composer'
 
-export function ChatPage() {
+interface ChatPageProps {
+  onOpenSettings: () => void
+}
+
+async function copyText(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch {
+    /* 剪贴板不可用时静默 */
+  }
+}
+
+export function ChatPage({ onOpenSettings }: ChatPageProps) {
   const chat = useChat()
+
+  const actions: MessageActions = {
+    streaming: chat.streaming,
+    onCopy: (text) => void copyText(text),
+    onRegenerate: () => void chat.regenerate(),
+    onReaction: (msgId, reaction) => chat.setReaction(msgId, reaction),
+    onStop: chat.stop,
+  }
+
+  const title = chat.active?.title || '新对话'
 
   return (
     <div className="chat-layout">
@@ -17,7 +39,13 @@ export function ChatPage() {
         onRemove={chat.removeSession}
       />
       <main className="main">
-        <MessageList messages={chat.active?.messages ?? []} />
+        <div className="main-toolbar">
+          <div className="main-title">{title}</div>
+          <button className="action-btn" onClick={onOpenSettings} title="设置">
+            ⚙ 设置
+          </button>
+        </div>
+        <MessageList messages={chat.active?.messages ?? []} actions={actions} />
         <Composer
           input={chat.input}
           onInput={chat.setInput}

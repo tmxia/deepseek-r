@@ -6,6 +6,8 @@ const SESSIONS_KEY = 'dsr.sessions'
 const API_KEY_KEY = 'dsr.apiKey'
 const ORIGIN_KEY = 'dsr.origin'
 const THINKING_KEY = 'dsr.thinking'
+const THEME_KEY = 'dsr.theme'
+const DRAFT_KEY = 'dsr.draft'
 
 export function loadSessions(): Session[] {
   try {
@@ -46,6 +48,29 @@ export function saveApiKey(v: string): void {
 
 export function loadOrigin(): string {
   return localStorage.getItem(ORIGIN_KEY) ?? ''
+}
+
+export function saveOrigin(v: string): void {
+  localStorage.setItem(ORIGIN_KEY, v.trim())
+}
+
+export type ThemeMode = 'light' | 'dark' | 'system'
+
+export function loadTheme(): ThemeMode {
+  const v = localStorage.getItem(THEME_KEY)
+  return v === 'light' || v === 'dark' || v === 'system' ? v : 'system'
+}
+
+export function saveTheme(v: ThemeMode): void {
+  localStorage.setItem(THEME_KEY, v)
+}
+
+export function loadDraft(): string {
+  return localStorage.getItem(DRAFT_KEY) ?? ''
+}
+
+export function saveDraft(v: string): void {
+  localStorage.setItem(DRAFT_KEY, v)
 }
 
 export function loadThinking(): boolean {

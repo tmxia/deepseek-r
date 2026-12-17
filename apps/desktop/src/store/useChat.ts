@@ -1,6 +1,6 @@
-// 聊天状态与流式链路：会话持久化、发送/停止、事件归约。
+// 聊天状态与流式链路：会话持久化、发送/重生成/停止、事件归约、反馈。
 import { useCallback, useRef, useState } from 'react'
-import type { AssistantMsg, Session, UserMsg } from '../models/types'
+import type { AssistantMsg, Message, Session, UserMsg } from '../models/types'
 import { buildCreateMessageRequest } from '../api/protocol'
 import { ApiError, streamMessage } from '../api/client'
 import { API_ORIGIN } from '../api/config'
@@ -8,9 +8,11 @@ import { applyEvent } from './replyReducer'
 import {
   deleteSession,
   loadApiKey,
+  loadDraft,
   loadOrigin,
   loadSessions,
   loadThinking,
+  saveDraft,
   saveThinking,
   upsertSession,
 } from './sessionStore'
@@ -23,10 +25,35 @@ function uid(): string {
   return crypto.randomUUID()
 }
 
+function emptyAssistant(thinking: boolean): AssistantMsg {
+  return {
+    role: 'assistant',
+    id: uid(),
+    createdAt: now(),
+    model: null,
+    thinking,
+    search: false,
+    latestReminder: null,
+    prefix: true,
+    status: 'STREAMING',
+    blocks: [],
+    stopReason: null,
+    error: null,
+    reaction: null,
+    usage: null,
+    parentId: null,
+    selectedChildId: null,
+  }
+}
+
 export function useChat() {
   const [sessions, setSessions] = useState<Session[]>(() => loadSessions())
   const [activeId, setActiveId] = useState<string | null>(null)
-  const [input, setInput] = useState('')
+  const [input, setInputState] = useState(() => loadDraft())
+  const setInput = useCallback((v: string) => {
+    setInputState(v)
+    saveDraft(v)
+  }, [])
   const [thinking, setThinking] = useState<boolean>(() => loadThinking())
   const [streaming, setStreaming] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
@@ -41,12 +68,10 @@ export function useChat() {
 
   const newSession = useCallback(() => {
     setActiveId(null)
-    setInput('')
   }, [])
 
   const selectSession = useCallback((id: string) => {
     setActiveId(id)
-    setInput('')
   }, [])
 
   const removeSession = useCallback(
@@ -59,75 +84,30 @@ export function useChat() {
     [sessions, activeId, persist],
   )
 
-  const send = useCallback(
-    async (text: string) => {
-      const content = text.trim()
-      if (!content || streaming) return
+  /** 执行一轮流式：在 base 会话末尾追加占位助手并归约事件。 */
+  const runStream = useCallback(
+    async (base: Session, history: Message[], question: UserMsg, useThinking: boolean) => {
       const apiKey = loadApiKey()
       if (!apiKey) return
       const origin = loadOrigin() || API_ORIGIN
 
-      const history = active?.messages ?? []
-      const userMsg: UserMsg = {
-        role: 'user',
-        id: uid(),
-        content,
-        files: [],
-        createdAt: now(),
-        parentId: null,
-        selectedChildId: null,
-      }
-      const assistantId = uid()
-      const assistant: AssistantMsg = {
-        role: 'assistant',
-        id: assistantId,
-        createdAt: now(),
-        model: null,
-        thinking,
-        search: false,
-        latestReminder: null,
-        prefix: true,
-        status: 'STREAMING',
-        blocks: [],
-        stopReason: null,
-        error: null,
-        reaction: null,
-        usage: null,
-        parentId: null,
-        selectedChildId: null,
-      }
-
-      let base: Session
-      if (active) {
-        base = { ...active, messages: [...active.messages, userMsg, assistant], updatedAt: now() }
-      } else {
-        base = {
-          id: uid(),
-          title: content.slice(0, 24),
-          createdAt: now(),
-          updatedAt: now(),
-          messages: [userMsg, assistant],
-          rootMessageId: userMsg.id,
-          contextCheckpoints: [],
-          roleId: null,
-        }
-      }
-      persist([...sessions.filter((s) => s.id !== base.id), base])
-      setActiveId(base.id)
-      setInput('')
+      const assistant = emptyAssistant(useThinking)
+      const started: Session = { ...base, messages: [...base.messages, assistant], updatedAt: now() }
+      persist([...sessions.filter((s) => s.id !== started.id), started])
+      setActiveId(started.id)
       setStreaming(true)
       indexMapRef.current = new Map()
 
-      const body = buildCreateMessageRequest(history, userMsg, { thinking })
+      const body = buildCreateMessageRequest(history, question, { thinking: useThinking })
       const controller = new AbortController()
       abortRef.current = controller
 
       const patchAssistant = (patch: Partial<AssistantMsg>) => {
         setSessions((prev) => {
           const next = prev.map((s) => {
-            if (s.id !== base.id) return s
+            if (s.id !== started.id) return s
             const msgs = s.messages.map((m) =>
-              m.id === assistantId && m.role === 'assistant' ? ({ ...m, ...patch } as AssistantMsg) : m,
+              m.id === assistant.id && m.role === 'assistant' ? ({ ...m, ...patch } as AssistantMsg) : m,
             )
             return { ...s, messages: msgs, updatedAt: now() }
           })
@@ -148,9 +128,9 @@ export function useChat() {
             }
             setSessions((prev) => {
               const next = prev.map((s) => {
-                if (s.id !== base.id) return s
+                if (s.id !== started.id) return s
                 const msgs = s.messages.map((m) => {
-                  if (m.id !== assistantId || m.role !== 'assistant') return m
+                  if (m.id !== assistant.id || m.role !== 'assistant') return m
                   return applyEvent(m, ev, indexMapRef.current)
                 })
                 return { ...s, messages: msgs, updatedAt: now() }
@@ -172,7 +152,81 @@ export function useChat() {
         abortRef.current = null
       }
     },
-    [active, sessions, thinking, streaming, persist],
+    [sessions, persist],
+  )
+
+  const send = useCallback(
+    async (text: string) => {
+      const content = text.trim()
+      if (!content || streaming) return
+      const history = active?.messages ?? []
+      const userMsg: UserMsg = {
+        role: 'user',
+        id: uid(),
+        content,
+        files: [],
+        createdAt: now(),
+        parentId: null,
+        selectedChildId: null,
+      }
+
+      let base: Session
+      if (active) {
+        base = { ...active, messages: [...active.messages, userMsg], updatedAt: now() }
+      } else {
+        base = {
+          id: uid(),
+          title: content.slice(0, 24),
+          createdAt: now(),
+          updatedAt: now(),
+          messages: [userMsg],
+          rootMessageId: userMsg.id,
+          contextCheckpoints: [],
+          roleId: null,
+        }
+      }
+      setInput('')
+      await runStream(base, history, userMsg, thinking)
+    },
+    [active, streaming, thinking, runStream],
+  )
+
+  const regenerate = useCallback(async () => {
+    if (!active || streaming) return
+    let lastUserIdx = -1
+    for (let i = active.messages.length - 1; i >= 0; i--) {
+      if (active.messages[i].role === 'user') {
+        lastUserIdx = i
+        break
+      }
+    }
+    if (lastUserIdx < 0) return
+    const question = active.messages[lastUserIdx]
+    if (question.role !== 'user') return
+    const history = active.messages.slice(0, lastUserIdx)
+    const base: Session = {
+      ...active,
+      messages: active.messages.slice(0, lastUserIdx + 1),
+      updatedAt: now(),
+    }
+    await runStream(base, history, question, thinking)
+  }, [active, streaming, thinking, runStream])
+
+  const setReaction = useCallback(
+    (messageId: string, reaction: string | null) => {
+      setSessions((prev) => {
+        const next = prev.map((s) => {
+          if (s.id !== active?.id) return s
+          const msgs = s.messages.map((m) =>
+            m.id === messageId && m.role === 'assistant' ? { ...m, reaction } : m,
+          )
+          return { ...s, messages: msgs, updatedAt: now() }
+        })
+        next.forEach(upsertSession)
+        return next
+      })
+    },
+    [active],
   )
 
   const stop = useCallback(() => {
@@ -199,6 +253,8 @@ export function useChat() {
     selectSession,
     removeSession,
     send,
+    regenerate,
+    setReaction,
     stop,
   }
 }

@@ -37,8 +37,20 @@ export function Sidebar({ summaries, activeId, onNew, onSelect, onRemove }: Side
             }}
             title="右键删除会话"
           >
-            <div className="sidebar-item-title">{s.title || '新对话'}</div>
-            <div className="sidebar-item-time">{formatTime(s.updatedAt)}</div>
+            <div className="sidebar-item-main">
+              <div className="sidebar-item-title">{s.title || '新对话'}</div>
+              <div className="sidebar-item-time">{formatTime(s.updatedAt)}</div>
+            </div>
+            <button
+              className="sidebar-item-del"
+              title="删除会话"
+              onClick={(e) => {
+                e.stopPropagation()
+                onRemove(s.id)
+              }}
+            >
+              ×
+            </button>
           </div>
         ))}
         {summaries.length === 0 && <div className="sidebar-item-time">暂无会话</div>}

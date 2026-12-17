@@ -35,10 +35,9 @@ export function Composer({
           rows={1}
         />
         <button
-          className="sidebar-new"
+          className={`thinking-toggle-btn${thinking ? ' active' : ''}`}
           onClick={onToggleThinking}
           title="开关深度思考"
-          style={{ flex: '0 0 auto' }}
         >
           {thinking ? '思考：开' : '思考：关'}
         </button>
