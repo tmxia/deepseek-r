@@ -37,13 +37,19 @@ import javax.imageio.ImageIO
  * 桌面无 Application/Activity 句柄，平台句柄类入参传 null，由各平台副本空实现兜底。
  */
 fun main() = application {
-    // 渲染后端兜底（不改默认行为）：Windows 上 skiko 默认 DirectX。个别旧显卡/驱动的 D3D
-    // 离屏缓冲会出现界面白屏；若环境变量 SKIKO_RENDER_API 或系统属性 skiko.renderApi
-    // 已指定 OPENGL / SOFTWARE，这里透传给 skiko，便于不重打包切换渲染后端复验。
+    // 渲染后端：Windows 上 skiko 默认 DirectX。部分显卡/驱动的 D3D 在 Skia 下会出现渲染
+    // 瑕疵（界面子树成片空白、遮罩揭罩后不重绘），JetBrains 官方 workaround 即改走 OPENGL/
+    // SOFTWARE。这里在未被环境变量/系统属性显式指定时，Windows 默认走 OPENGL 硬件后端；
+    // 需要回退 D3D 或强制 SOFTWARE 时由 SKIKO_RENDER_API / skiko.renderApi 覆盖。
+    // 必须在 skiko 渲染上下文创建（首个 Window）之前设置。
     runCatching {
-        val api = System.getenv("SKIKO_RENDER_API")?.takeIf { it.isNotBlank() }
+        val explicit = System.getenv("SKIKO_RENDER_API")?.takeIf { it.isNotBlank() }
             ?: System.getProperty("skiko.renderApi")
-        if (!api.isNullOrBlank()) System.setProperty("skiko.renderApi", api)
+        when {
+            !explicit.isNullOrBlank() -> System.setProperty("skiko.renderApi", explicit)
+            System.getProperty("os.name", "").startsWith("Windows") ->
+                System.setProperty("skiko.renderApi", "OPENGL")
+        }
     }
     // 启动期扫描 ImageIO 服务注册表，全局注册 TwelveMonkeys webp reader（头像/附件解码均可发现）。
     runCatching { ImageIO.scanForPlugins() }
