@@ -496,10 +496,13 @@ fun SessionView(
                 if (curSessionId.isEmpty()) return@LaunchedEffect
                 DebugLog.persist("session-view", "session=$curSessionId visible=${visible.size} shown=${shown.size}")
                 kotlinx.coroutines.delay(600)
-                val total = listState.layoutInfo.totalItemsCount
+                val info = listState.layoutInfo
+                val total = info.totalItemsCount
+                // 可见条目实测高度/偏移：条目 size=0 指向测量被压成 0 高；size 正常却整列空白则指向绘制/图层层。
+                val items = info.visibleItemsInfo.joinToString(",") { "${it.index}:h${it.size}@y${it.offset}" }
                 DebugLog.persist(
                     "session-view",
-                    "late session=$curSessionId visible=${visible.size} total=$total mask=$bottomPositioned",
+                    "late session=$curSessionId visible=${visible.size} total=$total mask=$bottomPositioned items=[$items]",
                 )
             }
             val onUserMenu = remember {
