@@ -1,0 +1,60 @@
+import type { Message } from '../models/types'
+import { FALLBACK_MAX_TOKENS, MODEL, SYSTEM_PROMPT } from './config'
+
+type AssistantMsg = Extract<Message, { role: 'assistant' }>
+type UserMsg = Extract<Message, { role: 'user' }>
+
+/** 历史 assistant 是否可作为上下文回灌（对齐 Kotlin isUsableHistoryReply 的最小口径）。 */
+function usableHistoryReply(a: AssistantMsg): boolean {
+  if (a.status !== 'DONE' && a.status !== 'STOPPED') return false
+  if (a.stopReason === 'refusal') return false
+  return a.blocks.some((b) => b.kind === 'text' && b.text.trim().length > 0)
+}
+
+/** assistant blocks → Anthropic 兼容 content 数组；tool 块本轮不入请求。 */
+function assistantContent(a: AssistantMsg): unknown[] {
+  const content: unknown[] = []
+  for (const b of a.blocks) {
+    if (b.kind === 'thinking') content.push({ type: 'thinking', thinking: b.thinking })
+    else if (b.kind === 'text') content.push({ type: 'text', text: b.text })
+  }
+  return content
+}
+
+/** 构造请求 messages：成对历史 + 当前提问。 */
+export function buildMessages(history: Message[], question: UserMsg): unknown[] {
+  const messages: unknown[] = []
+  let i = 0
+  while (i + 1 < history.length) {
+    const u = history[i]
+    const a = history[i + 1]
+    if (u.role === 'user' && a.role === 'assistant' && usableHistoryReply(a)) {
+      messages.push({ role: 'user', content: u.content })
+      messages.push({ role: 'assistant', content: assistantContent(a) })
+      i++
+    }
+    i++
+  }
+  messages.push({ role: 'user', content: question.content })
+  return messages
+}
+
+export interface CreateRequestOptions {
+  thinking: boolean
+}
+
+/** 构造 /anthropic/v1/messages 请求体。动态 token 估算、附件、缓存控制、摘要后续迁。 */
+export function buildCreateMessageRequest(
+  history: Message[],
+  question: UserMsg,
+  opts: CreateRequestOptions,
+): Record<string, unknown> {
+  return {
+    model: MODEL,
+    max_tokens: FALLBACK_MAX_TOKENS,
+    system: [{ type: 'text', text: SYSTEM_PROMPT }],
+    messages: buildMessages(history, question),
+    thinking: { type: opts.thinking ? 'enabled' : 'disabled' },
+    stream: true,
+  }
+}
