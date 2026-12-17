@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,7 +46,11 @@ import java.util.Locale
 
 /**
  * 会话历史分支导航面板：以用户提问为节点，其下挂全部回复版本（含未选中分支）。
- * 移动端点击节点：先切换简要信息卡（时间戳 + 消息短 id），同时定位到对应消息；再次点击同节点收起信息卡。
+ *
+ * 交互：
+ * - 提问节点点击展开 / 收起其回复版本列表（版本默认折叠），不跳转、不弹信息窗；
+ * - 回复节点点击跳转到对应消息，并切换简要信息卡（时间戳 + 消息短 id），再次点击收起。
+ * 节点默认仅显示圆点与标题，不常驻任何信息卡。
  */
 @Composable
 fun HistoryTreePanel(
@@ -54,6 +60,7 @@ fun HistoryTreePanel(
 ) {
     val c = DsTheme.colors
     val tree = remember(session) { session?.let { buildHistoryTree(it) } ?: emptyList() }
+    var expandedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var infoId by remember { mutableStateOf<String?>(null) }
     val timeFmt = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()) }
 
@@ -72,25 +79,26 @@ fun HistoryTreePanel(
         )
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             tree.forEach { question ->
+                val expanded = question.id in expandedIds
                 QuestionNodeRow(
                     node = question,
-                    active = infoId == question.id,
-                    onToggle = {
-                        infoId = if (infoId == question.id) null else question.id
-                        onSelect(question.id)
+                    expanded = expanded,
+                    onToggleExpand = {
+                        expandedIds = if (expanded) expandedIds - question.id else expandedIds + question.id
                     },
-                    timeFmt = timeFmt,
                 )
-                question.replies.forEach { reply ->
-                    ReplyNodeRow(
-                        node = reply,
-                        active = infoId == reply.id,
-                        onToggle = {
-                            infoId = if (infoId == reply.id) null else reply.id
-                            onSelect(reply.id)
-                        },
-                        timeFmt = timeFmt,
-                    )
+                if (expanded) {
+                    question.replies.forEach { reply ->
+                        ReplyNodeRow(
+                            node = reply,
+                            info = infoId == reply.id,
+                            onSelect = {
+                                onSelect(reply.id)
+                                infoId = if (infoId == reply.id) null else reply.id
+                            },
+                            timeFmt = timeFmt,
+                        )
+                    }
                 }
             }
         }
@@ -100,24 +108,38 @@ fun HistoryTreePanel(
 @Composable
 private fun QuestionNodeRow(
     node: HistoryTreeNode.QuestionNode,
-    active: Boolean,
-    onToggle: () -> Unit,
-    timeFmt: SimpleDateFormat,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
 ) {
     val c = DsTheme.colors
     val preview = node.msg.content.replace("\n", " ").trim()
-    NodeRowShell(
-        active = active,
-        onToggle = onToggle,
-        time = timeFmt.format(Date(node.createdAt)),
-        shortId = node.id.take(8),
-        leading = {
-            Box(
-                Modifier.size(7.dp).clip(CircleShape).background(c.brandPrimary),
+    Row(
+        Modifier.fillMaxWidth()
+            .padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onToggleExpand,
             )
-        },
-        indent = 16.dp,
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (node.replies.isNotEmpty()) {
+            Icon(
+                painterResource(if (expanded) io.github.tmxia.deepseekr.R.drawable.ic_chevron_down_14
+                else io.github.tmxia.deepseekr.R.drawable.ic_chevron_right),
+                null,
+                tint = c.labelTertiary,
+                modifier = Modifier.size(14.dp),
+            )
+        } else {
+            Spacer(Modifier.size(14.dp))
+        }
+        Box(
+            Modifier.size(7.dp).clip(CircleShape).background(c.brandPrimary),
+        )
         Text(
             preview,
             fontSize = 13.sp,
@@ -132,80 +154,51 @@ private fun QuestionNodeRow(
 @Composable
 private fun ReplyNodeRow(
     node: HistoryTreeNode.ReplyNode,
-    active: Boolean,
-    onToggle: () -> Unit,
+    info: Boolean,
+    onSelect: () -> Unit,
     timeFmt: SimpleDateFormat,
 ) {
     val c = DsTheme.colors
     val preview = replyText(node.msg).replace("\n", " ").trim()
-    NodeRowShell(
-        active = active,
-        onToggle = onToggle,
-        time = timeFmt.format(Date(node.createdAt)),
-        shortId = node.id.take(8),
-        leading = {
-            Box(
-                Modifier.size(7.dp).clip(CircleShape)
-                    .background(if (node.isSelected) c.brandText else c.labelTertiary),
-            )
-        },
-        indent = 30.dp,
-    ) {
-        Text(
-            preview,
-            fontSize = 13.sp,
-            color = if (node.isSelected) c.brandText else c.labelSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (node.branchTotal > 1) {
-            Spacer(Modifier.width(6.dp))
-            Text(
-                "${node.branchIndex}/${node.branchTotal}",
-                fontSize = 11.sp,
-                color = c.labelTertiary,
-            )
-        }
-    }
-}
-
-@Composable
-private fun NodeRowShell(
-    active: Boolean,
-    onToggle: () -> Unit,
-    time: String,
-    shortId: String,
-    leading: @Composable () -> Unit,
-    indent: androidx.compose.ui.unit.Dp,
-    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
-) {
-    val c = DsTheme.colors
-    Box(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().padding(start = 30.dp, end = 12.dp)) {
         Row(
             Modifier.fillMaxWidth()
-                .padding(start = indent, end = 12.dp, top = 6.dp, bottom = 6.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(if (active) c.interactiveBgHover else androidx.compose.ui.graphics.Color.Transparent)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = onToggle,
+                    onClick = onSelect,
                 )
                 .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            leading()
-            content()
+            Box(
+                Modifier.size(7.dp).clip(CircleShape)
+                    .background(if (node.isSelected) c.brandText else c.labelTertiary),
+            )
+            Text(
+                preview,
+                fontSize = 13.sp,
+                color = if (node.isSelected) c.brandText else c.labelSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (node.branchTotal > 1) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "${node.branchIndex}/${node.branchTotal}",
+                    fontSize = 11.sp,
+                    color = c.labelTertiary,
+                )
+            }
         }
-        if (active) {
+        if (info) {
             NodeInfoCard(
-                time = time,
-                shortId = shortId,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 4.dp, end = 12.dp),
+                time = timeFmt.format(Date(node.createdAt)),
+                shortId = node.id.take(8),
+                modifier = Modifier.padding(start = 15.dp, bottom = 6.dp),
             )
         }
     }

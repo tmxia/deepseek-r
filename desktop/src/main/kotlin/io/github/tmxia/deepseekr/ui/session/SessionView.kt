@@ -562,6 +562,9 @@ fun SessionView(
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
             Row(Modifier.fillMaxSize()) {
+            if (historyTree) {
+                HistoryTreePanel(session = session, onSelect = jumpToMessage, modifier = Modifier.width(232.dp))
+            }
             Box(Modifier.weight(1f).fillMaxSize()) {
             // 最新一轮判定基准只算一次，避免每个条目组合都整表扫描 visible。
             val lastUserIdx = visible.indexOfLast { it is Message.User }
@@ -617,9 +620,6 @@ fun SessionView(
                 }
             }
             }
-            }
-            if (historyTree) {
-                HistoryTreePanel(session = session, onSelect = jumpToMessage, modifier = Modifier.width(232.dp))
             }
             }
             // 输入框持焦时在列表之上叠一层透明点击区：点正文任意非按钮处先失焦收键盘

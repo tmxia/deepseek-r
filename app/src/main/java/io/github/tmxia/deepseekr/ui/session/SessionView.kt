@@ -241,6 +241,7 @@ fun SessionView(
     val autoRead by settings.autoRead.collectAsStateWithLifecycle()
     val foldThinking by settings.foldThinking.collectAsStateWithLifecycle()
     val historyTree by settings.historyTree.collectAsStateWithLifecycle()
+    var treeOpen by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(c.bgBase).statusBarsPadding()) {
     
@@ -283,6 +284,20 @@ fun SessionView(
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             val readStatus by io.github.tmxia.deepseekr.data.ReadAloud.status.collectAsState()
             val reading = readStatus != io.github.tmxia.deepseekr.data.ReadAloud.Status.IDLE
+            if (historyTree) {
+                Box(
+                    Modifier.size(width = 40.dp, height = 44.dp).clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                        onClick = { treeOpen = true },
+                    ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(painterResource(R.drawable.ic_sidebar_panel), Strings.get("historyTreeTitle"),
+                        tint = c.labelPrimary, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(4.dp))
+            }
             Box(
                 Modifier.size(width = 40.dp, height = 44.dp).toggleable(
                     value = autoRead,
@@ -386,7 +401,27 @@ fun SessionView(
                 msg.id
             } else null
         }
-        
+
+        val treeScope = rememberCoroutineScope()
+        // 历史树节点跳转：按消息 id 在可见链中定位，落在未加载段时先补载再落锚。
+        val jumpToMessage: (String) -> Unit = jump@ { targetId ->
+            val absIdx = visible.indexOfFirst { it.id == targetId }
+            if (absIdx < 0) return@jump
+            if (absIdx < windowStart) {
+                loadedCount = maxOf(loadedCount, visible.size - absIdx)
+            }
+            treeScope.launch {
+                repeat(2) { withFrameNanos { } }
+                val curList = curShown
+                val idx = curList.indexOfFirst { it.id == targetId }
+                if (idx in curList.indices) {
+                    val viewportH = listState.layoutInfo.viewportSize.height
+                    val offset = if (viewportH > 0) (viewportH * 0.32f).toInt() else 0
+                    listState.scrollToItem(idx, offset)
+                }
+            }
+        }
+
         if (visible.isEmpty()) {
             Welcome(
                 Modifier.weight(1f),
@@ -395,24 +430,6 @@ fun SessionView(
             )
         } else {
             val scope = rememberCoroutineScope()
-            // 历史树节点跳转：按消息 id 在可见链中定位，落在未加载段时先补载再落锚。
-            val jumpToMessage: (String) -> Unit = jump@ { targetId ->
-                val absIdx = visible.indexOfFirst { it.id == targetId }
-                if (absIdx < 0) return@jump
-                if (absIdx < windowStart) {
-                    loadedCount = maxOf(loadedCount, visible.size - absIdx)
-                }
-                scope.launch {
-                    repeat(2) { withFrameNanos { } }
-                    val curList = curShown
-                    val idx = curList.indexOfFirst { it.id == targetId }
-                    if (idx in curList.indices) {
-                        val viewportH = listState.layoutInfo.viewportSize.height
-                        val offset = if (viewportH > 0) (viewportH * 0.32f).toInt() else 0
-                        listState.scrollToItem(idx, offset)
-                    }
-                }
-            }
             val density = androidx.compose.ui.platform.LocalDensity.current
             val jumpThreshPx = with(density) { 44.8f.dp.toPx() }
             val stickyPx = with(density) { 40.dp.toPx() }
@@ -493,8 +510,7 @@ fun SessionView(
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-            Row(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxSize()) {
+            Box(Modifier.fillMaxSize()) {
             // 最新一轮判定基准只算一次，避免每个条目组合都整表扫描 visible。
             val lastUserIdx = visible.indexOfLast { it is Message.User }
             // 列表只承载 shown；条目内的一切下标都要换算回 visible 的绝对坐标
@@ -549,10 +565,6 @@ fun SessionView(
                     }
                 }
             }
-            }
-            }
-            if (historyTree) {
-                HistoryTreePanel(session = session, onSelect = jumpToMessage, modifier = Modifier.width(200.dp))
             }
             }
             // 输入框持焦时在列表之上叠一层透明点击区：点正文任意非按钮处先失焦收键盘
@@ -858,6 +870,27 @@ fun SessionView(
             onExitEdit = exitEdit,
             onPreviewRequest = onPreviewRequest,
         )
+        if (treeOpen) {
+            Box(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.48f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { treeOpen = false },
+                )
+                Box(
+                    Modifier.width(300.dp).fillMaxHeight().align(Alignment.CenterStart)
+                        .background(c.bgBase),
+                ) {
+                    HistoryTreePanel(
+                        session = session,
+                        onSelect = { id -> treeOpen = false; jumpToMessage(id) },
+                    )
+                }
+            }
+        }
     }
     }
     // 系统返回键 / 返回手势：这几处浮层原本只能点关闭按钮退出（或点遮罩）。
@@ -868,6 +901,7 @@ fun SessionView(
     androidx.activity.compose.BackHandler(enabled = assistantMenu != null) { assistantMenu = null }
     // 分享面板、反馈面板、划词浮层自己已有 PredictiveBackHandler（带跟手动效），这里不重复注册。
     androidx.activity.compose.BackHandler(enabled = previewRequest != null) { previewRequest = null }
+    androidx.activity.compose.BackHandler(enabled = treeOpen) { treeOpen = false }
     sourcesPanel?.let { SearchSourcesPanel(it, numbered = true) { sourcesPanel = null } }
     billPanel?.let { (bmsg, ctxTokens) -> UsageBillPanel(bmsg, ctxTokens) { billPanel = null } }
     val voiceStatus by VoiceInput.status.collectAsState()
