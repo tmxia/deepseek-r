@@ -13,13 +13,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,8 +62,14 @@ fun HistoryTreePanel(
     val currentParentId = remember(session, currentId) {
         session?.messages?.firstOrNull { it.id == currentId }?.parentId
     }
-    var expandedIds by remember(session?.id, currentParentId) {
+    // 展开态只随会话切换重置；选中跳转/消息切换不重置用户手动展开的组，避免面板闪烁。
+    var expandedIds by remember(session?.id) {
         mutableStateOf(currentParentId?.let { setOf(it) } ?: emptySet())
+    }
+    // 选中切到新组时并入当前组（不收起其他组），保证紫色当前项可见。
+    LaunchedEffect(currentParentId) {
+        val p = currentParentId ?: return@LaunchedEffect
+        if (p !in expandedIds) expandedIds = expandedIds + p
     }
 
     Column(
@@ -78,23 +85,26 @@ fun HistoryTreePanel(
             color = c.labelTertiary,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp),
         )
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+        // 惰性列表：长会话只组合可视区行，打开与滚动不因全量组合掉帧。
+        LazyColumn(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
             groups.forEach { group ->
                 val question = group.question
                 val replies = group.replies
                 val expanded = question.id in expandedIds
-                QuestionRow(
-                    group = group,
-                    expanded = expanded,
-                    currentId = currentId,
-                    hasReplies = replies.isNotEmpty(),
-                    onToggle = {
-                        expandedIds = if (question.id in expandedIds) expandedIds - question.id else expandedIds + question.id
-                    },
-                    onSelect = { onSelect(question.id) },
-                )
+                item(key = "q-${question.id}") {
+                    QuestionRow(
+                        group = group,
+                        expanded = expanded,
+                        currentId = currentId,
+                        hasReplies = replies.isNotEmpty(),
+                        onToggle = {
+                            expandedIds = if (question.id in expandedIds) expandedIds - question.id else expandedIds + question.id
+                        },
+                        onSelect = { onSelect(question.id) },
+                    )
+                }
                 if (expanded) {
-                    replies.forEach { reply ->
+                    items(replies, key = { "r-${it.id}" }) { reply ->
                         ReplyRow(
                             reply = reply,
                             currentId = currentId,
@@ -119,7 +129,7 @@ private fun QuestionRow(
     val c = DsTheme.colors
     val id = group.question.id
     val isCurrent = currentId == id
-    val preview = group.question.preview().replace("\n", " ").trim()
+    val preview = remember(id) { group.question.preview().replace("\n", " ").trim() }
 
     val arrowTint = when {
         isCurrent -> c.brandSelect
@@ -194,7 +204,7 @@ private fun ReplyRow(
     val c = DsTheme.colors
     val id = reply.id
     val isCurrent = currentId == id
-    val preview = replyText(reply).replace("\n", " ").trim()
+    val preview = remember(id) { replyText(reply).replace("\n", " ").trim() }
 
     val dotColor = if (isCurrent) c.brandSelect else c.labelTertiary
     val rowBg = if (isCurrent) c.selectAccent else Color.Transparent

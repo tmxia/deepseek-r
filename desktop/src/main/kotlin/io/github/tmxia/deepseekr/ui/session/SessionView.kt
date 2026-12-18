@@ -578,7 +578,7 @@ fun SessionView(
             if (historyTree) {
                 HistoryTreePanel(
                     session = session,
-                    currentId = session?.let { visibleMessages(it).lastOrNull()?.id },
+                    currentId = visible.lastOrNull()?.id,
                     onSelect = jumpToMessage,
                     modifier = Modifier.width(232.dp),
                 )
