@@ -1058,6 +1058,9 @@ class ChatStore(
         val files = nextFiles ?: original.files
         if (newContent.isBlank() && files.isEmpty()) return
         val history = path.subList(0, index)
+        // 前文可见链 id：编辑重建后这些轮作为上下文保留；链上节点之外的旁路分叉、
+        // 旧回答版本、其他独立根树一律不属于新会话，随重建一并清除。
+        val historyIds = history.map { it.id }.toHashSet()
         val question = original.copy(
             id = createId(),
             content = newContent.trim(),
@@ -1074,14 +1077,15 @@ class ChatStore(
                 // 先归一化再裁剪：旧线性快照 parentId 未回填时，直接沿原始 messages 收集
                 // 会漏掉后续轮次，导致被编辑轮之后的旧内容残留。
                 val base = it.normalized()
-                // 彻底重建父节点下的旧分叉（不可切回旧版本）：被编辑提问自身子树连同
-                // 同父其他并列提问分叉、旧回答版本及下游追问一并移除，只保留父节点，
-                // 由新提问 + 新回答全新挂接；编辑根提问时清空全部旧根树。
-                val pruneIds = collectSiblingSubtreeIds(base.messages, original.id)
+                // 全新重建：只保留前文可见链上的轮次，被编辑轮自身、其旧回答/下游追问、
+                // 同父并列分叉、历史遗留的其他根树与旁路版本全部物理移除，由新问答链挂接。
+                val pruneIds = base.messages
+                    .filter { m -> m.id !in historyIds }
+                    .map { m -> m.id }.toHashSet()
                 val removedMessages = base.messages.filter { m -> m.id in pruneIds }
                 val pruned = base.copy(
                     messages = base.messages.filter { m -> m.id !in pruneIds },
-                    contextCheckpoints = base.contextCheckpoints.filter { cp -> cp.replyId !in pruneIds },
+                    contextCheckpoints = base.contextCheckpoints.filter { cp -> cp.replyId in historyIds },
                 )
                 // 回收不再被任何保留消息 / 待发草稿引用的旧附件文件；新提问沿用的附件
                 // localPath 仍在保留集合内，不会被误删。

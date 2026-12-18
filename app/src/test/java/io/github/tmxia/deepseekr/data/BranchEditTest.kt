@@ -132,9 +132,12 @@ class BranchEditTest {
             ),
             rootMessageId = "u1",
         )
-        // 复刻 editMessage：先裁掉 u2 整棵子树，再挂新提问 + 新回答。
-        val pruneIds = collectSubtreeIds(threeTurn.messages, "u2")
-        val pruned = threeTurn.copy(messages = threeTurn.messages.filter { it.id !in pruneIds })
+        // 复刻 editMessage：只保留前文链 u1/a1，裁掉 u2 及其后全部旧消息，再挂新链。
+        val historyIds = setOf("u1", "a1")
+        val pruneIds = threeTurn.messages
+            .filter { m -> m.id !in historyIds }
+            .map { m -> m.id }.toHashSet()
+        val pruned = threeTurn.copy(messages = threeTurn.messages.filter { m -> m.id !in pruneIds })
         val edited = appendBranch(
             pruned, "a1",
             listOf(u("u2n", parent = "a1", child = "a2n"), a("a2n", parent = "u2n")),
@@ -171,8 +174,8 @@ class BranchEditTest {
         assertTrue("旧回答 a2 不应在可见链", "a2" !in visible)
     }
 
-    /** 双向分叉会话编辑中间轮：被编辑提问自身子树连同同父并列分叉全部物理移除，
-     *  保留消息不得有指向已删节点的悬挂 parentId / selectedChildId，可见链连续不断。 */
+    /** 双向分叉会话编辑中间轮：全新重建只保留前文可见链，旁路分叉/旧版本/下游追问
+     *  全部物理移除；保留消息不得有指向已删节点的悬挂引用，可见链连续不断。 */
     @Test
     fun `edit turn on branching tree leaves no dangling references`() {
         // 主链 u1-a1-u2-a2-u3-a3；旁路：a1->u2b（并列提问分叉）、u2->a2b（重生版本）、a2->u3b（追问）。
@@ -195,13 +198,18 @@ class BranchEditTest {
                 ContextCheckpoint(replyId = "a3", summary = "cp-a3"),
             ),
         )
-        // 复刻 editMessage：规范化 → 定位 original → 裁同父全部兄弟分支 → 挂新提问+新回答。
+        // 复刻 editMessage：可见链定位 original，前文链保留，其余全部裁掉。
         val normalized = sess.normalized()
-        val original = normalized.messages.first { it.id == "u2" }
-        val pruneIds = collectSiblingSubtreeIds(normalized.messages, original.id)
+        val path = visibleMessages(normalized)
+        val index = path.indexOfFirst { it.id == "u2" }
+        val original = path[index] as Message.User
+        val historyIds = path.subList(0, index).map { m -> m.id }.toHashSet()
+        val pruneIds = normalized.messages
+            .filter { m -> m.id !in historyIds }
+            .map { m -> m.id }.toHashSet()
         val pruned = normalized.copy(
-            messages = normalized.messages.filter { it.id !in pruneIds },
-            contextCheckpoints = normalized.contextCheckpoints.filter { it.replyId !in pruneIds },
+            messages = normalized.messages.filter { m -> m.id !in pruneIds },
+            contextCheckpoints = normalized.contextCheckpoints.filter { it.replyId in historyIds },
         )
         val question = Message.User(id = "u2n", content = "new", createdAt = 0)
         val reply = Message.Assistant(id = "a2n", createdAt = 0, status = ReplyStatus.DONE)
@@ -213,17 +221,17 @@ class BranchEditTest {
             if (m.parentId != null) assertTrue("parentId ${m.parentId} 指向已删节点", m.parentId in kept)
             if (m.selectedChildId != null) assertTrue("selectedChildId ${m.selectedChildId} 指向已删节点", m.selectedChildId in kept)
         }
-        // 被删子树连同同父并列分叉物理移除（含其下旁路版本/追问）。
+        // 被编辑轮、旧回答/下游追问、并列分叉与版本旁路全部物理移除。
         listOf("u2", "a2", "u3", "a3", "a2b", "u3b", "u2b").forEach {
             assertTrue("$it 必须物理移除", it !in kept)
         }
-        // 前文与新链保留。
+        // 前文链与新链保留。
         listOf("u1", "a1", "u2n", "a2n").forEach {
             assertTrue("$it 应保留", it in kept)
         }
         // 可见链连续，无断链/悬空。
         assertEquals(listOf("u1", "a1", "u2n", "a2n"), visibleMessages(edited).map { it.id })
-        // 被删回复的 checkpoint 一并清理，无悬挂 replyId。
+        // 前文链之外的 checkpoint 一并清理，无悬挂 replyId。
         edited.contextCheckpoints.forEach { cp -> assertTrue("checkpoint ${cp.replyId} 悬挂", cp.replyId in kept) }
     }
 
@@ -244,10 +252,14 @@ class BranchEditTest {
         )
         val normalized = sess.normalized()
         val original = normalized.messages.first { it.id == "u1" }
-        val pruneIds = collectSubtreeIds(normalized.messages, original.id)
+        // 编辑根提问：前文链为空，全部旧消息清除。
+        val historyIds = emptySet<String>()
+        val pruneIds = normalized.messages
+            .filter { m -> m.id !in historyIds }
+            .map { m -> m.id }.toHashSet()
         val pruned = normalized.copy(
-            messages = normalized.messages.filter { it.id !in pruneIds },
-            contextCheckpoints = normalized.contextCheckpoints.filter { it.replyId !in pruneIds },
+            messages = normalized.messages.filter { m -> m.id !in pruneIds },
+            contextCheckpoints = normalized.contextCheckpoints.filter { it.replyId in historyIds },
         )
         val question = Message.User(id = "u1n", content = "new root", createdAt = 0)
         val reply = Message.Assistant(id = "a1n", createdAt = 0, status = ReplyStatus.DONE)
@@ -276,11 +288,16 @@ class BranchEditTest {
                 Message.Assistant(id = "a2", createdAt = 0, status = ReplyStatus.DONE),
             ),
         )
-        // 复刻加固后 editMessage：base = it.normalized()，裁剪作用于归一化树。
+        // 复刻加固后 editMessage：base = it.normalized()，裁剪只保留前文可见链。
         val base = raw.normalized()
+        val path = visibleMessages(base)
+        val index = path.indexOfFirst { it.id == "u2" }
         val original = base.messages.first { it.id == "u2" }
-        val pruneIds = collectSubtreeIds(base.messages, original.id)
-        val pruned = base.copy(messages = base.messages.filter { it.id !in pruneIds })
+        val historyIds = path.subList(0, index).map { m -> m.id }.toHashSet()
+        val pruneIds = base.messages
+            .filter { m -> m.id !in historyIds }
+            .map { m -> m.id }.toHashSet()
+        val pruned = base.copy(messages = base.messages.filter { m -> m.id !in pruneIds })
         val question = Message.User(id = "u2n", content = "edited", createdAt = 0)
         val reply = Message.Assistant(id = "a2n", createdAt = 0, status = ReplyStatus.DONE)
         val edited = appendBranch(pruned, original.parentId, listOf(question, reply))
