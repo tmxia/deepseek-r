@@ -86,6 +86,25 @@ private const val STREAM_FLUSH_INTERVAL_MS = 100L
 // 取值远大于 UI 刷新节奏，避免逐帧全量序列化写盘。
 private const val STREAM_PERSIST_INTERVAL_MS = 2000L
 
+/** 已落定的终态回复；不再被流式途中的旧快照回退。 */
+private val TERMINAL_REPLY_STATUS = setOf(ReplyStatus.DONE, ReplyStatus.STOPPED, ReplyStatus.ERROR)
+
+/** 仍在等待/流式中的活跃态；旧快照不得覆盖已落定的终态。 */
+private val ACTIVE_REPLY_STATUS = setOf(ReplyStatus.PENDING, ReplyStatus.STREAMING)
+
+/**
+ * 终态回复不被流式途中的旧快照回退：若库内已是终态（DONE/STOPPED/ERROR），
+ * 新快照仍是活跃态（PENDING/STREAMING），说明是在途异步写回的旧帧，整条保留旧终态，
+ * 避免终态被覆盖回 STREAMING/PENDING 而永久卡在「正在思考/等待」。
+ */
+internal fun mergeReplyKeepTerminal(
+    prev: Message.Assistant,
+    next: Message.Assistant,
+): Message.Assistant {
+    if (prev.status in TERMINAL_REPLY_STATUS && next.status in ACTIVE_REPLY_STATUS) return prev
+    return next.copy(parentId = prev.parentId, selectedChildId = prev.selectedChildId)
+}
+
 /** 流式期是否到达一次节流落盘：有已生成内容且距上次落盘超过周期才落，空回复不重复写盘。 */
 
 private const val KEY_DRAFT_TEXTS = "draft-texts"
@@ -679,13 +698,20 @@ class ChatStore(
         // 执行而对不上消息（no-op），随后 append 又把状态覆盖回 PENDING；若流已结束/报错，
         // 覆盖后的 PENDING 就再没人更新，表现为新会话首条永久「三点等待」且看不到错误。
         streamJobs[finalId] = scope.launch {
-            updateSession(finalId) {
-                appendBranch(it, capturedHistory.lastOrNull()?.id, listOf(question, reply))
-                    .copy(updatedAt = now)
-            }
-            persist(finalId)
-            withContext(Dispatchers.IO) {
-                streamReply(finalId, reply, capturedHistory, question, scenario = StreamScenario.COMPLETION)
+            try {
+                updateSession(finalId) {
+                    appendBranch(it, capturedHistory.lastOrNull()?.id, listOf(question, reply))
+                        .copy(updatedAt = now)
+                }
+                persist(finalId)
+                withContext(Dispatchers.IO) {
+                    streamReply(finalId, reply, capturedHistory, question, scenario = StreamScenario.COMPLETION)
+                }
+            } finally {
+                // streamReply 内部 finally 已清理；此处兜底 append/落盘阶段异常时残留的 job 与流标记，
+                // 避免已完成 job 留在 streamJobs 里被误判为「流式中」而卡住后续发送。
+                _streaming.value = _streaming.value - finalId
+                streamJobs.remove(finalId)
             }
         }
         return true
@@ -725,11 +751,18 @@ class ChatStore(
         _outgoingReplyId.value = reply.id
         // 同 sendMessage：append 必须先于 streamReply，否则首帧状态会被 append 覆盖回 PENDING。
         streamJobs[sessionId] = scope.launch {
-            // 重新生成：提问未变，旧回答保留为可切换版本（不裁旧回答及其下游追问旁路），
-            // 新回答作为兄弟版本挂到提问下，父节点 selectedChildId 指向新版；切换走 selectVersion。
-            updateSession(sessionId) { appendBranch(it, question.id, listOf(reply)) }
-            persist(sessionId)
-            withContext(Dispatchers.IO) { streamReply(sessionId, reply, history, question, scenario = StreamScenario.REGENERATE) }
+            try {
+                // 重新生成：提问未变，旧回答保留为可切换版本（不裁旧回答及其下游追问旁路），
+                // 新回答作为兄弟版本挂到提问下，父节点 selectedChildId 指向新版；切换走 selectVersion。
+                updateSession(sessionId) { appendBranch(it, question.id, listOf(reply)) }
+                persist(sessionId)
+                withContext(Dispatchers.IO) {
+                    streamReply(sessionId, reply, history, question, scenario = StreamScenario.REGENERATE)
+                }
+            } finally {
+                _streaming.value = _streaming.value - sessionId
+                streamJobs.remove(sessionId)
+            }
         }
     }
 
@@ -1073,38 +1106,43 @@ class ChatStore(
         // 落树与流若拆成两个并行协程，流的首帧回写可能早于 append 找不到消息而成 no-op，
         // 且视口锚定读到的首帧是尚未挂载新回复的中间态，编辑重提后会留在被裁的旧内容处。
         streamJobs[sessionId] = scope.launch {
-            updateSession(sessionId) {
-                // 先归一化再裁剪：旧线性快照 parentId 未回填时，直接沿原始 messages 收集
-                // 会漏掉后续轮次，导致被编辑轮之后的旧内容残留。
-                val base = it.normalized()
-                // 全新重建：只保留前文可见链上的轮次，被编辑轮自身、其旧回答/下游追问、
-                // 同父并列分叉、历史遗留的其他根树与旁路版本全部物理移除，由新问答链挂接。
-                val pruneIds = base.messages
-                    .filter { m -> m.id !in historyIds }
-                    .map { m -> m.id }.toHashSet()
-                val removedMessages = base.messages.filter { m -> m.id in pruneIds }
-                val pruned = base.copy(
-                    messages = base.messages.filter { m -> m.id !in pruneIds },
-                    contextCheckpoints = base.contextCheckpoints.filter { cp -> cp.replyId in historyIds },
-                )
-                // 回收不再被任何保留消息 / 待发草稿引用的旧附件文件；新提问沿用的附件
-                // localPath 仍在保留集合内，不会被误删。
-                val keptAttach = pruned.messages
-                    .flatMap { m -> (m as? Message.User)?.files.orEmpty() }
-                    .mapNotNull { it.localPath }
-                    .toHashSet()
-                draftAttachments(sessionId).forEach { keptAttach += it.localPath }
-                val orphanAttach = removedMessages
-                    .flatMap { m -> (m as? Message.User)?.files.orEmpty() }
-                    .mapNotNull { it.localPath }
-                    .toHashSet() - keptAttach
-                if (orphanAttach.isNotEmpty()) {
-                    scope.launch(Dispatchers.IO) { deleteOrphanAttachFiles(orphanAttach) }
+            try {
+                updateSession(sessionId) {
+                    // 先归一化再裁剪：旧线性快照 parentId 未回填时，直接沿原始 messages 收集
+                    // 会漏掉后续轮次，导致被编辑轮之后的旧内容残留。
+                    val base = it.normalized()
+                    // 全新重建：只保留前文可见链上的轮次，被编辑轮自身、其旧回答/下游追问、
+                    // 同父并列分叉、历史遗留的其他根树与旁路版本全部物理移除，由新问答链挂接。
+                    val pruneIds = base.messages
+                        .filter { m -> m.id !in historyIds }
+                        .map { m -> m.id }.toHashSet()
+                    val removedMessages = base.messages.filter { m -> m.id in pruneIds }
+                    val pruned = base.copy(
+                        messages = base.messages.filter { m -> m.id !in pruneIds },
+                        contextCheckpoints = base.contextCheckpoints.filter { cp -> cp.replyId in historyIds },
+                    )
+                    // 回收不再被任何保留消息 / 待发草稿引用的旧附件文件；新提问沿用的附件
+                    // localPath 仍在保留集合内，不会被误删。
+                    val keptAttach = pruned.messages
+                        .flatMap { m -> (m as? Message.User)?.files.orEmpty() }
+                        .mapNotNull { it.localPath }
+                        .toHashSet()
+                    draftAttachments(sessionId).forEach { keptAttach += it.localPath }
+                    val orphanAttach = removedMessages
+                        .flatMap { m -> (m as? Message.User)?.files.orEmpty() }
+                        .mapNotNull { it.localPath }
+                        .toHashSet() - keptAttach
+                    if (orphanAttach.isNotEmpty()) {
+                        scope.launch(Dispatchers.IO) { deleteOrphanAttachFiles(orphanAttach) }
+                    }
+                    appendBranch(pruned, original.parentId, listOf(question, reply))
                 }
-                appendBranch(pruned, original.parentId, listOf(question, reply))
+                persist(sessionId)
+                withContext(Dispatchers.IO) { streamReply(sessionId, reply, history, question, scenario = StreamScenario.EDIT) }
+            } finally {
+                _streaming.value = _streaming.value - sessionId
+                streamJobs.remove(sessionId)
             }
-            persist(sessionId)
-            withContext(Dispatchers.IO) { streamReply(sessionId, reply, history, question, scenario = StreamScenario.EDIT) }
         }
     }
 
@@ -1114,8 +1152,8 @@ class ChatStore(
         scope.launch(Dispatchers.Default) {
             updateSession(sessionId) { session ->
                 session.copy(messages = session.messages.map { message ->
-                    if (message.id == reply.id) {
-                        reply.copy(parentId = message.parentId, selectedChildId = message.selectedChildId)
+                    if (message.id == reply.id && message is Message.Assistant) {
+                        mergeReplyKeepTerminal(message, reply)
                     } else message
                 })
             }
@@ -1125,8 +1163,8 @@ class ChatStore(
     private suspend fun updateReplySync(sessionId: String, reply: Message.Assistant) {
         updateSession(sessionId) { session ->
             session.copy(messages = session.messages.map { message ->
-                if (message.id == reply.id) {
-                    reply.copy(parentId = message.parentId, selectedChildId = message.selectedChildId)
+                if (message.id == reply.id && message is Message.Assistant) {
+                    mergeReplyKeepTerminal(message, reply)
                 } else message
             })
         }
@@ -1356,7 +1394,9 @@ class ChatStore(
                             // 减少单位时间内的重组/排版次数，让渐进输出平滑可读，而不是逐块抢占主线程。
                             if (now - lastFlush > STREAM_FLUSH_INTERVAL_MS) {
                                 lastFlush = now
-                                flushMutex.withLock { updateReply(sessionId, reply) }
+                                // 同步写回：在流协程内顺序落库，避免异步 launch 的在途旧帧跨过
+                                // 终态落定后再写回，把 DONE/ERROR 覆盖回 STREAMING/PENDING。
+                                flushMutex.withLock { updateReplySync(sessionId, reply) }
                             }
                             // 流式期按节流周期把已生成快照落盘：中途被杀/崩溃可从磁盘恢复已生成正文，
                             // 不至于磁盘上只剩「提问 + 空占位」；空回复不重复写盘。
@@ -1501,8 +1541,10 @@ class ChatStore(
         } finally {
             titleSessions.remove(sessionId)
             withContext(kotlinx.coroutines.NonCancellable) {
-                updateReplySync(sessionId, reply)
+                // 终态在同一把锁内落定，保证排在最后一次 flush 之后，杜绝在途旧帧回写覆盖。
+                flushMutex.withLock { updateReplySync(sessionId, reply) }
             }
+            DebugLog.log("store", "streamReply end session=$sessionId status=${reply.status} blocks=${reply.blocks.size}")
             _streaming.value = _streaming.value - sessionId
             streamJobs.remove(sessionId)
             persist(sessionId)

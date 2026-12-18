@@ -8,6 +8,7 @@ import io.github.tmxia.deepseekr.data.ReplyStatus
 import io.github.tmxia.deepseekr.data.Session
 import io.github.tmxia.deepseekr.data.SessionSummary
 import io.github.tmxia.deepseekr.data.groupSessions
+import io.github.tmxia.deepseekr.data.mergeReplyKeepTerminal
 import io.github.tmxia.deepseekr.data.orphanAttachmentPaths
 import io.github.tmxia.deepseekr.data.replyText
 import io.github.tmxia.deepseekr.data.toAssistantMessageParam
@@ -27,6 +28,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -391,5 +393,48 @@ class NormalizedCropTest {
         val resized = NormalizedCrop(0, 0.2f, 0.2f, 0.8f, 0.8f).resizeOrMove(-1, -1, 0.9f, 0.9f, minSize = 0.1f)
         assertEquals(0.7f, resized.left, 0.001f)
         assertEquals(0.7f, resized.top, 0.001f)
+    }
+}
+
+class ReplyTerminalGuardTest {
+    private fun assistant(status: ReplyStatus) =
+        Message.Assistant(id = "r1", createdAt = 0, status = status, parentId = "q1")
+
+    @Test
+    fun doneNotRevertedByStreamingSnapshot() {
+        val done = assistant(ReplyStatus.DONE)
+        val streaming = assistant(ReplyStatus.STREAMING)
+        assertSame(done, mergeReplyKeepTerminal(done, streaming))
+    }
+
+    @Test
+    fun errorNotRevertedByPendingSnapshot() {
+        val err = assistant(ReplyStatus.ERROR)
+        val pending = assistant(ReplyStatus.PENDING)
+        assertSame(err, mergeReplyKeepTerminal(err, pending))
+    }
+
+    @Test
+    fun stoppedNotRevertedByStreamingSnapshot() {
+        val stopped = assistant(ReplyStatus.STOPPED)
+        val streaming = assistant(ReplyStatus.STREAMING)
+        assertSame(stopped, mergeReplyKeepTerminal(stopped, streaming))
+    }
+
+    @Test
+    fun activeSnapshotAdoptedWhenPrevStillActive() {
+        val prev = assistant(ReplyStatus.PENDING)
+        val next = assistant(ReplyStatus.STREAMING)
+        val merged = mergeReplyKeepTerminal(prev, next)
+        assertEquals(ReplyStatus.STREAMING, merged.status)
+        assertEquals("q1", merged.parentId)
+    }
+
+    @Test
+    fun terminalSnapshotAdoptedWhenNextTerminal() {
+        val prev = assistant(ReplyStatus.STREAMING)
+        val next = assistant(ReplyStatus.DONE)
+        val merged = mergeReplyKeepTerminal(prev, next)
+        assertEquals(ReplyStatus.DONE, merged.status)
     }
 }
