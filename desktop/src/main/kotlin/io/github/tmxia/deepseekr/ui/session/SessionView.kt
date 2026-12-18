@@ -440,18 +440,33 @@ fun SessionView(
             val scope = rememberCoroutineScope()
             // 历史树节点跳转：按消息 id 在可见链中定位，落在未加载段时先补载再落锚。
             val jumpToMessage: (String) -> Unit = jump@ { targetId ->
-                val absIdx = visible.indexOfFirst { it.id == targetId }
-                if (absIdx < 0) return@jump
-                if (absIdx < windowStart) {
-                    loadedCount = maxOf(loadedCount, visible.size - absIdx)
+                val allMsgs = session?.messages ?: emptyList()
+                if (allMsgs.none { it.id == targetId }) return@jump
+                // 未选中分支不在可见链上：先切链路，使其进入当前会话路径。
+                if (visible.none { it.id == targetId }) {
+                    onBeforeSwitchVersion()
+                    chatStore.selectVersion(activeId ?: return@jump, targetId)
                 }
                 scope.launch {
-                    repeat(2) { withFrameNanos { } }
+                    // 等待切链/重组后目标进入可见链（最多约 40 帧）。
+                    var waited = 0
+                    while (curVisible.none { it.id == targetId } && waited < 40) {
+                        withFrameNanos { }; waited++
+                    }
+                    val curVis = curVisible
+                    val absIdx = curVis.indexOfFirst { it.id == targetId }
+                    if (absIdx < 0) return@launch
+                    val winStart = historyWindowStart(curVis.size, loadedCount)
+                    if (absIdx < winStart) {
+                        loadedCount = maxOf(loadedCount, curVis.size - absIdx)
+                        repeat(2) { withFrameNanos { } }
+                    }
                     val curList = curShown
                     val idx = curList.indexOfFirst { it.id == targetId }
                     if (idx in curList.indices) {
                         val viewportH = listState.layoutInfo.viewportSize.height
-                        val offset = if (viewportH > 0) (viewportH * 0.32f).toInt() else 0
+                        // 目标项贴近视口顶部，仅留少量上下文。
+                        val offset = if (viewportH > 0) (viewportH * 0.12f).toInt() else 0
                         listState.scrollToItem(idx, offset)
                     }
                 }
