@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,12 +82,14 @@ fun HistoryTreePanel(
                 val expanded = question.id in expandedIds
                 val replies = question.replies
                 val multi = replies.size > 1
+                val active = replies.any { it.isSelected }
                 // 多版本时的最新版本：按创建时间取最新一条。
                 val latest = replies.maxByOrNull { it.createdAt }
                 QuestionNodeRow(
                     node = question,
                     expanded = expanded,
                     multi = multi,
+                    active = active,
                     onToggle = {
                         when {
                             replies.isEmpty() -> Unit
@@ -126,45 +128,73 @@ private fun QuestionNodeRow(
     node: HistoryTreeNode.QuestionNode,
     expanded: Boolean,
     multi: Boolean,
+    active: Boolean,
     onToggle: () -> Unit,
 ) {
     val c = DsTheme.colors
     val preview = node.msg.content.replace("\n", " ").trim()
+    // 多版本：箭头可见；折叠为弱色、展开为品牌色。当前链上的提问用品牌浅底高亮。
+    val arrowTint = when {
+        !multi -> Color.Transparent
+        expanded -> c.brandPrimary
+        else -> c.labelTertiary
+    }
+    val dotColor = if (active || multi) c.brandPrimary else c.labelTertiary
+    val titleColor = when {
+        active -> c.brandText
+        expanded -> c.brandText
+        else -> c.labelPrimary
+    }
+    val titleWeight = if (active || multi) FontWeight.Medium else FontWeight.Normal
     Row(
         Modifier.fillMaxWidth()
-            .padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
+            .padding(start = 16.dp, end = 12.dp, top = 3.dp, bottom = 3.dp)
             .clip(RoundedCornerShape(10.dp))
+            .background(if (active) c.sidebarNavItemActiveAccent else Color.Transparent)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onToggle,
             )
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (multi) {
-            Icon(
-                painterResource(if (expanded) io.github.tmxia.deepseekr.R.drawable.ic_chevron_down_14
-                else io.github.tmxia.deepseekr.R.drawable.ic_chevron_right),
-                null,
-                tint = c.labelTertiary,
-                modifier = Modifier.size(14.dp),
-            )
-        } else {
-            Spacer(Modifier.size(14.dp))
+        // 固定箭头列，保证提问/回复文本列对齐。
+        Box(Modifier.width(18.dp), contentAlignment = Alignment.Center) {
+            if (multi) {
+                Icon(
+                    painterResource(if (expanded) io.github.tmxia.deepseekr.R.drawable.ic_chevron_down_14
+                    else io.github.tmxia.deepseekr.R.drawable.ic_chevron_right),
+                    null,
+                    tint = arrowTint,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
         }
         Box(
-            Modifier.size(7.dp).clip(CircleShape).background(c.brandPrimary),
-        )
+            Modifier.width(14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
+        }
+        Spacer(Modifier.width(8.dp))
         Text(
             preview,
             fontSize = 13.sp,
-            color = c.labelPrimary,
+            fontWeight = titleWeight,
+            color = titleColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (multi) {
+            Text(
+                "${node.replies.size}",
+                fontSize = 11.sp,
+                color = c.labelTertiary,
+                modifier = Modifier.padding(start = 6.dp),
+            )
+        }
     }
 }
 
@@ -177,27 +207,36 @@ private fun ReplyNodeRow(
 ) {
     val c = DsTheme.colors
     val preview = replyText(node.msg).replace("\n", " ").trim()
-    Column(Modifier.fillMaxWidth().padding(start = 30.dp, end = 12.dp)) {
+    val selected = node.isSelected
+    val rowBg = if (selected) c.sidebarNavItemActiveAccent else Color.Transparent
+    val titleColor = if (selected) c.brandText else c.labelSecondary
+    val dotColor = if (selected) c.brandPrimary else c.labelTertiary
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp)) {
         Row(
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
+                .background(rowBg)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = onSelect,
                 )
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            // 与提问行对齐：箭头列 + 一级缩进。
+            Spacer(Modifier.width(18.dp))
             Box(
-                Modifier.size(7.dp).clip(CircleShape)
-                    .background(if (node.isSelected) c.brandText else c.labelTertiary),
-            )
+                Modifier.width(14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
+            }
+            Spacer(Modifier.width(8.dp))
             Text(
                 preview,
                 fontSize = 13.sp,
-                color = if (node.isSelected) c.brandText else c.labelSecondary,
+                color = titleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -215,7 +254,7 @@ private fun ReplyNodeRow(
             NodeInfoCard(
                 time = timeFmt.format(Date(node.createdAt)),
                 shortId = node.id.take(8),
-                modifier = Modifier.padding(start = 15.dp, bottom = 6.dp),
+                modifier = Modifier.padding(start = 40.dp, bottom = 6.dp),
             )
         }
     }
