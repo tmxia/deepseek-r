@@ -70,6 +70,18 @@ fun collectSubtreeIds(messages: List<Message>, rootId: String): Set<String> {
     return collected
 }
 
+/**
+ * 收集指定提问之下全部旧回答版本及其整条下游子树的消息 id。
+ * 用于重新生成：同一提问下的旧回答（含历史重生的兄弟版本）及其下追问旁路全部移除，
+ * 仅保留该提问本身，由新回答替换挂接。
+ */
+fun collectReplyPruneIds(messages: List<Message>, questionId: String): Set<String> {
+    val prune = HashSet<String>()
+    messages.filter { it.parentId == questionId && it is Message.Assistant }
+        .forEach { prune += collectSubtreeIds(messages, it.id) }
+    return prune
+}
+
 fun selectVersion(session: Session, messageId: String): Session {
     val normalized = session.normalized()
     val message = normalized.messages.find { it.id == messageId } ?: return normalized

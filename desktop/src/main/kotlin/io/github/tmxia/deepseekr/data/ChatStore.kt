@@ -748,7 +748,31 @@ class ChatStore(
         _outgoingReplyId.value = reply.id
         // 同 sendMessage：append 必须先于 streamReply，否则首帧状态会被 append 覆盖回 PENDING。
         streamJobs[sessionId] = scope.launch {
-            updateSession(sessionId) { appendBranch(it, question.id, listOf(reply)) }
+            updateSession(sessionId) {
+                // 重新生成：同一提问下全部旧回答版本（含历史重生的兄弟版本）及其下追问旁路
+                // 整条子树物理移除，只保留提问本身，由新回答替换挂接；旧版本不再保留为旁路。
+                val base = it.normalized()
+                val pruneIds = collectReplyPruneIds(base.messages, question.id)
+                val removedMessages = base.messages.filter { m -> m.id in pruneIds }
+                val pruned = base.copy(
+                    messages = base.messages.filter { m -> m.id !in pruneIds },
+                    contextCheckpoints = base.contextCheckpoints.filter { cp -> cp.replyId !in pruneIds },
+                )
+                // 回收被裁追问消息不再被保留消息 / 待发草稿引用的旧附件。
+                val keptAttach = pruned.messages
+                    .flatMap { m -> (m as? Message.User)?.files.orEmpty() }
+                    .mapNotNull { it.localPath }
+                    .toHashSet()
+                draftAttachments(sessionId).forEach { keptAttach += it.localPath }
+                val orphanAttach = removedMessages
+                    .flatMap { m -> (m as? Message.User)?.files.orEmpty() }
+                    .mapNotNull { it.localPath }
+                    .toHashSet() - keptAttach
+                if (orphanAttach.isNotEmpty()) {
+                    scope.launch(Dispatchers.IO) { deleteOrphanAttachFiles(orphanAttach) }
+                }
+                appendBranch(pruned, question.id, listOf(reply))
+            }
             persist(sessionId)
             withContext(Dispatchers.IO) { streamReply(sessionId, reply, history, question, scenario = StreamScenario.REGENERATE) }
         }

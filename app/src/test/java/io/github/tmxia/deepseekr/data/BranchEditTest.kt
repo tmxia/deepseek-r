@@ -296,4 +296,59 @@ class BranchEditTest {
         }
         assertEquals(listOf("u1", "a1", "u2n", "a2n"), visibleMessages(edited).map { it.id })
     }
+
+    /** 重新生成（不改提问）：同一提问下全部旧回答版本及各自下游追问旁路必须物理移除，
+     *  只保留提问本身，挂新回答；保留消息不得有指向已删节点的悬挂引用。 */
+    @Test
+    fun `regenerate prunes all old reply versions and their subtrees`() {
+        // 主链 u1-a1-u2-a2-u3-a3；u2 旁路旧版本 a2b；a2 下追问 u3；a2b 下旁路追问 u3b。
+        val sess = Session(
+            id = "s", title = "", createdAt = 0, updatedAt = 0,
+            messages = listOf(
+                u("u1", child = "a1"),
+                a("a1", child = "u2", parent = "u1"),
+                u("u2", child = "a2", parent = "a1"),
+                a("a2", child = "u3", parent = "u2"),
+                u("u3", child = "a3", parent = "a2"),
+                a("a3", parent = "u3"),
+                a("a2b", parent = "u2"),
+                u("u3b", parent = "a2b"),
+                a("a3b", parent = "u3b"),
+            ),
+            rootMessageId = "u1",
+            contextCheckpoints = listOf(
+                ContextCheckpoint(replyId = "a2", summary = "cp-a2"),
+                ContextCheckpoint(replyId = "a3", summary = "cp-a3"),
+                ContextCheckpoint(replyId = "a3b", summary = "cp-a3b"),
+            ),
+        )
+        // 复刻 regenerateReply：归一化 → 裁提问下全部旧回答子树 → 挂新回答。
+        val base = sess.normalized()
+        val questionId = "u2"
+        val pruneIds = collectReplyPruneIds(base.messages, questionId)
+        val pruned = base.copy(
+            messages = base.messages.filter { it.id !in pruneIds },
+            contextCheckpoints = base.contextCheckpoints.filter { it.replyId !in pruneIds },
+        )
+        val fresh = Message.Assistant(id = "a2n", createdAt = 0, status = ReplyStatus.DONE)
+        val edited = appendBranch(pruned, questionId, listOf(fresh))
+
+        val kept = edited.messages.map { it.id }.toSet()
+        // 旧回答版本及其下游追问全部移除。
+        listOf("a2", "u3", "a3", "a2b", "u3b", "a3b").forEach {
+            assertTrue("$it 必须物理移除", it !in kept)
+        }
+        // 提问与前文保留。
+        listOf("u1", "a1", "u2", "a2n").forEach {
+            assertTrue("$it 应保留", it in kept)
+        }
+        // 无悬挂引用。
+        edited.messages.forEach { m ->
+            if (m.parentId != null) assertTrue("parentId ${m.parentId} 指向已删节点", m.parentId in kept)
+            if (m.selectedChildId != null) assertTrue("selectedChildId ${m.selectedChildId} 指向已删节点", m.selectedChildId in kept)
+        }
+        assertEquals(listOf("u1", "a1", "u2", "a2n"), visibleMessages(edited).map { it.id })
+        // 被删回复的 checkpoint 一并清理，无悬挂 replyId。
+        edited.contextCheckpoints.forEach { cp -> assertTrue("checkpoint ${cp.replyId} 悬挂", cp.replyId in kept) }
+    }
 }
