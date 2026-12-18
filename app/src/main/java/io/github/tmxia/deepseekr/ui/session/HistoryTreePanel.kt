@@ -80,15 +80,28 @@ fun HistoryTreePanel(
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             tree.forEach { question ->
                 val expanded = question.id in expandedIds
+                val replies = question.replies
+                // 多版本时的最新版本：按创建时间取最新一条。
+                val latest = replies.maxByOrNull { it.createdAt }
                 QuestionNodeRow(
                     node = question,
                     expanded = expanded,
-                    onToggleExpand = {
-                        expandedIds = if (expanded) expandedIds - question.id else expandedIds + question.id
+                    onToggle = {
+                        when {
+                            replies.isEmpty() -> Unit
+                            // 单版本：点击直接切到该回复顶部，不展开子列表。
+                            replies.size == 1 -> onSelect(replies[0].id)
+                            // 多版本：首次点击展开版本列表并跳到最新版本顶部；已展开再点收起。
+                            !expanded -> {
+                                expandedIds = expandedIds + question.id
+                                latest?.let { onSelect(it.id) }
+                            }
+                            else -> expandedIds = expandedIds - question.id
+                        }
                     },
                 )
                 if (expanded) {
-                    question.replies.forEach { reply ->
+                    replies.forEach { reply ->
                         ReplyNodeRow(
                             node = reply,
                             info = infoId == reply.id,
@@ -109,7 +122,7 @@ fun HistoryTreePanel(
 private fun QuestionNodeRow(
     node: HistoryTreeNode.QuestionNode,
     expanded: Boolean,
-    onToggleExpand: () -> Unit,
+    onToggle: () -> Unit,
 ) {
     val c = DsTheme.colors
     val preview = node.msg.content.replace("\n", " ").trim()
@@ -120,13 +133,13 @@ private fun QuestionNodeRow(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onToggleExpand,
+                onClick = onToggle,
             )
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (node.replies.isNotEmpty()) {
+        if (node.replies.size > 1) {
             Icon(
                 painterResource(if (expanded) io.github.tmxia.deepseekr.R.drawable.ic_chevron_down_14
                 else io.github.tmxia.deepseekr.R.drawable.ic_chevron_right),
