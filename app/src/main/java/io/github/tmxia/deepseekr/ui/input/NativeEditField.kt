@@ -64,6 +64,9 @@ internal fun NativeEditField(
                 // 不把焦点/输入连接交还，残留 isFocused=true 但连接未重绑。显式置双可聚焦。
                 isFocusable = true
                 isFocusableInTouchMode = true
+                // 显式开启长按：长按弹出发起选择/复制/剪切/全选的 ActionMode 上下文菜单，
+                // 避免触摸模式下长按选区被框架默认关闭。
+                isLongClickable = true
                 gravity = android.view.Gravity.TOP or android.view.Gravity.START
                 this.typeface = typeface ?: android.graphics.Typeface.DEFAULT
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp.toFloat())

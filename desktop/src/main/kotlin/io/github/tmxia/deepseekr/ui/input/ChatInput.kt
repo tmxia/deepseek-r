@@ -397,6 +397,38 @@ fun ChatInput(
                 .padding(start = 17.dp, end = 17.dp, top = 16.dp, bottom = 10.dp)
         ) {
             val fieldHint = Strings.get(if (focused) "androidMessageHint" else "androidHoldHint")
+            // 按住说话手势只在草稿为空时挂载；已有文字时不挂指针手势，把鼠标/触摸序列完整
+            // 交回输入框，保证拖拽划选、双击选词与复制剪切全选等常规文本选择交互可用。
+            val holdToTalkModifier = if (text.isEmpty()) {
+                Modifier.pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val arm = !focused || System.currentTimeMillis() - focusAt < 300
+                        if (!arm) return@awaitEachGesture
+                        val startY = down.position.y
+                        var started = false
+                        val timer = holdScope.launch {
+                            kotlinx.coroutines.delay(380)
+                            tryStartVoice(); started = true
+                        }
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.firstOrNull() ?: break
+                            if (started && VoiceInput.status.value == VoiceInput.Status.RECORDING) {
+                                VoiceInput.canceling.value = startY - ch.position.y >= 72.dp.toPx()
+                            }
+                            if (!ch.pressed) break
+                            if (!started && kotlin.math.abs(startY - ch.position.y) > 12.dp.toPx()) break
+                        }
+                        if (!started) timer.cancel()
+                        if (started) {
+                            if (VoiceInput.canceling.value) VoiceInput.cancel() else VoiceInput.finish()
+                        }
+                    }
+                }
+            } else {
+                Modifier
+            }
             NativeEditField(
                 text = text,
                 onValueChange = { text = it; chatStore.setDraft(activeId, it) },
@@ -416,33 +448,7 @@ fun ChatInput(
                 },
                 modifier = Modifier.fillMaxWidth()
                     .heightIn(max = if (editing) EditFieldMaxHeight else NormalFieldMaxHeight)
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            val arm = text.isEmpty() &&
-                                (!focused || System.currentTimeMillis() - focusAt < 300)
-                            if (!arm) return@awaitEachGesture
-                            val startY = down.position.y
-                            var started = false
-                            val timer = holdScope.launch {
-                                kotlinx.coroutines.delay(380)
-                                tryStartVoice(); started = true
-                            }
-                            while (true) {
-                                val ev = awaitPointerEvent()
-                                val ch = ev.changes.firstOrNull() ?: break
-                                if (started && VoiceInput.status.value == VoiceInput.Status.RECORDING) {
-                                    VoiceInput.canceling.value = startY - ch.position.y >= 72.dp.toPx()
-                                }
-                                if (!ch.pressed) break
-                                if (!started && kotlin.math.abs(startY - ch.position.y) > 12.dp.toPx()) break
-                            }
-                            if (!started) timer.cancel()
-                            if (started) {
-                                if (VoiceInput.canceling.value) VoiceInput.cancel() else VoiceInput.finish()
-                            }
-                        }
-                    },
+                    .then(holdToTalkModifier),
             )
             var previousVoiceMode by remember { mutableStateOf<Boolean?>(null) }
             LaunchedEffect(voiceMode) {
