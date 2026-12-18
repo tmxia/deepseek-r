@@ -286,6 +286,8 @@ object Strings {
             "settingsAutoFoldCaption" -> pick("开启后，思考结束后将自动折叠思考内容", "Collapse thinking once an answer is ready.")
             "historyTreeTitle" -> pick("会话历史节点树", "Conversation history tree")
             "historyTreeCaption" -> pick("开启后展示提问与回复的分支导航，点击节点定位到对应消息", "Show a branch navigator of questions and replies; tap a node to locate its message.")
+            "citationMarkersTitle" -> pick("搜索引用编号", "Citation markers")
+            "citationMarkersCaption" -> pick("开启后在回答中显示引用来源的灰色编号，关闭则隐藏", "Show gray source citation numbers in answers; hide them when off.")
             "settingsDefaultRole" -> pick("默认角色", "Default role")
             "roleManage" -> pick("角色", "Roles")
             "roleBuiltinSection" -> pick("内置角色", "Built-in")

@@ -252,6 +252,7 @@ fun SessionView(
     val autoRead by settings.autoRead.collectAsState()
     val foldThinking by settings.foldThinking.collectAsState()
     val historyTree by settings.historyTree.collectAsState()
+    val showCitations by settings.showCitations.collectAsState()
 
 
     Column(Modifier.fillMaxSize().background(c.bgBase)) {
@@ -629,6 +630,7 @@ fun SessionView(
                             fresh = isLatestTurn,
                             onOpenSettings = onOpenSettings,
                             foldThinking = foldThinking,
+                            showCitations = showCitations,
                             onOpenMenu = onAssistantMenu,
                             onFeedback = onAssistantFeedback,
                             onShare = onShareCurrent,
@@ -1671,6 +1673,7 @@ fun AssistantView(
     fresh: Boolean = false,
     onOpenSettings: () -> Unit = {},
     foldThinking: Boolean = true,
+    showCitations: Boolean = true,
     onOpenMenu: (Message.Assistant, androidx.compose.ui.geometry.Rect) -> Unit = { _, _ -> },
     onFeedback: (Message.Assistant, FeedbackSheetVariant) -> Unit = { _, _ -> },
     onShare: () -> Unit = {},
@@ -1732,7 +1735,13 @@ fun AssistantView(
         mergeCache.blocks = msg.blocks
         mergeCache.merged = merged
         val markerCache = remember { MarkerShellCache() }
-        val renderBlocks = withCitationMarkersIncremental(markerCache.out, markerCache.blocks, merged, sources)
+        // 引用编号开关关闭时不向正文注入 [citation:N] 角标标记，直接使用合并后的块；
+        // 来源汇总条不受影响。
+        val renderBlocks = if (showCitations) {
+            withCitationMarkersIncremental(markerCache.out, markerCache.blocks, merged, sources)
+        } else {
+            merged
+        }
         markerCache.blocks = merged
         markerCache.out = renderBlocks
         // 官方口径：检索/浏览步骤不在正文、也不在思考展开区显示；来源统一由正文末尾的

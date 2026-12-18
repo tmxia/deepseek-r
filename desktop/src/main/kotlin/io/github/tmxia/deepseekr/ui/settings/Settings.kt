@@ -1476,6 +1476,7 @@ private fun AgreementsPage(c: io.github.tmxia.deepseekr.theme.DsColors, card: Co
 private fun PersonalizationPage(c: io.github.tmxia.deepseekr.theme.DsColors, card: Color, muted: Color, settings: SettingsStore, onPopup: (String) -> Unit) {
     val foldThinking by settings.foldThinking.collectAsState()
     val historyTree by settings.historyTree.collectAsState()
+    val showCitations by settings.showCitations.collectAsState()
     val safetyLevel by settings.safetyLevel.collectAsState()
     fun safetyLabel(level: String): String =
         Strings.get(if (level == "high") "safetyLevelHigh" else "safetyLevelLow")
@@ -1489,6 +1490,17 @@ private fun PersonalizationPage(c: io.github.tmxia.deepseekr.theme.DsColors, car
         }
     }
     Text(Strings.get("settingsAutoFoldCaption"), fontSize = 13.sp, lineHeight = 19.sp, color = muted,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp))
+
+    SettingsGroup(null, card, muted, topGap = 8.dp) {
+        Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+            .padding(start = 16.dp, end = 15.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(Strings.get("citationMarkersTitle"), fontSize = 16.sp, color = c.labelPrimary, modifier = Modifier.weight(1f))
+            RefSwitch(showCitations) { settings.setShowCitations(it) }
+        }
+    }
+    Text(Strings.get("citationMarkersCaption"), fontSize = 13.sp, lineHeight = 19.sp, color = muted,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp))
 
     SettingsGroup(null, card, muted, topGap = 8.dp) {

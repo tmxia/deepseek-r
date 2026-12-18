@@ -88,6 +88,10 @@ class SettingsStore() {
     private val _historyTree = MutableStateFlow(kv.getBoolean("history-tree", true))
     val historyTree: StateFlow<Boolean> = _historyTree
 
+    // 搜索结果正文的引用编号（灰色上标角标）。默认开启；关闭后正文不注入 [citation:N] 标记。
+    private val _showCitations = MutableStateFlow(kv.getBoolean("show-citations", true))
+    val showCitations: StateFlow<Boolean> = _showCitations
+
     private val _pinnedSessions = MutableStateFlow(readStringList("pinned-sessions"))
     val pinnedSessions: StateFlow<List<String>> = _pinnedSessions
 
@@ -234,6 +238,11 @@ class SettingsStore() {
     fun setHistoryTree(value: Boolean) {
         kv.putBoolean("history-tree", value)
         _historyTree.value = value
+    }
+
+    fun setShowCitations(value: Boolean) {
+        kv.putBoolean("show-citations", value)
+        _showCitations.value = value
     }
 
     fun setTtsVoice(value: String) {
