@@ -4,15 +4,21 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.sp
 
 /**
@@ -40,6 +46,17 @@ internal fun NativeEditField(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
 
+    // 内部持有 TextFieldValue（文本 + 光标/选区），对齐移动端「外部值比对防回环」口径。
+    // 裸 String 受控重载在外部值变化时会把选区强制拉到整段末尾：点选定位、中间插入、
+    // 粘贴后光标会跳到末尾（输入文字后跳动）。改为内部状态持有，选区由 Compose 维护；
+    // 仅当外部受控文本（草稿回灌 / 编辑回填 / 清空）与内部不一致时才回填，回填光标落末尾。
+    var fieldValue by remember { mutableStateOf(TextFieldValue(text, selection = TextRange(text.length))) }
+    LaunchedEffect(text) {
+        if (fieldValue.text != text) {
+            fieldValue = TextFieldValue(text, selection = TextRange(text.length))
+        }
+    }
+
     val fieldModifier = if (focusRequester != null) {
         modifier.focusRequester(focusRequester)
     } else {
@@ -47,8 +64,11 @@ internal fun NativeEditField(
     }
 
     BasicTextField(
-        value = text,
-        onValueChange = onValueChange,
+        value = fieldValue,
+        onValueChange = { next ->
+            fieldValue = next
+            onValueChange(next.text)
+        },
         modifier = fieldModifier.onFocusChanged { onFocusChanged(it.isFocused) },
         textStyle = TextStyle(
             color = textColor,
@@ -63,7 +83,7 @@ internal fun NativeEditField(
         ),
         interactionSource = interactionSource,
         decorationBox = { innerTextField ->
-            if (text.isEmpty()) {
+            if (fieldValue.text.isEmpty()) {
                 androidx.compose.foundation.layout.Box {
                     androidx.compose.material3.Text(
                         hint,
