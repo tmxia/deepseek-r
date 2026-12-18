@@ -44,7 +44,8 @@ import io.github.tmxia.deepseekr.theme.Strings
 import io.github.tmxia.deepseekr.ui.handCursor
 
 /**
- * 会话历史分支导航面板：按父子关系递归呈现整棵消息树（含未选中旁路分叉）。
+ * 会话历史分支导航面板：所有节点同级左对齐平铺（不按父子层级缩进），
+ * 分叉节点保留展开/收起箭头；点击叶子节点定位到对应消息。
  *
  * 交互：
  * - 内部节点（有子消息）：点击展开/收起其下分支，不跳转；
@@ -81,7 +82,6 @@ fun HistoryTreePanel(
             tree.forEach { node ->
                 TreeNodeRow(
                     node = node,
-                    depth = 0,
                     visibleIds = visibleIds,
                     expandedIds = expandedIds,
                     selectedId = selectedId,
@@ -101,7 +101,6 @@ fun HistoryTreePanel(
 @Composable
 private fun TreeNodeRow(
     node: HistoryNode,
-    depth: Int,
     visibleIds: Set<String>,
     expandedIds: Set<String>,
     selectedId: String?,
@@ -130,7 +129,7 @@ private fun TreeNodeRow(
 
     Row(
         Modifier.fillMaxWidth()
-            .padding(start = (16 + depth * 14).dp, end = 12.dp, top = 3.dp, bottom = 3.dp)
+            .padding(start = 16.dp, end = 12.dp, top = 3.dp, bottom = 3.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(rowBg)
             .handCursor()
@@ -183,7 +182,6 @@ private fun TreeNodeRow(
         node.children.forEach { child ->
             TreeNodeRow(
                 node = child,
-                depth = depth + 1,
                 visibleIds = visibleIds,
                 expandedIds = expandedIds,
                 selectedId = selectedId,
