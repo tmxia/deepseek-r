@@ -54,6 +54,9 @@ internal fun NativeEditField(
     val context = LocalContext.current
     // 供 TextWatcher 闭包读取的最新外部文本，update 阶段刷新，避免回环。
     val externalText = remember { androidx.compose.runtime.mutableStateOf(text) }
+    // 原生外观属性上次生效值：update 每次击键重组都会跑，缓存后仅在颜色/提示/行数/字体
+    // 实际变化时才回写原生控件，避免 setTextColor 等同值调用反复触发 invalidate 重绘。
+    val propsCache = remember { androidx.compose.runtime.mutableStateOf<EditProps?>(null) }
 
     AndroidView(
         factory = { ctx ->
@@ -127,6 +130,10 @@ internal fun NativeEditField(
                     FrameLayout.LayoutParams.WRAP_CONTENT,
                 ),
             )
+            propsCache.value = EditProps(
+                textColor.toArgb(), hintColor.toArgb(), hint, maxLines,
+                typeface ?: android.graphics.Typeface.DEFAULT,
+            )
             onViewReady(edit)
             layout
         },
@@ -142,10 +149,11 @@ internal fun NativeEditField(
                 // 对齐官方 z63.c：仅在非编辑回环的情况下才把外部文本写回原生框。
                 val hasComposing = current.getSpans(0, current.length, Any::class.java)
                     .any { current.getSpanFlags(it) and android.text.Spanned.SPAN_COMPOSING != 0 }
-                // 先比长度：不等直接判定需回填，省掉整段长文本 toString 拷贝；等长才逐字比较，
-                // 与原 toString().equals(text) 结果完全等价。
+                // 先比长度：不等直接判定需回填，省掉整段长文本拷贝；等长再逐字符比较，
+                // 用 contentEquals 遍历 CharSequence，避免 current.toString() 再 new 一份
+                // 长字符串（长草稿下每次击键少一次整段堆拷贝）。
                 if (!hasComposing &&
-                    (current.length != text.length || current.toString() != text)) {
+                    (current.length != text.length || !current.contentEquals(text))) {
                     edit.clearComposingText()
                     edit.setText(text)
                     // 有内容落末尾；空文本也显式落 0。退出编辑清空后若不显式复位，
@@ -155,11 +163,24 @@ internal fun NativeEditField(
                     // 未走进回填分支时，无效选区(-1/-1)兜底复位到 0，避免首聚焦无落点。
                     edit.setSelection(0)
                 }
-                edit.setTextColor(textColor.toArgb())
-                edit.setHintTextColor(hintColor.toArgb())
-                edit.setHint(hint)
-                edit.maxLines = maxLines
-                edit.typeface = typeface ?: android.graphics.Typeface.DEFAULT
+                val curProps = EditProps(
+                    textColor.toArgb(), hintColor.toArgb(), hint, maxLines,
+                    typeface ?: android.graphics.Typeface.DEFAULT,
+                )
+                val prevProps = propsCache.value
+                if (prevProps != curProps) {
+                    if (prevProps == null || prevProps.textColor != curProps.textColor)
+                        edit.setTextColor(curProps.textColor)
+                    if (prevProps == null || prevProps.hintColor != curProps.hintColor)
+                        edit.setHintTextColor(curProps.hintColor)
+                    if (prevProps == null || prevProps.hint != curProps.hint)
+                        edit.setHint(curProps.hint)
+                    if (prevProps == null || prevProps.maxLines != curProps.maxLines)
+                        edit.maxLines = curProps.maxLines
+                    if (prevProps == null || prevProps.typeface != curProps.typeface)
+                        edit.typeface = curProps.typeface
+                    propsCache.value = curProps
+                }
             }
         },
     )
@@ -172,6 +193,15 @@ internal fun NativeEditField(
 private class FocusSearchBlockLayout(ctx: android.content.Context) : FrameLayout(ctx) {
     override fun focusSearch(focused: View?, direction: Int): View? = null
 }
+
+/** 原生输入框外观属性缓存快照，仅用于比对是否需要回写原生控件。 */
+private data class EditProps(
+    val textColor: Int,
+    val hintColor: Int,
+    val hint: String,
+    val maxLines: Int,
+    val typeface: android.graphics.Typeface,
+)
 
 private fun resolveInputType(
     autoCorrect: Boolean,

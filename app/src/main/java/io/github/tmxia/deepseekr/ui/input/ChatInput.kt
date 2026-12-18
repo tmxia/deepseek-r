@@ -531,7 +531,12 @@ fun ChatInput(
             }
             NativeEditField(
                 text = text,
-                onValueChange = { text = it; chatStore.setDraft(activeId, it) },
+                onValueChange = { next ->
+                    val t0 = System.nanoTime()
+                    text = next
+                    chatStore.setDraft(activeId, next)
+                    DebugLog.logDebug("input", "onChange len=${next.length} draft=${(System.nanoTime() - t0) / 1000}us")
+                },
                 textColor = c.labelPrimary,
                 hint = fieldHint,
                 hintColor = c.labelCaption,
