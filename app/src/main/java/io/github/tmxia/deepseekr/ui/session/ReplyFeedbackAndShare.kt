@@ -425,6 +425,7 @@ private suspend fun generateShareCardPng(
 fun MessageShareOverlay(
     session: Session,
     onClose: () -> Unit,
+    showCitations: Boolean = true,
 ) {
     val c = DsTheme.colors
     val ctx = LocalContext.current
@@ -557,8 +558,9 @@ fun MessageShareOverlay(
                         // 复用主界面 blocks → 合并 → 引用标记 → MarkdownBody 渲染链路，
                         // 避免分享预览把 **、###、--- 等 markdown 标记裸露成纯文本。
                         val sources = remember(msg.blocks) { searchSources(msg.blocks) }
-                        val renderBlocks = remember(msg.blocks, sources) {
-                            withCitationMarkers(mergeAdjacentText(msg.blocks), sources)
+                        val renderBlocks = remember(msg.blocks, sources, showCitations) {
+                            if (showCitations) withCitationMarkers(mergeAdjacentText(msg.blocks), sources)
+                            else mergeAdjacentText(msg.blocks)
                         }
                         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                             renderBlocks.forEach { block ->

@@ -1093,7 +1093,7 @@ fun SessionView(
         )
     }
     shareSession?.let { s ->
-        MessageShareOverlay(session = s, onClose = { shareSession = null })
+        MessageShareOverlay(session = s, onClose = { shareSession = null }, showCitations = showCitations)
     }
     selectTextTarget?.let { selectedText ->
         TextSelectionOverlay(
