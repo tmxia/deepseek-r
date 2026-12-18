@@ -133,6 +133,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             App(settings, chatStore)
         }
+        io.github.tmxia.deepseekr.data.FrameMonitor.attach()
         handleShareIntent(intent)
     }
 
