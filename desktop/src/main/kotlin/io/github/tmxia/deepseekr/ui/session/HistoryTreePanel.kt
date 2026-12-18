@@ -49,8 +49,8 @@ import java.util.Locale
  * 会话历史分支导航面板：以用户提问为节点，其下挂全部回复版本（含未选中分支）。
  *
  * 交互：
- * - 单版本提问：点击跳转到该回复顶部，面板不另列回复简介；
- * - 多版本提问：默认折叠，点击展开版本列表并跳到最新版本顶部，再点收起；
+ * - 提问主行默认折叠，点击展开并缩进列出其回复版本（单版本一条、多版本多条），再点收起；
+ * - 首次展开跳到最新（或唯一）回复顶部；
  * - 回复节点：点击跳转到对应消息，并切换简要信息卡（时间戳 + 消息短 id），再次点击收起。
  * 除当前点击选中的条目做品牌色差外，其余条目保持正常色；节点默认仅显示圆点与标题。
  */
@@ -97,12 +97,7 @@ fun HistoryTreePanel(
                     onToggle = {
                         when {
                             replies.isEmpty() -> Unit
-                            // 单版本：点击直接切到该回复顶部，提问行做选中色差，面板不另列回复行。
-                            !multi -> {
-                                selectedId = question.id
-                                onSelect(replies[0].id)
-                            }
-                            // 多版本：首次点击展开版本列表并跳到最新版本顶部；已展开再点收起。
+                            // 未展开：展开回复版本列表并跳到最新（或唯一）回复顶部；已展开：收起。
                             !expanded -> {
                                 expandedIds = expandedIds + question.id
                                 latest?.let {
@@ -114,8 +109,8 @@ fun HistoryTreePanel(
                         }
                     },
                 )
-                // 仅多版本在展开后列出各版本；单版本不显示回复简介。
-                if (multi && expanded) {
+                // 展开后缩进列出该提问的回复版本（单版本一条、多版本多条）。
+                if (expanded) {
                     replies.forEach { reply ->
                         ReplyNodeRow(
                             node = reply,
@@ -145,12 +140,8 @@ private fun QuestionNodeRow(
 ) {
     val c = DsTheme.colors
     val preview = node.msg.content.replace("\n", " ").trim()
-    // 多版本：箭头可见，展开为品牌色、折叠为弱色；单版本无箭头。
-    val arrowTint = when {
-        !multi -> Color.Transparent
-        expanded -> c.brandPrimary
-        else -> c.labelTertiary
-    }
+    // 每条提问恒带展开箭头：展开为品牌色、折叠为弱色。
+    val arrowTint = if (expanded) c.brandPrimary else c.labelTertiary
     val dotColor = when {
         selected -> c.brandPrimary
         multi -> c.brandPrimary
@@ -173,15 +164,13 @@ private fun QuestionNodeRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(18.dp), contentAlignment = Alignment.Center) {
-            if (multi) {
-                Icon(
-                    painterResource(if (expanded) io.github.tmxia.deepseekr.R.drawable.ic_chevron_down_14
-                    else io.github.tmxia.deepseekr.R.drawable.ic_chevron_right),
-                    null,
-                    tint = arrowTint,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
+            Icon(
+                painterResource(if (expanded) io.github.tmxia.deepseekr.R.drawable.ic_chevron_down_14
+                else io.github.tmxia.deepseekr.R.drawable.ic_chevron_right),
+                null,
+                tint = arrowTint,
+                modifier = Modifier.size(14.dp),
+            )
         }
         Box(
             Modifier.width(14.dp),
