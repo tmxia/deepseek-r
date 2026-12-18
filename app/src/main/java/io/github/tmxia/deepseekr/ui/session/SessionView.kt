@@ -1110,11 +1110,12 @@ fun SessionView(
     fullscreen?.let { fs ->
         FullscreenOverlay(fs, onDismiss = { fullscreen = null })
     }
+    }
     if (treeOpen) {
         Box(Modifier.fillMaxSize()) {
             Box(
                 Modifier.fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.48f))
+                    .background(Color.Black.copy(alpha = 0.55f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -1130,7 +1131,6 @@ fun SessionView(
                 )
             }
         }
-    }
     }
     }
 }
