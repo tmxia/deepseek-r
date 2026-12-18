@@ -58,9 +58,12 @@ sealed interface HistoryTreeNode {
  * 未选中分支也纳入树，便于在导航面板里查看并切换到历史版本。
  */
 fun buildHistoryTree(session: Session): List<HistoryTreeNode.QuestionNode> {
-    val messages = session.messages
+    // 先归一化回填父子关系：旧线性/导入会话若 parentId 缺失，直接按原始消息分组会
+    // 把同一提问的多版本回复拆散、误判成单版本。normalized 对已规范会话为原样返回。
+    val normalized = session.normalized()
+    val messages = normalized.messages
     if (messages.isEmpty()) return emptyList()
-    val selectedIds = visibleMessageIds(session).toHashSet()
+    val selectedIds = visibleMessageIds(normalized).toHashSet()
     val repliesByParent = messages.filterIsInstance<Message.Assistant>()
         .groupBy { it.parentId }
     val questions = messages.filterIsInstance<Message.User>()
