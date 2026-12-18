@@ -242,6 +242,8 @@ fun SessionView(
     val foldThinking by settings.foldThinking.collectAsStateWithLifecycle()
     val historyTree by settings.historyTree.collectAsStateWithLifecycle()
     var treeOpen by remember { mutableStateOf(false) }
+    // 抽屉是外层 Box 叠层（需盖住输入框），但跳转定位闭包在内容 Column 内，经此引用回连。
+    var jumpToMessageRef by remember { mutableStateOf<((String) -> Unit)?>(null) }
 
     Column(Modifier.fillMaxSize().background(c.bgBase).statusBarsPadding()) {
     
@@ -289,7 +291,7 @@ fun SessionView(
                     Modifier.size(width = 40.dp, height = 44.dp).clickable(
                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                         indication = null,
-                        onClick = { treeOpen = true },
+                        onClick = { treeOpen = !treeOpen },
                     ),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -421,6 +423,7 @@ fun SessionView(
                 }
             }
         }
+        jumpToMessageRef = jumpToMessage
 
         if (visible.isEmpty()) {
             Welcome(
@@ -870,27 +873,6 @@ fun SessionView(
             onExitEdit = exitEdit,
             onPreviewRequest = onPreviewRequest,
         )
-        if (treeOpen) {
-            Box(Modifier.fillMaxSize()) {
-                Box(
-                    Modifier.fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.48f))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) { treeOpen = false },
-                )
-                Box(
-                    Modifier.width(300.dp).fillMaxHeight().align(Alignment.CenterStart)
-                        .background(c.bgBase),
-                ) {
-                    HistoryTreePanel(
-                        session = session,
-                        onSelect = { id -> treeOpen = false; jumpToMessage(id) },
-                    )
-                }
-            }
-        }
     }
     }
     // 系统返回键 / 返回手势：这几处浮层原本只能点关闭按钮退出（或点遮罩）。
@@ -1112,6 +1094,27 @@ fun SessionView(
     }
     fullscreen?.let { fs ->
         FullscreenOverlay(fs, onDismiss = { fullscreen = null })
+    }
+    if (treeOpen) {
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier.fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.48f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { treeOpen = false },
+            )
+            Box(
+                Modifier.width(300.dp).fillMaxHeight().align(Alignment.CenterStart)
+                    .background(c.bgBase),
+            ) {
+                HistoryTreePanel(
+                    session = session,
+                    onSelect = { id -> treeOpen = false; jumpToMessageRef?.invoke(id) },
+                )
+            }
+        }
     }
     }
     }
