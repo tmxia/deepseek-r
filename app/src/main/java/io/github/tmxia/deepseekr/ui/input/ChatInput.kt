@@ -28,6 +28,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -104,23 +107,20 @@ fun ChatInput(
     var focused by remember { mutableStateOf(false) }
     var focusAt by remember { mutableStateOf(0L) }
     val context = LocalContext.current
-    val editTextRef = remember { mutableStateOf<android.widget.EditText?>(null) }
+    val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val focusView = LocalView.current
     val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
         as android.view.inputmethod.InputMethodManager
     fun composerRequestFocus() {
-        val e = editTextRef.value
-        e?.requestFocus()
-        imm.showSoftInput(e, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        focusRequester.requestFocus()
+        imm.showSoftInput(focusView, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
     }
     fun composerClearFocus() {
-        val e = editTextRef.value
-        val activity = context as? android.app.Activity
-        // 对齐官方 CustomEditText / fw：先清焦，再隐藏输入法。若先 hide 后 clearFocus，
-        // 清焦触发的焦点重分配会把输入法重新挂回，导致键盘收不下去。
-        e?.clearFocus()
-        val token = e?.rootView?.windowToken
-            ?: activity?.window?.decorView?.windowToken
-        imm.hideSoftInputFromWindow(token, android.view.inputmethod.InputMethodManager.HIDE_NOT_ALWAYS)
+        // 对齐原生口径：先清焦，再隐藏输入法。若先 hide 后 clearFocus，清焦触发的焦点重分配
+        // 会把输入法重新挂回，导致键盘收不下去。
+        focusManager.clearFocus()
+        imm.hideSoftInputFromWindow(focusView.windowToken, android.view.inputmethod.InputMethodManager.HIDE_NOT_ALWAYS)
     }
     val holdScope = androidx.compose.runtime.rememberCoroutineScope()
     
@@ -545,7 +545,7 @@ fun ChatInput(
                 textColor = c.labelPrimary,
                 hint = fieldHint,
                 hintColor = c.labelCaption,
-                typeface = DsTheme.bodyTypeface,
+                fontFamily = DsTheme.fontFamily,
                 maxLines = if (editing) EDIT_FIELD_MAX_LINES else 7,
                 onFocusChanged = { hasFocus ->
                     focused = hasFocus
@@ -555,7 +555,7 @@ fun ChatInput(
                         showAttachments = false
                     }
                 },
-                onViewReady = { editTextRef.value = it },
+                focusRequester = focusRequester,
                 modifier = Modifier.fillMaxWidth()
                     .heightIn(max = if (editing) EditFieldMaxHeight else NormalFieldMaxHeight)
                     .then(holdToTalkModifier),
