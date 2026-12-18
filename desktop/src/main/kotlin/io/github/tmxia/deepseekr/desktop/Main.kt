@@ -74,7 +74,7 @@ fun main() {
     }
     // 启动期扫描 ImageIO 服务注册表，全局注册 TwelveMonkeys webp reader（头像/附件解码均可发现）。
     runCatching { ImageIO.scanForPlugins() }
-    val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Main) }
+    val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Main + CrashLog.exceptionHandler) }
 
     var tBoot0 = 0L
     var tBoot1 = 0L

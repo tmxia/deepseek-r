@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.tmxia.deepseekr.api.ApiOrigin
+import io.github.tmxia.deepseekr.data.CrashLog
 import io.github.tmxia.deepseekr.shared.platform.Platform
 import io.github.tmxia.deepseekr.theme.Strings
 import kotlinx.coroutines.CancellationException
@@ -143,7 +144,7 @@ object VoiceInput {
 
     var debugOverlayMode = 0
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashLog.exceptionHandler)
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)

@@ -748,6 +748,7 @@ private fun SettingsRootPage(
             }
             SettingsRow(c, muted, Strings.get("debugLogClear"), danger = true, arrow = false) {
                 DebugLog.clear()
+                CrashLog.clear()
                 logNonce++
                 DsToast.show(Strings.get("debugLogCleared"))
             }

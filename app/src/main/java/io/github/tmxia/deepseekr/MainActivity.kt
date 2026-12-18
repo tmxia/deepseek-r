@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import io.github.tmxia.deepseekr.data.ChatStore
+import io.github.tmxia.deepseekr.data.CrashLog
 import io.github.tmxia.deepseekr.data.SettingsStore
 import io.github.tmxia.deepseekr.ui.App
 import io.github.tmxia.deepseekr.ui.DrawerGestureBus
@@ -24,7 +25,7 @@ class MainActivity : ComponentActivity() {
     lateinit var settings: SettingsStore
     lateinit var chatStore: ChatStore
     private val registeredReceivers = mutableListOf<BroadcastReceiver>()
-    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashLog.exceptionHandler)
 
     
     
@@ -110,7 +111,7 @@ class MainActivity : ComponentActivity() {
         } else {
             io.github.tmxia.deepseekr.api.ApiOrigin.init(applicationContext)
             settings = SettingsStore()
-            chatStore = ChatStore(applicationContext, settings, CoroutineScope(SupervisorJob() + Dispatchers.Main))
+            chatStore = ChatStore(applicationContext, settings, CoroutineScope(SupervisorJob() + Dispatchers.Main + CrashLog.exceptionHandler))
         }
         if (BuildConfig.DEBUG) {
             

@@ -65,7 +65,7 @@ object ReadAloud {
 
     @Volatile
     private var appContext: Context? = null
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashLog.exceptionHandler)
 
     private val _messageId = MutableStateFlow<String?>(null)
     val messageId: StateFlow<String?> = _messageId

@@ -17,7 +17,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 class DeepSeekApp : Application() {
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main + io.github.tmxia.deepseekr.data.CrashLog.exceptionHandler)
     lateinit var settings: SettingsStore
         private set
     lateinit var chatStore: ChatStore

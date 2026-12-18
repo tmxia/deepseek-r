@@ -66,7 +66,7 @@ object ReadAloud {
 
     enum class Status { IDLE, LOADING, PLAYING }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashLog.exceptionHandler)
 
     private val _messageId = MutableStateFlow<String?>(null)
     val messageId: StateFlow<String?> = _messageId
