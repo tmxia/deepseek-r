@@ -86,25 +86,14 @@ fun HistoryTreePanel(
                 val expanded = question.id in expandedIds
                 val replies = question.replies
                 val multi = replies.size > 1
-                // 多版本时的最新版本：按创建时间取最新一条。
-                val latest = replies.maxByOrNull { it.createdAt }
                 QuestionNodeRow(
                     node = question,
                     expanded = expanded,
                     multi = multi,
-                    selected = selectedId == question.id,
                     onToggle = {
-                        when {
-                            replies.isEmpty() -> Unit
-                            // 未展开：展开回复版本列表并跳到最新（或唯一）回复顶部；已展开：收起。
-                            !expanded -> {
-                                expandedIds = expandedIds + question.id
-                                latest?.let {
-                                    selectedId = it.id
-                                    onSelect(it.id)
-                                }
-                            }
-                            else -> expandedIds = expandedIds - question.id
+                        // 提问行只负责展开/收起，不跳转、不关抽屉；跳转在点回复行时触发。
+                        if (replies.isNotEmpty()) {
+                            expandedIds = if (expanded) expandedIds - question.id else expandedIds + question.id
                         }
                     },
                 )
@@ -134,20 +123,15 @@ private fun QuestionNodeRow(
     node: HistoryTreeNode.QuestionNode,
     expanded: Boolean,
     multi: Boolean,
-    selected: Boolean,
     onToggle: () -> Unit,
 ) {
     val c = DsTheme.colors
     val preview = node.msg.content.replace("\n", " ").trim()
     // 每条提问恒带展开箭头：展开为品牌色、折叠为弱色。
     val arrowTint = if (expanded) c.brandPrimary else c.labelTertiary
-    val dotColor = when {
-        selected -> c.brandPrimary
-        multi -> c.brandPrimary
-        else -> c.labelTertiary
-    }
-    val rowBg = if (selected) c.sidebarNavItemActiveAccent else Color.Transparent
-    val titleColor = if (selected) c.brandText else c.labelPrimary
+    val dotColor = if (multi) c.brandPrimary else c.labelTertiary
+    val rowBg = Color.Transparent
+    val titleColor = c.labelPrimary
     Row(
         Modifier.fillMaxWidth()
             .padding(start = 16.dp, end = 12.dp, top = 3.dp, bottom = 3.dp)
