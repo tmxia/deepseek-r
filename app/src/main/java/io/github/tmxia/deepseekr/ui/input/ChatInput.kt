@@ -338,6 +338,11 @@ fun ChatInput(
     }
     val voiceMode by VoiceInput.enabled.collectAsState()
     val voiceStatus by VoiceInput.status.collectAsState()
+    var recomposeCount by remember { mutableStateOf(0) }
+    SideEffect {
+        recomposeCount++
+        DebugLog.logDebug("input", "recompose #$recomposeCount len=${text.length}")
+    }
     
     VoiceInput.apiKey = { settings.apiKey.value }
     VoiceInput.onText = { t ->

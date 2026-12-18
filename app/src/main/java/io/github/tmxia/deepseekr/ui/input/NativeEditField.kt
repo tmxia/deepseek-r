@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.TextViewCompat
+import io.github.tmxia.deepseekr.data.DebugLog
 
 /**
  * 原生 [EditText] 经 [AndroidView] 桥接的多行输入框，对齐官方 ChatInputField 载体：
@@ -139,7 +140,9 @@ internal fun NativeEditField(
         },
         modifier = modifier,
         update = { layout ->
+            val t0 = System.nanoTime()
             val edit = layout.getChildAt(0) as? EditText
+            var backfill = false
             if (edit != null) {
                 externalText.value = text
                 val current = edit.text
@@ -154,6 +157,7 @@ internal fun NativeEditField(
                 // 长字符串（长草稿下每次击键少一次整段堆拷贝）。
                 if (!hasComposing &&
                     (current.length != text.length || !current.contentEquals(text))) {
+                    backfill = true
                     edit.clearComposingText()
                     edit.setText(text)
                     // 有内容落末尾；空文本也显式落 0。退出编辑清空后若不显式复位，
@@ -182,6 +186,7 @@ internal fun NativeEditField(
                     propsCache.value = curProps
                 }
             }
+            DebugLog.logDebug("input", "update len=${text.length} backfill=$backfill ${(System.nanoTime() - t0) / 1000}us")
         },
     )
 }
