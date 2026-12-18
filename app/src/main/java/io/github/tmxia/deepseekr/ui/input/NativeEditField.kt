@@ -55,6 +55,10 @@ internal fun NativeEditField(
     val context = LocalContext.current
     // 供 TextWatcher 闭包读取的最新外部文本，update 阶段刷新，避免回环。
     val externalText = remember { androidx.compose.runtime.mutableStateOf(text) }
+    // 原生框本次上抛文本的引用：打字路径下 onValueChange 把同一引用带回 Compose，
+    // update 阶段用引用相等即可判定"外部值就是原生当前内容"，跳过整段长文本逐字符
+    // 比对。草稿回灌/编辑回填路径拿到的是另一引用，仍走长度 + contentEquals 比对。
+    val nativeOrigin = remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     // 原生外观属性上次生效值：update 每次击键重组都会跑，缓存后仅在颜色/提示/行数/字体
     // 实际变化时才回写原生控件，避免 setTextColor 等同值调用反复触发 invalidate 重绘。
     val propsCache = remember { androidx.compose.runtime.mutableStateOf<EditProps?>(null) }
@@ -107,6 +111,7 @@ internal fun NativeEditField(
                     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                     override fun afterTextChanged(s: android.text.Editable?) {
                         val next = s?.toString().orEmpty()
+                        nativeOrigin.value = next
                         if (next != externalText.value) onValueChange(next)
                     }
                 }
@@ -152,14 +157,17 @@ internal fun NativeEditField(
                 // 对齐官方 z63.c：仅在非编辑回环的情况下才把外部文本写回原生框。
                 val hasComposing = current.getSpans(0, current.length, Any::class.java)
                     .any { current.getSpanFlags(it) and android.text.Spanned.SPAN_COMPOSING != 0 }
-                // 先比长度：不等直接判定需回填，省掉整段长文本拷贝；等长再逐字符比较，
-                // 用 contentEquals 遍历 CharSequence，避免 current.toString() 再 new 一份
-                // 长字符串（长草稿下每次击键少一次整段堆拷贝）。
-                if (!hasComposing &&
+                // 引用同源短路：本次外部文本就是原生上抛的同一串（打字路径），直接判定
+                // 一致，省掉整段长文本遍历。非同源（草稿回灌/编辑回填）再比长度，不等
+                // 直接判定需回填，等长再逐字符 contentEquals，避免 current.toString()
+                // 再 new 一份长字符串（长草稿下每次击键少一次整段堆拷贝）。
+                val sameNativeOrigin = text === nativeOrigin.value
+                if (!hasComposing && !sameNativeOrigin &&
                     (current.length != text.length || !current.contentEquals(text))) {
                     backfill = true
                     edit.clearComposingText()
                     edit.setText(text)
+                    nativeOrigin.value = text
                     // 有内容落末尾；空文本也显式落 0。退出编辑清空后若不显式复位，
                     // 编辑态残留的无效选区(-1/-1)会留在框内，Editor 在选区无效时不画光标。
                     edit.setSelection(if (text.isNotEmpty()) text.length else 0)
