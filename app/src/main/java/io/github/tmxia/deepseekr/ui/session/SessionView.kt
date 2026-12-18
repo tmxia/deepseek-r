@@ -63,6 +63,7 @@ import io.github.tmxia.deepseekr.data.replyText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -245,6 +246,9 @@ fun SessionView(
     var treeOpen by remember { mutableStateOf(false) }
     // 抽屉是外层 Box 叠层（需盖住输入框），但跳转定位闭包在内容 Column 内，经此引用回连。
     var jumpToMessageRef by remember { mutableStateOf<((String) -> Unit)?>(null) }
+    // 当前视口正在浏览的消息 id：历史树据此高亮实际所在节点，而不是固定取可见链末条（最新回复）。
+    // 由内容列表滚动协程按视口中心条目同步；会话切换重置，解析不到时由调用方兜底末条。
+    var viewedMessageId by remember(session?.id) { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().background(c.bgBase).statusBarsPadding()) {
     
@@ -734,6 +738,8 @@ fun SessionView(
                             else -> viewportMode
                         }
                         lastPos = pos
+                        // 同步视口中心所在消息：历史树打开时高亮实际浏览节点，而非固定末条。
+                        viewedMessageId = resolveViewedMessageId(curVisible, curShown.size, windowStart, listState)
                     }
             }
             LaunchedEffect(session?.id) {
@@ -1127,7 +1133,7 @@ fun SessionView(
             ) {
                 HistoryTreePanel(
                     session = session,
-                    currentId = session?.let { visibleMessages(it).lastOrNull()?.id },
+                    currentId = viewedMessageId ?: session?.let { visibleMessages(it).lastOrNull()?.id },
                     onSelect = { id -> treeOpen = false; jumpToMessageRef?.invoke(id) },
                 )
             }
@@ -2525,4 +2531,34 @@ private fun deltaHasClosingFence(prevText: String, newText: String): Boolean {
         if (t.startsWith("```") || t.startsWith("~~~")) return true
     }
     return false
+}
+
+/**
+ * 解析当前视口垂直中心最近的列表条目对应的消息 id，供历史树高亮实际浏览节点。
+ * 窗口分段加载时顶部「加载更早」占位行不计入；解析不到返回 null，由调用方兜底末条。
+ */
+private fun resolveViewedMessageId(
+    visible: List<Message>,
+    shownSize: Int,
+    windowStart: Int,
+    listState: LazyListState,
+): String? {
+    val info = listState.layoutInfo
+    if (visible.isEmpty() || info.totalItemsCount == 0) return null
+    val placeholder = if (windowStart > 0) 1 else 0
+    val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2
+    var bestIndex = -1
+    var bestDist = Int.MAX_VALUE
+    for (item in info.visibleItemsInfo) {
+        if (item.index < placeholder || item.index >= placeholder + shownSize) continue
+        val itemCenter = item.offset + item.size / 2
+        val dist = abs(itemCenter - viewportCenter)
+        if (dist < bestDist) {
+            bestDist = dist
+            bestIndex = item.index
+        }
+    }
+    if (bestIndex < 0) return null
+    val absIndex = windowStart + (bestIndex - placeholder)
+    return visible.getOrNull(absIndex)?.id
 }
