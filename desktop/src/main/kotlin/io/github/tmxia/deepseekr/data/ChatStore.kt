@@ -1119,9 +1119,10 @@ class ChatStore(
                 // 先归一化再裁剪：旧线性快照 parentId 未回填时，直接沿原始 messages 收集
                 // 会漏掉后续轮次，导致被编辑轮之后的旧内容残留。
                 val base = it.normalized()
-                // 彻底裁掉被编辑轮及其之后整条旧子树（不可切回旧版本）：
-                // 旧提问、旧回答及后续所有轮次从会话移除，只保留前文 + 新提问 + 新回答。
-                val pruneIds = collectSubtreeIds(base.messages, original.id)
+                // 彻底重建父节点下的旧分叉（不可切回旧版本）：被编辑提问自身子树连同
+                // 同父其他并列提问分叉、旧回答版本及下游追问一并移除，只保留父节点，
+                // 由新提问 + 新回答全新挂接；编辑根提问时清空全部旧根树。
+                val pruneIds = collectSiblingSubtreeIds(base.messages, original.id)
                 val removedMessages = base.messages.filter { m -> m.id in pruneIds }
                 val pruned = base.copy(
                     messages = base.messages.filter { m -> m.id !in pruneIds },

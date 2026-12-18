@@ -82,6 +82,21 @@ fun collectReplyPruneIds(messages: List<Message>, questionId: String): Set<Strin
     return prune
 }
 
+/**
+ * 收集目标消息自身及其同父所有兄弟分支的整条子树 id。
+ * 用于编辑重建：提交后父节点下的旧提问分叉、旧回答版本及其下游全部清除，
+ * 只保留父节点本身，由新问答链全新挂接；父为 null（根）时清空全部旧根树。
+ */
+fun collectSiblingSubtreeIds(messages: List<Message>, messageId: String): Set<String> {
+    val target = messages.find { it.id == messageId }
+    val parentId = target?.parentId
+    val prune = HashSet<String>()
+    messages.filter { it.parentId == parentId }.forEach { sibling ->
+        prune += collectSubtreeIds(messages, sibling.id)
+    }
+    return prune
+}
+
 fun selectVersion(session: Session, messageId: String): Session {
     val normalized = session.normalized()
     val message = normalized.messages.find { it.id == messageId } ?: return normalized

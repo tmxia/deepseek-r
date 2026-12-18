@@ -171,11 +171,11 @@ class BranchEditTest {
         assertTrue("旧回答 a2 不应在可见链", "a2" !in visible)
     }
 
-    /** 双向分叉会话编辑中间轮：被编辑轮子树（含其下多版本/追问旁路）物理移除，
+    /** 双向分叉会话编辑中间轮：被编辑提问自身子树连同同父并列分叉全部物理移除，
      *  保留消息不得有指向已删节点的悬挂 parentId / selectedChildId，可见链连续不断。 */
     @Test
     fun `edit turn on branching tree leaves no dangling references`() {
-        // 主链 u1-a1-u2-a2-u3-a3；旁路：a1->u2b（追问）、u2->a2b（重生）、a2->u3b（追问）。
+        // 主链 u1-a1-u2-a2-u3-a3；旁路：a1->u2b（并列提问分叉）、u2->a2b（重生版本）、a2->u3b（追问）。
         val sess = Session(
             id = "s", title = "", createdAt = 0, updatedAt = 0,
             messages = listOf(
@@ -195,10 +195,10 @@ class BranchEditTest {
                 ContextCheckpoint(replyId = "a3", summary = "cp-a3"),
             ),
         )
-        // 复刻 editMessage：规范化 → 定位 original → 裁子树 → 挂新提问+新回答。
+        // 复刻 editMessage：规范化 → 定位 original → 裁同父全部兄弟分支 → 挂新提问+新回答。
         val normalized = sess.normalized()
         val original = normalized.messages.first { it.id == "u2" }
-        val pruneIds = collectSubtreeIds(normalized.messages, original.id)
+        val pruneIds = collectSiblingSubtreeIds(normalized.messages, original.id)
         val pruned = normalized.copy(
             messages = normalized.messages.filter { it.id !in pruneIds },
             contextCheckpoints = normalized.contextCheckpoints.filter { it.replyId !in pruneIds },
@@ -213,12 +213,12 @@ class BranchEditTest {
             if (m.parentId != null) assertTrue("parentId ${m.parentId} 指向已删节点", m.parentId in kept)
             if (m.selectedChildId != null) assertTrue("selectedChildId ${m.selectedChildId} 指向已删节点", m.selectedChildId in kept)
         }
-        // 被删子树物理移除（含其下旁路版本）。
-        listOf("u2", "a2", "u3", "a3", "a2b", "u3b").forEach {
+        // 被删子树连同同父并列分叉物理移除（含其下旁路版本/追问）。
+        listOf("u2", "a2", "u3", "a3", "a2b", "u3b", "u2b").forEach {
             assertTrue("$it 必须物理移除", it !in kept)
         }
-        // 前文与同层旁路追问保留。
-        listOf("u1", "a1", "u2b", "u2n", "a2n").forEach {
+        // 前文与新链保留。
+        listOf("u1", "a1", "u2n", "a2n").forEach {
             assertTrue("$it 应保留", it in kept)
         }
         // 可见链连续，无断链/悬空。
@@ -350,5 +350,38 @@ class BranchEditTest {
         assertEquals(listOf("u1", "a1", "u2", "a2n"), visibleMessages(edited).map { it.id })
         // 被删回复的 checkpoint 一并清理，无悬挂 replyId。
         edited.contextCheckpoints.forEach { cp -> assertTrue("checkpoint ${cp.replyId} 悬挂", cp.replyId in kept) }
+    }
+
+    /** 连续两次重新生成：上一轮刚生成的回答也应被下一轮裁掉，旧版本不累积、不残留。 */
+    @Test
+    fun `consecutive regenerations do not accumulate old reply versions`() {
+        var sess = Session(
+            id = "s", title = "", createdAt = 0, updatedAt = 0,
+            messages = listOf(
+                u("u1", child = "a1"),
+                a("a1", child = "u2", parent = "u1"),
+                u("u2", child = "a2", parent = "a1"),
+                a("a2", parent = "u2"),
+            ),
+            rootMessageId = "u1",
+        )
+        // 第一次重生：裁旧 a2，挂 a2n。
+        val prune1 = collectReplyPruneIds(sess.messages, "u2")
+        val pruned1 = sess.copy(messages = sess.messages.filter { it.id !in prune1 })
+        sess = appendBranch(pruned1, "u2", listOf(a("a2n", parent = "u2")))
+        // 第二次重生：裁掉 a2n，挂 a2n2。
+        val prune2 = collectReplyPruneIds(sess.messages, "u2")
+        val pruned2 = sess.copy(messages = sess.messages.filter { it.id !in prune2 })
+        sess = appendBranch(pruned2, "u2", listOf(a("a2n2", parent = "u2")))
+
+        val kept = sess.messages.map { it.id }.toSet()
+        assertTrue("首轮旧回答 a2 必须移除", "a2" !in kept)
+        assertTrue("上一轮回答 a2n 必须移除", "a2n" !in kept)
+        assertTrue("最新回答 a2n2 保留", "a2n2" in kept)
+        assertEquals(listOf("u1", "a1", "u2", "a2n2"), visibleMessages(sess).map { it.id })
+        sess.messages.forEach { m ->
+            if (m.parentId != null) assertTrue("parentId ${m.parentId} 悬挂", m.parentId in kept)
+            if (m.selectedChildId != null) assertTrue("selectedChildId ${m.selectedChildId} 悬挂", m.selectedChildId in kept)
+        }
     }
 }
