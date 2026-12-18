@@ -13,14 +13,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.ui.res.painterResource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,28 +28,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.tmxia.deepseekr.data.HistoryTreeNode
+import io.github.tmxia.deepseekr.data.HistoryNode
+import io.github.tmxia.deepseekr.data.Message
 import io.github.tmxia.deepseekr.data.Session
-import io.github.tmxia.deepseekr.data.buildHistoryTree
+import io.github.tmxia.deepseekr.data.buildMessageTree
 import io.github.tmxia.deepseekr.data.replyText
+import io.github.tmxia.deepseekr.data.visibleMessageIdSet
 import io.github.tmxia.deepseekr.theme.DsTheme
 import io.github.tmxia.deepseekr.theme.Strings
 import io.github.tmxia.deepseekr.ui.handCursor
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
- * 会话历史分支导航面板：以用户提问为节点，其下挂全部回复版本（含未选中分支）。
+ * 会话历史分支导航面板：按父子关系递归呈现整棵消息树（含未选中旁路分叉）。
  *
  * 交互：
- * - 提问主行默认折叠，点击仅展开/收起并缩进列出其回复版本（单版本一条、多版本多条），不跳转、不关抽屉；
- * - 回复节点：点击跳转到对应消息，并切换简要信息卡（时间戳 + 消息短 id），再次点击收起。
- * 除当前点击选中的回复条目做品牌色差外，其余条目保持正常色；节点默认仅显示圆点与标题。
+ * - 内部节点（有子消息）：点击展开/收起其下分支，不跳转；
+ * - 叶子节点（无子消息）：点击跳转到对应消息；
+ * - 当前可见链上的节点默认展开并以主文字色呈现，旁路分支弱色。
  */
 @Composable
 fun HistoryTreePanel(
@@ -60,13 +58,11 @@ fun HistoryTreePanel(
     modifier: Modifier = Modifier,
 ) {
     val c = DsTheme.colors
-    val tree = remember(session) { session?.let { buildHistoryTree(it) } ?: emptyList() }
-    // 折叠/信息卡/选中态均绑定当前会话，切换会话后重置，避免残留旧高亮与展开。
-    var expandedIds by remember(session?.id) { mutableStateOf<Set<String>>(emptySet()) }
-    var infoId by remember(session?.id) { mutableStateOf<String?>(null) }
-    // 当前点击选中的条目：仅此条目做品牌色差，其余保持正常色。
+    val tree = remember(session) { session?.let { buildMessageTree(it) } ?: emptyList() }
+    val visibleIds = remember(session) { session?.let { visibleMessageIdSet(it) } ?: emptySet() }
+    // 默认展开当前可见链路径；旁路分叉保持折叠。
+    var expandedIds by remember(session?.id) { mutableStateOf(visibleIds) }
     var selectedId by remember(session?.id) { mutableStateOf<String?>(null) }
-    val timeFmt = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()) }
 
     Column(
         modifier = modifier
@@ -82,78 +78,81 @@ fun HistoryTreePanel(
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp),
         )
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-            tree.forEach { question ->
-                val expanded = question.id in expandedIds
-                val replies = question.replies
-                val multi = replies.size > 1
-                QuestionNodeRow(
-                    node = question,
-                    expanded = expanded,
-                    multi = multi,
-                    onToggle = {
-                        // 提问行只负责展开/收起，不跳转、不关抽屉；跳转在点回复行时触发。
-                        if (replies.isNotEmpty()) {
-                            expandedIds = if (expanded) expandedIds - question.id else expandedIds + question.id
-                        }
+            tree.forEach { node ->
+                TreeNodeRow(
+                    node = node,
+                    depth = 0,
+                    visibleIds = visibleIds,
+                    expandedIds = expandedIds,
+                    selectedId = selectedId,
+                    onToggle = { id ->
+                        expandedIds = if (id in expandedIds) expandedIds - id else expandedIds + id
+                    },
+                    onSelect = { id ->
+                        selectedId = id
+                        onSelect(id)
                     },
                 )
-                // 展开后缩进列出该提问的回复版本（单版本一条、多版本多条）。
-                if (expanded) {
-                    replies.forEach { reply ->
-                        ReplyNodeRow(
-                            node = reply,
-                            selected = selectedId == reply.id,
-                            info = infoId == reply.id,
-                            onSelect = {
-                                selectedId = reply.id
-                                onSelect(reply.id)
-                                infoId = if (infoId == reply.id) null else reply.id
-                            },
-                            timeFmt = timeFmt,
-                        )
-                    }
-                }
             }
         }
     }
 }
 
 @Composable
-private fun QuestionNodeRow(
-    node: HistoryTreeNode.QuestionNode,
-    expanded: Boolean,
-    multi: Boolean,
-    onToggle: () -> Unit,
+private fun TreeNodeRow(
+    node: HistoryNode,
+    depth: Int,
+    visibleIds: Set<String>,
+    expandedIds: Set<String>,
+    selectedId: String?,
+    onToggle: (String) -> Unit,
+    onSelect: (String) -> Unit,
 ) {
     val c = DsTheme.colors
-    val preview = node.msg.content.replace("\n", " ").trim()
-    // 每条提问恒带展开箭头：展开为品牌色、折叠为弱色。
+    val expanded = node.id in expandedIds
+    val hasChildren = node.children.isNotEmpty()
+    val onPath = node.id in visibleIds
+    val selected = selectedId == node.id
+    val preview = nodePreview(node.msg).replace("\n", " ").trim()
+
     val arrowTint = if (expanded) c.brandPrimary else c.labelTertiary
-    val dotColor = if (multi) c.brandPrimary else c.labelTertiary
-    val rowBg = Color.Transparent
-    val titleColor = c.labelPrimary
+    val dotColor = when {
+        selected -> c.brandPrimary
+        onPath -> c.brandPrimary
+        else -> c.labelTertiary
+    }
+    val rowBg = if (selected) c.sidebarNavItemActiveAccent else Color.Transparent
+    val titleColor = when {
+        selected -> c.brandText
+        onPath -> c.labelPrimary
+        else -> c.labelSecondary
+    }
+
     Row(
         Modifier.fillMaxWidth()
-            .padding(start = 16.dp, end = 12.dp, top = 3.dp, bottom = 3.dp)
+            .padding(start = (16 + depth * 14).dp, end = 12.dp, top = 3.dp, bottom = 3.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(rowBg)
             .handCursor()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onToggle,
+                onClick = { if (hasChildren) onToggle(node.id) else onSelect(node.id) },
             )
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // 固定箭头列：仅有子节点的内部节点显示展开箭头。
         Box(Modifier.width(18.dp), contentAlignment = Alignment.Center) {
-            Icon(
-                painterResource(if (expanded) io.github.tmxia.deepseekr.R.drawable.ic_chevron_down_14
-                else io.github.tmxia.deepseekr.R.drawable.ic_chevron_right),
-                null,
-                tint = arrowTint,
-                modifier = Modifier.size(14.dp),
-            )
+            if (hasChildren) {
+                Icon(
+                    painterResource(if (expanded) io.github.tmxia.deepseekr.R.drawable.ic_chevron_down_14
+                    else io.github.tmxia.deepseekr.R.drawable.ic_chevron_right),
+                    null,
+                    tint = arrowTint,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
         }
         Box(
             Modifier.width(14.dp),
@@ -170,95 +169,32 @@ private fun QuestionNodeRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        if (multi) {
+        if (hasChildren) {
             Text(
-                "${node.replies.size}",
+                "${node.children.size}",
                 fontSize = 11.sp,
                 color = c.labelTertiary,
                 modifier = Modifier.padding(start = 6.dp),
             )
         }
     }
-}
 
-@Composable
-private fun ReplyNodeRow(
-    node: HistoryTreeNode.ReplyNode,
-    selected: Boolean,
-    info: Boolean,
-    onSelect: () -> Unit,
-    timeFmt: SimpleDateFormat,
-) {
-    val c = DsTheme.colors
-    val preview = replyText(node.msg).replace("\n", " ").trim()
-    val rowBg = if (selected) c.sidebarNavItemActiveAccent else Color.Transparent
-    val titleColor = if (selected) c.brandText else c.labelSecondary
-    val dotColor = if (selected) c.brandPrimary else c.labelTertiary
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp)) {
-        Row(
-            Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(rowBg)
-                .handCursor()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onSelect,
-                )
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Spacer(Modifier.width(18.dp))
-            Box(
-                Modifier.width(14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                preview,
-                fontSize = 13.sp,
-                color = titleColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (node.branchTotal > 1) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "${node.branchIndex}/${node.branchTotal}",
-                    fontSize = 11.sp,
-                    color = c.labelTertiary,
-                )
-            }
-        }
-        if (info) {
-            NodeInfoCard(
-                time = timeFmt.format(Date(node.createdAt)),
-                shortId = node.id.take(8),
-                modifier = Modifier.padding(start = 40.dp, bottom = 6.dp),
+    if (expanded) {
+        node.children.forEach { child ->
+            TreeNodeRow(
+                node = child,
+                depth = depth + 1,
+                visibleIds = visibleIds,
+                expandedIds = expandedIds,
+                selectedId = selectedId,
+                onToggle = { onToggle(it) },
+                onSelect = { onSelect(it) },
             )
         }
     }
 }
 
-@Composable
-private fun NodeInfoCard(
-    time: String,
-    shortId: String,
-    modifier: Modifier = Modifier,
-) {
-    val c = DsTheme.colors
-    Column(
-        modifier = modifier
-            .widthIn(max = 180.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(c.tooltipBg)
-            .border(1.dp, c.borderL1, RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-    ) {
-        Text(time, fontSize = 12.sp, color = c.labelTertiary)
-        Text("id=$shortId", fontSize = 12.sp, color = c.labelTertiary)
-    }
+private fun nodePreview(msg: Message): String = when (msg) {
+    is Message.User -> msg.content
+    is Message.Assistant -> replyText(msg)
 }
