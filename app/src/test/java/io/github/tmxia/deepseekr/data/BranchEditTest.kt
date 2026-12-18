@@ -297,10 +297,10 @@ class BranchEditTest {
         assertEquals(listOf("u1", "a1", "u2n", "a2n"), visibleMessages(edited).map { it.id })
     }
 
-    /** 重新生成（不改提问）：同一提问下全部旧回答版本及各自下游追问旁路必须物理移除，
-     *  只保留提问本身，挂新回答；保留消息不得有指向已删节点的悬挂引用。 */
+    /** 重新生成（不改提问）：旧回答版本及其下游追问旁路保留为可切换版本，新回答作为
+     *  兄弟版本挂到提问下；父节点 selectedChildId 指向新版，无悬挂引用。 */
     @Test
-    fun `regenerate prunes all old reply versions and their subtrees`() {
+    fun `regenerate keeps old reply versions as switchable branches`() {
         // 主链 u1-a1-u2-a2-u3-a3；u2 旁路旧版本 a2b；a2 下追问 u3；a2b 下旁路追问 u3b。
         val sess = Session(
             id = "s", title = "", createdAt = 0, updatedAt = 0,
@@ -322,23 +322,17 @@ class BranchEditTest {
                 ContextCheckpoint(replyId = "a3b", summary = "cp-a3b"),
             ),
         )
-        // 复刻 regenerateReply：归一化 → 裁提问下全部旧回答子树 → 挂新回答。
-        val base = sess.normalized()
+        // 复刻 regenerateReply：不裁旧消息，直接挂新回答版本。
         val questionId = "u2"
-        val pruneIds = collectReplyPruneIds(base.messages, questionId)
-        val pruned = base.copy(
-            messages = base.messages.filter { it.id !in pruneIds },
-            contextCheckpoints = base.contextCheckpoints.filter { it.replyId !in pruneIds },
-        )
         val fresh = Message.Assistant(id = "a2n", createdAt = 0, status = ReplyStatus.DONE)
-        val edited = appendBranch(pruned, questionId, listOf(fresh))
+        val edited = appendBranch(sess, questionId, listOf(fresh))
 
         val kept = edited.messages.map { it.id }.toSet()
-        // 旧回答版本及其下游追问全部移除。
+        // 旧回答版本及其下游追问旁路全部保留。
         listOf("a2", "u3", "a3", "a2b", "u3b", "a3b").forEach {
-            assertTrue("$it 必须物理移除", it !in kept)
+            assertTrue("$it 应保留为可切换版本", it in kept)
         }
-        // 提问与前文保留。
+        // 提问、前文与新版回答保留。
         listOf("u1", "a1", "u2", "a2n").forEach {
             assertTrue("$it 应保留", it in kept)
         }
@@ -347,14 +341,15 @@ class BranchEditTest {
             if (m.parentId != null) assertTrue("parentId ${m.parentId} 指向已删节点", m.parentId in kept)
             if (m.selectedChildId != null) assertTrue("selectedChildId ${m.selectedChildId} 指向已删节点", m.selectedChildId in kept)
         }
+        // 可见链沿选中版本走到新版 a2n。
         assertEquals(listOf("u1", "a1", "u2", "a2n"), visibleMessages(edited).map { it.id })
-        // 被删回复的 checkpoint 一并清理，无悬挂 replyId。
-        edited.contextCheckpoints.forEach { cp -> assertTrue("checkpoint ${cp.replyId} 悬挂", cp.replyId in kept) }
+        // checkpoint 不随重生清理。
+        edited.contextCheckpoints.forEach { cp -> assertTrue("checkpoint ${cp.replyId} 应保留", cp.replyId in kept) }
     }
 
-    /** 连续两次重新生成：上一轮刚生成的回答也应被下一轮裁掉，旧版本不累积、不残留。 */
+    /** 连续两次重新生成：历史回答版本累积保留为兄弟版本，可见链始终指向最新回答。 */
     @Test
-    fun `consecutive regenerations do not accumulate old reply versions`() {
+    fun `consecutive regenerations accumulate switchable reply versions`() {
         var sess = Session(
             id = "s", title = "", createdAt = 0, updatedAt = 0,
             messages = listOf(
@@ -365,18 +360,14 @@ class BranchEditTest {
             ),
             rootMessageId = "u1",
         )
-        // 第一次重生：裁旧 a2，挂 a2n。
-        val prune1 = collectReplyPruneIds(sess.messages, "u2")
-        val pruned1 = sess.copy(messages = sess.messages.filter { it.id !in prune1 })
-        sess = appendBranch(pruned1, "u2", listOf(a("a2n", parent = "u2")))
-        // 第二次重生：裁掉 a2n，挂 a2n2。
-        val prune2 = collectReplyPruneIds(sess.messages, "u2")
-        val pruned2 = sess.copy(messages = sess.messages.filter { it.id !in prune2 })
-        sess = appendBranch(pruned2, "u2", listOf(a("a2n2", parent = "u2")))
+        // 第一次重生：追加 a2n，旧 a2 保留。
+        sess = appendBranch(sess, "u2", listOf(a("a2n", parent = "u2")))
+        // 第二次重生：追加 a2n2，a2 / a2n 均保留。
+        sess = appendBranch(sess, "u2", listOf(a("a2n2", parent = "u2")))
 
         val kept = sess.messages.map { it.id }.toSet()
-        assertTrue("首轮旧回答 a2 必须移除", "a2" !in kept)
-        assertTrue("上一轮回答 a2n 必须移除", "a2n" !in kept)
+        assertTrue("首轮旧回答 a2 保留", "a2" in kept)
+        assertTrue("上一轮回答 a2n 保留", "a2n" in kept)
         assertTrue("最新回答 a2n2 保留", "a2n2" in kept)
         assertEquals(listOf("u1", "a1", "u2", "a2n2"), visibleMessages(sess).map { it.id })
         sess.messages.forEach { m ->
