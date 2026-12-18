@@ -84,8 +84,12 @@ internal fun NativeEditField(
                 // 在聚焦/出字时顶高。垂直间距完全由外层卡片 padding(top16/bottom10) 控制，
                 // 这里清零原生内边距，与原 Compose BasicTextField 零内边距口径对齐。
                 setPadding(0, 0, 0, 0)
-                // 对齐官方 scrollbar_style：限高内竖向滚动，超长代码在框内滚动而不是把卡片撑高。
-                movementMethod = android.text.method.ScrollingMovementMethod.getInstance()
+                // 保持 EditText 默认的 ArrowKeyMovementMethod：其 canSelectArbitrarily()=true，
+                // 支持长按选中/拖拽划选与复制/剪切/全选 ActionMode。若换成
+                // ScrollingMovementMethod（继承 BaseMovementMethod，canSelectArbitrarily()=false），
+                // 任意文本选择会被框架禁用，长按不出选择菜单。多行竖向滚动由该方法与
+                // TextView 内部滚动共同承担，无需 ScrollingMovementMethod。
+                movementMethod = android.text.method.ArrowKeyMovementMethod.getInstance()
                 isVerticalScrollBarEnabled = true
                 scrollBarStyle = android.view.View.SCROLLBARS_INSIDE_OVERLAY
                 if (android.os.Build.VERSION.SDK_INT >= 29) {
