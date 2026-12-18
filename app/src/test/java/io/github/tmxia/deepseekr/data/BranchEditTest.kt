@@ -170,4 +170,130 @@ class BranchEditTest {
         assertEquals(listOf("u1", "a1", "u2", "a2p"), visible)
         assertTrue("旧回答 a2 不应在可见链", "a2" !in visible)
     }
+
+    /** 双向分叉会话编辑中间轮：被编辑轮子树（含其下多版本/追问旁路）物理移除，
+     *  保留消息不得有指向已删节点的悬挂 parentId / selectedChildId，可见链连续不断。 */
+    @Test
+    fun `edit turn on branching tree leaves no dangling references`() {
+        // 主链 u1-a1-u2-a2-u3-a3；旁路：a1->u2b（追问）、u2->a2b（重生）、a2->u3b（追问）。
+        val sess = Session(
+            id = "s", title = "", createdAt = 0, updatedAt = 0,
+            messages = listOf(
+                u("u1", child = "a1"),
+                a("a1", child = "u2", parent = "u1"),
+                u("u2", child = "a2", parent = "a1"),
+                a("a2", child = "u3", parent = "u2"),
+                u("u3", child = "a3", parent = "a2"),
+                a("a3", parent = "u3"),
+                u("u2b", parent = "a1"),
+                a("a2b", parent = "u2"),
+                u("u3b", parent = "a2"),
+            ),
+            rootMessageId = "u1",
+            contextCheckpoints = listOf(
+                ContextCheckpoint(replyId = "a2", summary = "cp-a2"),
+                ContextCheckpoint(replyId = "a3", summary = "cp-a3"),
+            ),
+        )
+        // 复刻 editMessage：规范化 → 定位 original → 裁子树 → 挂新提问+新回答。
+        val normalized = sess.normalized()
+        val original = normalized.messages.first { it.id == "u2" }
+        val pruneIds = collectSubtreeIds(normalized.messages, original.id)
+        val pruned = normalized.copy(
+            messages = normalized.messages.filter { it.id !in pruneIds },
+            contextCheckpoints = normalized.contextCheckpoints.filter { it.replyId !in pruneIds },
+        )
+        val question = Message.User(id = "u2n", content = "new", createdAt = 0)
+        val reply = Message.Assistant(id = "a2n", createdAt = 0, status = ReplyStatus.DONE)
+        val edited = appendBranch(pruned, original.parentId, listOf(question, reply))
+
+        val kept = edited.messages.map { it.id }.toSet()
+        // 无悬挂引用：parentId / selectedChildId 必须仍指向保留节点。
+        edited.messages.forEach { m ->
+            if (m.parentId != null) assertTrue("parentId ${m.parentId} 指向已删节点", m.parentId in kept)
+            if (m.selectedChildId != null) assertTrue("selectedChildId ${m.selectedChildId} 指向已删节点", m.selectedChildId in kept)
+        }
+        // 被删子树物理移除（含其下旁路版本）。
+        listOf("u2", "a2", "u3", "a3", "a2b", "u3b").forEach {
+            assertTrue("$it 必须物理移除", it !in kept)
+        }
+        // 前文与同层旁路追问保留。
+        listOf("u1", "a1", "u2b", "u2n", "a2n").forEach {
+            assertTrue("$it 应保留", it in kept)
+        }
+        // 可见链连续，无断链/悬空。
+        assertEquals(listOf("u1", "a1", "u2n", "a2n"), visibleMessages(edited).map { it.id })
+        // 被删回复的 checkpoint 一并清理，无悬挂 replyId。
+        edited.contextCheckpoints.forEach { cp -> assertTrue("checkpoint ${cp.replyId} 悬挂", cp.replyId in kept) }
+    }
+
+    /** 编辑根提问：整棵旧链清空重建，不得残留悬挂引用。 */
+    @Test
+    fun `edit root rebuilds whole session without dangling refs`() {
+        val sess = Session(
+            id = "s", title = "", createdAt = 0, updatedAt = 0,
+            messages = listOf(
+                u("u1", child = "a1"),
+                a("a1", child = "u2", parent = "u1"),
+                u("u2", child = "a2", parent = "a1"),
+                a("a2", parent = "u2"),
+                a("a2b", parent = "u2"),
+            ),
+            rootMessageId = "u1",
+            contextCheckpoints = listOf(ContextCheckpoint(replyId = "a2", summary = "cp")),
+        )
+        val normalized = sess.normalized()
+        val original = normalized.messages.first { it.id == "u1" }
+        val pruneIds = collectSubtreeIds(normalized.messages, original.id)
+        val pruned = normalized.copy(
+            messages = normalized.messages.filter { it.id !in pruneIds },
+            contextCheckpoints = normalized.contextCheckpoints.filter { it.replyId !in pruneIds },
+        )
+        val question = Message.User(id = "u1n", content = "new root", createdAt = 0)
+        val reply = Message.Assistant(id = "a1n", createdAt = 0, status = ReplyStatus.DONE)
+        val edited = appendBranch(pruned, original.parentId, listOf(question, reply))
+
+        val kept = edited.messages.map { it.id }.toSet()
+        edited.messages.forEach { m ->
+            if (m.parentId != null) assertTrue("parentId ${m.parentId} 悬挂", m.parentId in kept)
+            if (m.selectedChildId != null) assertTrue("selectedChildId ${m.selectedChildId} 悬挂", m.selectedChildId in kept)
+        }
+        listOf("u1", "a1", "u2", "a2", "a2b").forEach { assertTrue("$it 必须移除", it !in kept) }
+        assertEquals(listOf("u1n", "a1n"), visibleMessages(edited).map { it.id })
+        assertTrue("根编辑后无残留 checkpoint", edited.contextCheckpoints.isEmpty())
+    }
+
+    /** 未归一化旧线性会话（parentId 未回填）编辑中间轮：必须先归一化再裁子树，
+     *  否则沿原始 messages 收集只能拿到被编辑提问自身，后续旧回答残留。 */
+    @Test
+    fun `edit middle on unnormalized session prunes later turns via normalized tree`() {
+        val raw = Session(
+            id = "s", title = "", createdAt = 0, updatedAt = 0,
+            messages = listOf(
+                Message.User(id = "u1", content = "u1", createdAt = 0),
+                Message.Assistant(id = "a1", createdAt = 0, status = ReplyStatus.DONE),
+                Message.User(id = "u2", content = "u2", createdAt = 0),
+                Message.Assistant(id = "a2", createdAt = 0, status = ReplyStatus.DONE),
+            ),
+        )
+        // 复刻加固后 editMessage：base = it.normalized()，裁剪作用于归一化树。
+        val base = raw.normalized()
+        val original = base.messages.first { it.id == "u2" }
+        val pruneIds = collectSubtreeIds(base.messages, original.id)
+        val pruned = base.copy(messages = base.messages.filter { it.id !in pruneIds })
+        val question = Message.User(id = "u2n", content = "edited", createdAt = 0)
+        val reply = Message.Assistant(id = "a2n", createdAt = 0, status = ReplyStatus.DONE)
+        val edited = appendBranch(pruned, original.parentId, listOf(question, reply))
+
+        val kept = edited.messages.map { it.id }.toSet()
+        assertTrue("旧 u2 必须物理移除", "u2" !in kept)
+        assertTrue("旧 a2 必须物理移除（未归一化兜底）", "a2" !in kept)
+        assertTrue("前文 u1 保留", "u1" in kept)
+        assertTrue("前文 a1 保留", "a1" in kept)
+        edited.messages.forEach { m ->
+            if (m.parentId != null) assertTrue("parentId ${m.parentId} 悬挂", m.parentId in kept)
+            if (m.selectedChildId != null) assertTrue("selectedChildId ${m.selectedChildId} 悬挂", m.selectedChildId in kept)
+        }
+        assertEquals(listOf("u1", "a1", "u2n", "a2n"), visibleMessages(edited).map { it.id })
+    }
 }

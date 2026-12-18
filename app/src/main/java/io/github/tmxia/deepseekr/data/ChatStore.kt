@@ -1069,13 +1069,31 @@ class ChatStore(
         // 且视口锚定读到的首帧是尚未挂载新回复的中间态，编辑重提后会留在被裁的旧内容处。
         streamJobs[sessionId] = scope.launch {
             updateSession(sessionId) {
+                // 先归一化再裁剪：旧线性快照 parentId 未回填时，直接沿原始 messages 收集
+                // 会漏掉后续轮次，导致被编辑轮之后的旧内容残留。
+                val base = it.normalized()
                 // 彻底裁掉被编辑轮及其之后整条旧子树（不可切回旧版本）：
                 // 旧提问、旧回答及后续所有轮次从会话移除，只保留前文 + 新提问 + 新回答。
-                val pruneIds = collectSubtreeIds(it.messages, original.id)
-                val pruned = it.copy(
-                    messages = it.messages.filter { m -> m.id !in pruneIds },
-                    contextCheckpoints = it.contextCheckpoints.filter { cp -> cp.replyId !in pruneIds },
+                val pruneIds = collectSubtreeIds(base.messages, original.id)
+                val removedMessages = base.messages.filter { m -> m.id in pruneIds }
+                val pruned = base.copy(
+                    messages = base.messages.filter { m -> m.id !in pruneIds },
+                    contextCheckpoints = base.contextCheckpoints.filter { cp -> cp.replyId !in pruneIds },
                 )
+                // 回收不再被任何保留消息 / 待发草稿引用的旧附件文件；新提问沿用的附件
+                // localPath 仍在保留集合内，不会被误删。
+                val keptAttach = pruned.messages
+                    .flatMap { m -> (m as? Message.User)?.files.orEmpty() }
+                    .mapNotNull { it.localPath }
+                    .toHashSet()
+                draftAttachments(sessionId).forEach { keptAttach += it.localPath }
+                val orphanAttach = removedMessages
+                    .flatMap { m -> (m as? Message.User)?.files.orEmpty() }
+                    .mapNotNull { it.localPath }
+                    .toHashSet() - keptAttach
+                if (orphanAttach.isNotEmpty()) {
+                    scope.launch(Dispatchers.IO) { deleteOrphanAttachFiles(orphanAttach) }
+                }
                 appendBranch(pruned, original.parentId, listOf(question, reply))
             }
             persist(sessionId)
