@@ -106,11 +106,20 @@ internal fun NativeEditField(
                     )
                 }
                 inputType = resolveInputType(autoCorrect, capitalization)
+                // 原生编辑（before→after）处理耗时：含原生 EditText 增量 reflow/布局。打点在
+                // watcher 内部，落在 App 回调之外；用于区分卡顿在原生重排还是 IME 主线程处理。
+                var beforeNs = 0L
                 val watcher = object : android.text.TextWatcher {
-                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
+                        beforeNs = System.nanoTime()
+                    }
                     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                     override fun afterTextChanged(s: android.text.Editable?) {
+                        val nativeUs = if (beforeNs != 0L) (System.nanoTime() - beforeNs) / 1000 else 0L
                         val next = s?.toString().orEmpty()
+                        if (nativeUs > 2000) {
+                            DebugLog.logDebug("input", "native edit ${nativeUs}us len=${next.length}")
+                        }
                         nativeOrigin.value = next
                         if (next != externalText.value) onValueChange(next)
                     }
