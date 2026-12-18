@@ -55,17 +55,21 @@ fun buildMessageTree(session: Session): List<HistoryNode> {
 }
 
 /**
- * 把分支树 DFS 打平为同级全量节点列表：历史树面板据此一行行平铺，
- * 不再按父子层级缩进、也不做折叠隐藏。
+ * 提问分组：每个 [Message.User] 作为组头，其下挂接的回复（[Message.Assistant]，
+ * 含同一提问的多个重生版本）作为子项；追问产生的下一个提问自然成为下一组。
+ * 历史树据此把回复折叠、缩进降级在对应提问气泡之下，组头之间顺序排列。
  */
-fun flattenMessageTree(session: Session): List<HistoryNode> {
-    val out = ArrayList<HistoryNode>()
-    fun dfs(node: HistoryNode) {
-        out.add(node)
-        node.children.forEach(::dfs)
+data class HistoryGroup(
+    val question: Message,
+    val replies: List<Message.Assistant>,
+)
+
+fun groupMessagesByQuestion(session: Session): List<HistoryGroup> {
+    val msgs = session.normalized().messages
+    val repliesByParent = msgs.filterIsInstance<Message.Assistant>().groupBy { it.parentId }
+    return msgs.filterIsInstance<Message.User>().map { q ->
+        HistoryGroup(q, repliesByParent[q.id].orEmpty())
     }
-    buildMessageTree(session).forEach(::dfs)
-    return out
 }
 
 /** 当前可见链上的消息 id 集合：面板据此区分链上/旁路着色。 */

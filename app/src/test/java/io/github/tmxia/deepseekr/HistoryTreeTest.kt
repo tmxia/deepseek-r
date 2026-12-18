@@ -5,6 +5,7 @@ import io.github.tmxia.deepseekr.data.Message
 import io.github.tmxia.deepseekr.data.ReplyStatus
 import io.github.tmxia.deepseekr.data.Session
 import io.github.tmxia.deepseekr.data.buildMessageTree
+import io.github.tmxia.deepseekr.data.groupMessagesByQuestion
 import io.github.tmxia.deepseekr.data.visibleMessageIdSet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -83,5 +84,27 @@ class HistoryTreeTest {
     fun emptySessionProducesEmptyTree() {
         val s = Session(id = "s", title = "", createdAt = 0, updatedAt = 0)
         assertTrue(buildMessageTree(s).isEmpty())
+    }
+
+    @Test
+    fun groupsRepliesUnderEachQuestion() {
+        // 主链 u1 -> a1 -> u2 -> a3；u1 另有重生旁路 a2；a1 追问出 u3（无回复）。
+        val msgs = listOf(
+            treeUser("u1", child = "a1"),
+            treeAssistant("a1", parent = "u1", child = "u2"),
+            treeUser("u2", child = "a3", parent = "a1"),
+            treeAssistant("a3", parent = "u2"),
+            treeAssistant("a2", parent = "u1"),
+            treeUser("u3", parent = "a1"),
+        )
+        val s = Session(id = "s", title = "", createdAt = 0, updatedAt = 0, messages = msgs, rootMessageId = "u1")
+        val groups = groupMessagesByQuestion(s)
+
+        // 提问按出现顺序分三组：u1、u2、u3。
+        assertEquals(listOf("u1", "u2", "u3"), groups.map { it.question.id })
+        // u1 下挂选中链回复 a1 与重生旁路 a2；u2 下挂 a3；追问 u3 暂无回复。
+        assertEquals(listOf("a1", "a2"), groups[0].replies.map { it.id })
+        assertEquals(listOf("a3"), groups[1].replies.map { it.id })
+        assertTrue(groups[2].replies.isEmpty())
     }
 }
