@@ -134,6 +134,10 @@ internal fun NativeEditField(
                     onFocusChanged(hasFocus)
                 }
                 isCursorVisible = true
+                DebugLog.logDebug(
+                    "input",
+                    "field init packedTypeface=${typeface != null} inputType=$inputType"
+                )
                 // 光标 drawable 走主题路径：AppTheme 的 android:textCursorDrawable 解析
                 // @drawable/input_cursor，颜色 tint colorControlActivated（亮/暗品牌蓝），
                 // 由框架在构造时读入 Editor 初始缓存。不在运行期 setTextCursorDrawable 回写，
