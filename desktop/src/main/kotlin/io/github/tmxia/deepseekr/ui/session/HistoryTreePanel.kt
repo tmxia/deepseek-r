@@ -114,15 +114,19 @@ private fun TreeNodeRow(
     val selected = selectedId == node.id
     val preview = nodePreview(node.msg).replace("\n", " ").trim()
 
-    val arrowTint = if (expanded) c.brandPrimary else c.labelTertiary
-    val dotColor = when {
-        selected -> c.brandPrimary
-        onPath -> c.brandPrimary
+    val arrowTint = when {
+        selected -> c.brandSelect
+        expanded -> c.brandPrimary
         else -> c.labelTertiary
     }
-    val rowBg = if (selected) c.sidebarNavItemActiveAccent else Color.Transparent
+    val dotColor = when {
+        selected -> c.brandSelect
+        expanded -> c.brandPrimary
+        else -> c.labelTertiary
+    }
+    val rowBg = if (selected) c.selectAccent else Color.Transparent
     val titleColor = when {
-        selected -> c.brandText
+        selected -> c.brandSelect
         onPath -> c.labelPrimary
         else -> c.labelSecondary
     }

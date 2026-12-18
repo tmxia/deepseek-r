@@ -431,10 +431,8 @@ fun SessionView(
                 val curList = curShown
                 val idx = curList.indexOfFirst { it.id == targetId }
                 if (idx in curList.indices) {
-                    val viewportH = listState.layoutInfo.viewportSize.height
-                    // 目标项贴近视口顶部，仅留少量上下文。
-                    val offset = if (viewportH > 0) (viewportH * 0.12f).toInt() else 0
-                    listState.scrollToItem(idx, offset)
+                    // 版本回复点击切换：目标项贴近视口顶部（回复顶部），不留偏移。
+                    listState.scrollToItem(idx, 0)
                 }
             }
         }
