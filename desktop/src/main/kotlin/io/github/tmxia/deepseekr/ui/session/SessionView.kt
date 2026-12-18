@@ -576,7 +576,12 @@ fun SessionView(
             Box(Modifier.weight(1f).fillMaxWidth()) {
             Row(Modifier.fillMaxSize()) {
             if (historyTree) {
-                HistoryTreePanel(session = session, onSelect = jumpToMessage, modifier = Modifier.width(232.dp))
+                HistoryTreePanel(
+                    session = session,
+                    currentId = session?.let { visibleMessages(it).lastOrNull()?.id },
+                    onSelect = jumpToMessage,
+                    modifier = Modifier.width(232.dp),
+                )
             }
             Box(Modifier.weight(1f).fillMaxSize()) {
             // 最新一轮判定基准只算一次，避免每个条目组合都整表扫描 visible。

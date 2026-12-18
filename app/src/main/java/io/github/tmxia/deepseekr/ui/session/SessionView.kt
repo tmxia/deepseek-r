@@ -1125,6 +1125,7 @@ fun SessionView(
             ) {
                 HistoryTreePanel(
                     session = session,
+                    currentId = session?.let { visibleMessages(it).lastOrNull()?.id },
                     onSelect = { id -> treeOpen = false; jumpToMessageRef?.invoke(id) },
                 )
             }

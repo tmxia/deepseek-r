@@ -54,7 +54,21 @@ fun buildMessageTree(session: Session): List<HistoryNode> {
     return roots.map(::build)
 }
 
-/** 当前可见链上的消息 id 集合：面板据此默认展开当前路径并区分链上/旁路着色。 */
+/**
+ * 把分支树 DFS 打平为同级全量节点列表：历史树面板据此一行行平铺，
+ * 不再按父子层级缩进、也不做折叠隐藏。
+ */
+fun flattenMessageTree(session: Session): List<HistoryNode> {
+    val out = ArrayList<HistoryNode>()
+    fun dfs(node: HistoryNode) {
+        out.add(node)
+        node.children.forEach(::dfs)
+    }
+    buildMessageTree(session).forEach(::dfs)
+    return out
+}
+
+/** 当前可见链上的消息 id 集合：面板据此区分链上/旁路着色。 */
 fun visibleMessageIdSet(session: Session): Set<String> =
     visibleMessageIds(session.normalized()).toHashSet()
 

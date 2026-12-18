@@ -17,18 +17,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -36,33 +31,28 @@ import androidx.compose.ui.unit.sp
 import io.github.tmxia.deepseekr.data.HistoryNode
 import io.github.tmxia.deepseekr.data.Message
 import io.github.tmxia.deepseekr.data.Session
-import io.github.tmxia.deepseekr.data.buildMessageTree
+import io.github.tmxia.deepseekr.data.flattenMessageTree
 import io.github.tmxia.deepseekr.data.replyText
 import io.github.tmxia.deepseekr.data.visibleMessageIdSet
 import io.github.tmxia.deepseekr.theme.DsTheme
 import io.github.tmxia.deepseekr.theme.Strings
 
 /**
- * 会话历史分支导航面板：所有节点同级左对齐平铺（不按父子层级缩进），
- * 分叉节点保留展开/收起箭头；点击叶子节点定位到对应消息。
+ * 会话历史导航面板：全量节点 DFS 打平后同级平铺，不做父子层级缩进、不折叠隐藏。
  *
- * 交互：
- * - 内部节点（有子消息）：点击展开/收起其下分支，不跳转；
- * - 叶子节点（无子消息）：点击跳转到对应消息；
- * - 当前可见链上的节点默认展开并以主文字色呈现，旁路分支弱色。
+ * 着色优先级：当前选中（[currentId]）紫色 > 可见链上节点品牌蓝 > 旁路分支灰色。
+ * 点击任意节点定位到对应消息；右侧数字表示该节点下挂的分叉版本数。
  */
 @Composable
 fun HistoryTreePanel(
     session: Session?,
+    currentId: String?,
     onSelect: (messageId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = DsTheme.colors
-    val tree = remember(session) { session?.let { buildMessageTree(it) } ?: emptyList() }
+    val flat = remember(session) { session?.let { flattenMessageTree(it) } ?: emptyList() }
     val visibleIds = remember(session) { session?.let { visibleMessageIdSet(it) } ?: emptySet() }
-    // 默认展开当前可见链路径；旁路分叉保持折叠。
-    var expandedIds by remember(session?.id) { mutableStateOf(visibleIds) }
-    var selectedId by remember(session?.id) { mutableStateOf<String?>(null) }
 
     Column(
         modifier = modifier
@@ -78,19 +68,12 @@ fun HistoryTreePanel(
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp),
         )
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-            tree.forEach { node ->
+            flat.forEach { node ->
                 TreeNodeRow(
                     node = node,
                     visibleIds = visibleIds,
-                    expandedIds = expandedIds,
-                    selectedId = selectedId,
-                    onToggle = { id ->
-                        expandedIds = if (id in expandedIds) expandedIds - id else expandedIds + id
-                    },
-                    onSelect = { id ->
-                        selectedId = id
-                        onSelect(id)
-                    },
+                    currentId = currentId,
+                    onSelect = { onSelect(node.id) },
                 )
             }
         }
@@ -101,31 +84,23 @@ fun HistoryTreePanel(
 private fun TreeNodeRow(
     node: HistoryNode,
     visibleIds: Set<String>,
-    expandedIds: Set<String>,
-    selectedId: String?,
-    onToggle: (String) -> Unit,
+    currentId: String?,
     onSelect: (String) -> Unit,
 ) {
     val c = DsTheme.colors
-    val expanded = node.id in expandedIds
     val hasChildren = node.children.isNotEmpty()
     val onPath = node.id in visibleIds
-    val selected = selectedId == node.id
+    val isCurrent = currentId == node.id
     val preview = nodePreview(node.msg).replace("\n", " ").trim()
 
-    val arrowTint = when {
-        selected -> c.brandSelect
-        expanded -> c.brandPrimary
-        else -> c.labelTertiary
-    }
     val dotColor = when {
-        selected -> c.brandSelect
-        expanded -> c.brandPrimary
+        isCurrent -> c.brandSelect
+        onPath -> c.brandPrimary
         else -> c.labelTertiary
     }
-    val rowBg = if (selected) c.selectAccent else Color.Transparent
+    val rowBg = if (isCurrent) c.selectAccent else Color.Transparent
     val titleColor = when {
-        selected -> c.brandSelect
+        isCurrent -> c.brandSelect
         onPath -> c.labelPrimary
         else -> c.labelSecondary
     }
@@ -138,23 +113,11 @@ private fun TreeNodeRow(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = { if (hasChildren) onToggle(node.id) else onSelect(node.id) },
+                onClick = { onSelect(node.id) },
             )
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 固定箭头列：仅有子节点的内部节点显示展开箭头。
-        Box(Modifier.width(18.dp), contentAlignment = Alignment.Center) {
-            if (hasChildren) {
-                Icon(
-                    painterResource(if (expanded) io.github.tmxia.deepseekr.R.drawable.ic_chevron_down_14
-                    else io.github.tmxia.deepseekr.R.drawable.ic_chevron_right),
-                    null,
-                    tint = arrowTint,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-        }
         Box(
             Modifier.width(14.dp),
             contentAlignment = Alignment.Center,
@@ -176,19 +139,6 @@ private fun TreeNodeRow(
                 fontSize = 11.sp,
                 color = c.labelTertiary,
                 modifier = Modifier.padding(start = 6.dp),
-            )
-        }
-    }
-
-    if (expanded) {
-        node.children.forEach { child ->
-            TreeNodeRow(
-                node = child,
-                visibleIds = visibleIds,
-                expandedIds = expandedIds,
-                selectedId = selectedId,
-                onToggle = { onToggle(it) },
-                onSelect = { onSelect(it) },
             )
         }
     }
