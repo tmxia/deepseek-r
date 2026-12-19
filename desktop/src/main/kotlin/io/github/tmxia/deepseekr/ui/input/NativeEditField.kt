@@ -1,31 +1,36 @@
 package io.github.tmxia.deepseekr.ui.input
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Text
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.collect
 
 /**
- * 编辑框桌面复刻：Android 端为 AndroidView 包裹原生 EditText（TextWatcher/焦点监听/行高/光标）；
- * 桌面等价用 Compose [BasicTextField]，文本/提示/颜色/字号/行高/最大行数/大小写自动纠正口径对齐。
- * 原生 EditText 句柄（editTextRef → requestFocus/clearFocus/IMM）在桌面由 FocusRequester 链替代，
- * 随 ChatInput 平移时接入；本组件只暴露文本与焦点回调。
+ * 编辑框桌面复刻：采用 Compose [rememberTextFieldState] 状态重载。
+ *
+ * 旧的 `BasicTextField(value: TextFieldValue, onValueChange)` 回调重载需要把文本提升到外部
+ * String/状态，每次击键经「IME → 回调 → 外部状态更新 → 重组 → 回填 value」的异步往返，
+ * 长文本下会产生多余重组与整段重排；[TextFieldState] 在内部同步更新编辑态，击键不再
+ * 驱动外部状态往返。对外契约（外部受控文本回填、光标落末尾、焦点回调、字号/行高/字体、
+ * 最大行数、大小写与自动纠正）与原实现保持一致。
  */
 @Composable
 internal fun NativeEditField(
@@ -45,16 +50,24 @@ internal fun NativeEditField(
     onFocusChanged: (Boolean) -> Unit = {},
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val state = rememberTextFieldState(text)
 
-    // 内部持有 TextFieldValue（文本 + 光标/选区），对齐移动端「外部值比对防回环」口径。
-    // 裸 String 受控重载在外部值变化时会把选区强制拉到整段末尾：点选定位、中间插入、
-    // 粘贴后光标会跳到末尾（输入文字后跳动）。改为内部状态持有，选区由 Compose 维护；
-    // 仅当外部受控文本（草稿回灌 / 编辑回填 / 清空）与内部不一致时才回填，回填光标落末尾。
-    var fieldValue by remember { mutableStateOf(TextFieldValue(text, selection = TextRange(text.length))) }
+    // 外部受控文本变化（草稿回灌 / 编辑回填 / 清空）与内部不一致时回填，光标落末尾。
     LaunchedEffect(text) {
-        if (fieldValue.text != text) {
-            fieldValue = TextFieldValue(text, selection = TextRange(text.length))
-        }
+        if (state.text.toString() != text) state.setTextAndPlaceCursorAtEnd(text)
+    }
+    // 内部编辑态同步回上层：走 snapshotFlow 订阅，击键不经过外部 String 状态异步往返。
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.collect { onValueChange(it) }
+    }
+
+    val textStyle = remember(textColor, fontSizeSp, lineHeightSp, fontFamily) {
+        TextStyle(
+            color = textColor,
+            fontSize = fontSizeSp.sp,
+            lineHeight = lineHeightSp.sp,
+            fontFamily = fontFamily,
+        )
     }
 
     val fieldModifier = if (focusRequester != null) {
@@ -64,37 +77,26 @@ internal fun NativeEditField(
     }
 
     BasicTextField(
-        value = fieldValue,
-        onValueChange = { next ->
-            fieldValue = next
-            onValueChange(next.text)
-        },
+        state = state,
         modifier = fieldModifier.onFocusChanged { onFocusChanged(it.isFocused) },
-        textStyle = TextStyle(
-            color = textColor,
-            fontSize = fontSizeSp.sp,
-            lineHeight = lineHeightSp.sp,
-            fontFamily = fontFamily,
-        ),
-        maxLines = maxLines,
+        textStyle = textStyle,
+        lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = maxLines),
         keyboardOptions = KeyboardOptions(
             capitalization = capitalization,
-            autoCorrect = autoCorrect,
+            autoCorrectEnabled = autoCorrect,
         ),
         interactionSource = interactionSource,
-        decorationBox = { innerTextField ->
-            if (fieldValue.text.isEmpty()) {
-                androidx.compose.foundation.layout.Box {
-                    androidx.compose.material3.Text(
+        decorator = { innerTextField ->
+            Box {
+                if (state.text.isEmpty()) {
+                    Text(
                         hint,
                         color = hintColor,
                         fontSize = fontSizeSp.sp,
                         lineHeight = lineHeightSp.sp,
                         fontFamily = fontFamily,
                     )
-                    innerTextField()
                 }
-            } else {
                 innerTextField()
             }
         },
