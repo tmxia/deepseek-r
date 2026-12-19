@@ -130,7 +130,9 @@ fun ChatInput(
     }.collectAsState(initial = chatStore.draftAttachments(activeId))
     
     
-    val canSend = (text.isNotBlank() || atts.isNotEmpty()) && !isStreaming
+    // 一次空白判定供「可发送」与「是否显示图片建议」复用；避免每击键对超长文本各扫一遍 isBlank/isNotBlank。
+    val hasText = text.isNotBlank()
+    val canSend = (hasText || atts.isNotEmpty()) && !isStreaming
     
     
     val editing = editTarget != null
@@ -334,7 +336,7 @@ fun ChatInput(
         }
         DraftAttachmentsRow(
             items = atts,
-            showSuggestions = !editing && text.isBlank() && atts.any { it.isImage },
+            showSuggestions = !editing && !hasText && atts.any { it.isImage },
             canSend = canSend,
             onRemove = { chatStore.removeDraftAttachment(activeId, it.id) },
             onPreview = { att ->
