@@ -6,7 +6,7 @@ import androidx.compose.material3.Text
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,12 +24,13 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.collect
 
 /**
- * 编辑框桌面复刻：采用 Compose [rememberTextFieldState] 状态重载。
+ * 编辑框桌面复刻：采用 Compose [TextFieldState] 状态重载。
  *
  * 旧的 `BasicTextField(value: TextFieldValue, onValueChange)` 回调重载需要把文本提升到外部
  * String/状态，每次击键经「IME → 回调 → 外部状态更新 → 重组 → 回填 value」的异步往返，
  * 长文本下会产生多余重组与整段重排；[TextFieldState] 在内部同步更新编辑态，击键不再
- * 驱动外部状态往返。对外契约（外部受控文本回填、光标落末尾、焦点回调、字号/行高/字体、
+ * 驱动外部状态往返。状态用普通 remember 持有（不参与 instance state 保存），避免长文本/
+ * 撤销栈进保存事务。对外契约（外部受控文本回填、光标落末尾、焦点回调、字号/行高/字体、
  * 最大行数、大小写与自动纠正）与原实现保持一致。
  */
 @Composable
@@ -50,7 +51,9 @@ internal fun NativeEditField(
     onFocusChanged: (Boolean) -> Unit = {},
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val state = rememberTextFieldState(text)
+    // 普通 remember 持有，不参与 instance state 保存（rememberTextFieldState 会把长文本/撤销栈
+    // 序列化进保存 Bundle）；草稿由 ChatStore 落盘，受控文本回填即可恢复。
+    val state = remember { TextFieldState(text) }
 
     // 外部受控文本变化（草稿回灌 / 编辑回填 / 清空）与内部不一致时回填，光标落末尾。
     LaunchedEffect(text) {

@@ -7,7 +7,7 @@ import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,7 +37,8 @@ import kotlinx.coroutines.flow.collect
  *
  * 改用 Compose 状态重载（[TextFieldState]）：旧的 `TextFieldValue` 回调重载每次击键要经「IME → 回调 →
  * 外部状态更新 → 重组 → 回填 value」异步往返，长文本下产生多余重组与整段重排；[TextFieldState]
- * 在内部同步更新编辑态，击键不再驱动外部状态往返。外观与原原生框一致：顶部对齐、多行内部竖向
+ * 在内部同步更新编辑态，击键不再驱动外部状态往返。状态用普通 remember 持有（不参与 instance state
+ * 保存），避免长文本/撤销栈进 Binder 事务超限。外观与原原生框一致：顶部对齐、多行内部竖向
  * 滚动、指定字号/行高/字体、提示色；长按划选、复制/剪切/全选由 Compose 内建选择能力承担。
  */
 @Composable
@@ -59,7 +60,11 @@ internal fun NativeEditField(
 ) {
     val c = DsTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
-    val state = rememberTextFieldState(text)
+    // 不走 rememberTextFieldState：其内部是 rememberSaveable，会把完整文本、选区与撤销/重做栈
+    // 序列化进 Activity instance state Bundle；超长会话/长文本切后台时该 Bundle 进 Binder 事务，
+    // 超限抛 TransactionTooLargeException。草稿/编辑内容由 ChatStore 落盘，配置变更与进程回收
+    // 后由下方受控文本回填恢复，无需 Compose 自动保存输入框。
+    val state = remember { TextFieldState(text) }
 
     // 外部受控文本变化（草稿回灌 / 编辑回填 / 清空）与内部不一致时回填，光标落末尾。
     LaunchedEffect(text) {
