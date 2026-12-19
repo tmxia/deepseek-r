@@ -830,9 +830,15 @@ class ChatStore(
             if (streamJobs.containsKey(session.id)) continue
             val path = visibleMessages(session)
             val previous = path.lastOrNull() as? Message.Assistant ?: continue
-            if (previous.status != ReplyStatus.STOPPED && previous.status != ReplyStatus.ERROR) continue
-            if (!canContinueReply(previous)) continue
-            continueReply(session.id, previous.id)
+            // 进程未死、但流协程已退出的残留活跃态（PENDING/STREAMING）：与冷启动降级口径
+            // 一致先落为 STOPPED，否则既不降级也不续写，界面会永久卡在三点等待。
+            val settled = if (previous.status == ReplyStatus.PENDING || previous.status == ReplyStatus.STREAMING) {
+                previous.copy(status = ReplyStatus.STOPPED, error = null)
+            } else previous
+            if (settled.status != ReplyStatus.STOPPED && settled.status != ReplyStatus.ERROR) continue
+            if (!canContinueReply(settled)) continue
+            updateReplyForce(session.id, settled)
+            continueReply(session.id, settled.id)
         }
     }
 
