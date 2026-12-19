@@ -29,6 +29,7 @@ class DeepSeekApp : Application() {
     override fun onCreate() {
         super.onCreate()
         io.github.tmxia.deepseekr.data.CrashLog.install(this)
+        io.github.tmxia.deepseekr.data.MainThreadWatchdog.start()
         ApiOrigin.init(applicationContext)
         io.github.tmxia.deepseekr.api.ApiBase.originProvider = { ApiOrigin.get() }
         io.github.tmxia.deepseekr.data.ReadAloud.init(applicationContext)
@@ -43,6 +44,7 @@ class DeepSeekApp : Application() {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 activeActivityCount++
+                io.github.tmxia.deepseekr.data.MainThreadWatchdog.visible = true
                 // 从后台回到前台：恢复本地中断、可续写的流式回复。
                 if (enteredBackground && activeActivityCount > 0) {
                     enteredBackground = false
@@ -55,6 +57,7 @@ class DeepSeekApp : Application() {
                 if (activeActivityCount <= 0) {
                     activeActivityCount = 0
                     enteredBackground = true
+                    io.github.tmxia.deepseekr.data.MainThreadWatchdog.visible = false
                 }
             }
 
