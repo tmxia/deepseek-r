@@ -69,4 +69,18 @@ class CitationTailStripTest {
         assertEquals("普通正文没有任何标记", stripCitationMarkup("普通正文没有任何标记"))
         assertEquals("正文末尾年份2024", stripCitationMarkup("正文末尾年份2024"))
     }
+
+    @Test
+    fun longPrefixProseKeptWithTrailingDebris() {
+        val prefix = "这是一段较长的思考正文。".repeat(500)
+        val input = prefix + "itation:70][citation:31]"
+        assertEquals(prefix, stripCitationMarkup(input))
+    }
+
+    @Test
+    fun trailingColonAndUppercaseKept() {
+        // 末尾冒号缺数字/引号，不算残骸；大写字母不纳入残骸 run。
+        assertEquals("文本:", stripCitationMarkup("文本:"))
+        assertEquals("文本ABC", stripCitationMarkup("文本ABC]"))
+    }
 }

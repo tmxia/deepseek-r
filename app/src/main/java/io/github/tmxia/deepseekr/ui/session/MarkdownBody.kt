@@ -136,9 +136,27 @@ internal val FALLBACK_BOLD_EMPHASIS_RE = Regex("""\*\*([^\s*][^*]*?[^\s*]|[^\s*]
  */
 internal val FALLBACK_ITALIC_EMPHASIS_RE = Regex("""(?<!\*)\*([^\s*][^*]*?[^\s*]|[^\s*])\*(?!\*)""")
 
-// 尾部残骸剥除所用正则：高频调用，提为常量复用，避免每帧重复编译。
-private val TAIL_SUFFIX_RE = Regex("""[a-z0-9:\[\]]+$""")
-private val CITE_DEBRIS_RE = Regex("""citation|:\d|\[|\]|:""")
+// 尾部残骸剥除判定：手写字符扫描，避免在主线程长文本上反复跑正则与 while 全扫。
+// Android ICU 正则对末尾锚定字符类 find 存在 O(n²) 退化路径，流式长正文（后台解析
+// 未回填时整段正文都进 rawTail）会在主线程整段卡住。
+// 对应旧正则 [a-z0-9:\[\]]+$：末尾连续的小写字母 / 数字 / 冒号 / 方括号残骸字符。
+private fun isTailSuffixChar(c: Char): Boolean =
+    c in 'a'..'z' || c in '0'..'9' || c == ':' || c == '[' || c == ']'
+
+/** 末尾残骸 run 是否命中引用骨架：含方括号 / `:"` / `:数字` / 子串 citation。 */
+private fun tailRunHasDebris(run: String): Boolean {
+    var i = 0
+    while (i < run.length) {
+        val c = run[i]
+        if (c == '[' || c == ']') return true
+        if (c == ':') {
+            val next = i + 1
+            if (next < run.length && (run[next].isDigit() || run[next] == '"')) return true
+        }
+        i++
+    }
+    return run.contains("citation")
+}
 private val DIGITS_RE = Regex("""\d+""")
 
 // 流式复用旧 AST 时，未覆盖的新增尾部走纯文本兜底；这一段常是被截断在半截的
@@ -146,12 +164,15 @@ private val DIGITS_RE = Regex("""\d+""")
 // 替换，直接渲染会裸出 [citation:] 骨架。这里剥除完整标记与尾部残骸，保留其余正文。
 internal fun stripCitationMarkup(raw: String): String {
     var s = CITE_RE.replace(raw, "")
-    while (true) {
-        val m = TAIL_SUFFIX_RE.find(s) ?: break
-        if (!CITE_DEBRIS_RE.containsMatchIn(m.value)) break
-        s = s.removeSuffix(m.value)
+    var end = s.length
+    while (end > 0) {
+        var j = end
+        while (j > 0 && isTailSuffixChar(s[j - 1])) j--
+        if (j == end) break // 末尾字符不属于残骸字符类，无尾部残骸可剥
+        if (!tailRunHasDebris(s.substring(j, end))) break
+        end = j
     }
-    return s
+    return if (end == s.length) s else s.substring(0, end)
 }
 
 
@@ -680,6 +701,10 @@ fun MarkdownBody(
     // heldText 仅用于取切点长度：累加各块长度即可，避免每重组把整段正文拼回成字符串。
     val heldLen = parsedChunks.sumOf { it.source.length }
     val rawTail = if (text.length > heldLen) text.substring(heldLen) else ""
+    // 尾部残骸清洗按文本缓存：流式逐帧重组时不重复跑线性扫描。
+    val cleanedTail = remember(text, rawTail) {
+        if (streaming && trailingFenceOpen(text)) "" else stripCitationMarkup(rawTail)
+    }
 
     val content: @Composable () -> Unit = {
         IntrinsicHeightGuard {
@@ -700,7 +725,6 @@ fun MarkdownBody(
                     RenderMarkdownChunk(chunk, c, uriHandler, tailStreaming, fresh, static, chunkIdx)
                 }
             }
-            val cleanedTail = if (streaming && trailingFenceOpen(text)) "" else stripCitationMarkup(rawTail)
             if (cleanedTail.isNotEmpty()) {
                 ParagraphText(androidx.compose.ui.text.AnnotatedString(cleanedTail), c)
             }
