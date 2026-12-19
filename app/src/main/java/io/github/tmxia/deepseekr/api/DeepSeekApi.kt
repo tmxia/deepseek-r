@@ -19,6 +19,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -54,6 +55,20 @@ object ApiOrigin {
 
 
 
+/**
+ * 双栈地址排序：OkHttp/系统默认按解析结果顺序先连 IPv6；国内双栈环境常存在路由不全的 v6
+ * 地址，握手一直等不到回应，会一直卡到 connectTimeout 才换回 IPv4（实测 44s/147s）。
+ * 这里把 IPv4 排到前面、IPv6 置后兜底，不丢弃任何地址——纯 v6 网络仍能走 v6。
+ */
+private object ApiDns : okhttp3.Dns {
+    override fun lookup(hostname: String): List<InetAddress> {
+        val all = InetAddress.getAllByName(hostname).toList()
+        val v4 = all.filterIsInstance<Inet4Address>()
+        val v6 = all.filterNot { it is Inet4Address }
+        return v4 + v6
+    }
+}
+
 // 共享连接池：空闲连接保活时长由默认 5 分钟放宽到 10 分钟，让启动预热与上一轮复用的连接
 // 跨短暂切后台/息屏仍留在池中，避免首轮对话又走一遍冷建连（DNS+TCP+TLS）。
 private val apiConnectionPool = ConnectionPool(4, 10, TimeUnit.MINUTES)
@@ -69,6 +84,7 @@ private val client = OkHttpClient.Builder()
         chain.proceed(req)
     }
     .connectionPool(apiConnectionPool)
+    .dns(ApiDns)
     .connectTimeout(30, TimeUnit.SECONDS)
     .readTimeout(0, TimeUnit.SECONDS)
     .writeTimeout(60, TimeUnit.SECONDS)
