@@ -21,6 +21,7 @@ import io.github.tmxia.deepseekr.data.ChatStore
 import io.github.tmxia.deepseekr.data.CrashLog
 import io.github.tmxia.deepseekr.data.DebugLog
 import io.github.tmxia.deepseekr.data.KvMigrator
+import io.github.tmxia.deepseekr.data.MainThreadWatchdog
 import io.github.tmxia.deepseekr.data.MemoryStore
 import io.github.tmxia.deepseekr.data.RoleStore
 import io.github.tmxia.deepseekr.data.SettingsStore
@@ -83,6 +84,7 @@ fun main() {
     var tBoot3 = 0L
     val settings = remember {
         CrashLog.install(null)
+        MainThreadWatchdog.start()
         ApiOrigin.init(null)
         ApiBase.originProvider = { ApiOrigin.get() }
         KvMigrator.migrateLegacySp(null)
@@ -254,8 +256,12 @@ fun main() {
         var enteredBackground by remember { mutableStateOf(false) }
         DisposableEffect(window) {
             val listener = object : WindowAdapter() {
-                override fun windowLostFocus(e: WindowEvent?) { enteredBackground = true }
+                override fun windowLostFocus(e: WindowEvent?) {
+                    enteredBackground = true
+                    MainThreadWatchdog.visible = false
+                }
                 override fun windowGainedFocus(e: WindowEvent?) {
+                    MainThreadWatchdog.visible = true
                     if (enteredBackground) {
                         enteredBackground = false
                         chatStore.recoverInterruptedStreams()
