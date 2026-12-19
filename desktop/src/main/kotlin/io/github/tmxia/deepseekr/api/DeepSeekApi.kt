@@ -81,22 +81,29 @@ private fun netListener(): EventListener = object : EventListener() {
 
     private fun ms(since: Long): Long = (System.nanoTime() - since) / 1_000_000
 
+    override fun callStart(call: Call) {
+        DebugLog.log("net", "call start")
+    }
+
     override fun connectStart(call: Call, socketAddress: InetSocketAddress, proxy: Proxy) {
         connected = true
     }
 
     override fun connectionAcquired(call: Call, connection: Connection) {
         acquiredAt = System.nanoTime()
+        DebugLog.log("net", "acquired reuse=${!connected} ${ms(acquiredAt)}ms")
     }
 
     override fun responseHeadersStart(call: Call) {
         headAt = System.nanoTime()
+        val head = if (acquiredAt > 0) ms(headAt) - ms(acquiredAt) else -1L
+        DebugLog.log("net", "response-head head=${head}ms")
     }
 
     override fun callEnd(call: Call) {
         val acquire = if (acquiredAt > 0) ms(acquiredAt) else -1L
         val head = if (headAt > 0 && acquiredAt > 0) ms(headAt) - ms(acquiredAt) else -1L
-        DebugLog.log("net", "call reuse=${!connected} acquire=${acquire}ms head=${head}ms total=${ms(t0)}ms")
+        DebugLog.log("net", "call end reuse=${!connected} acquire=${acquire}ms head=${head}ms total=${ms(t0)}ms")
     }
 
     override fun callFailed(call: Call, ioe: IOException) {
