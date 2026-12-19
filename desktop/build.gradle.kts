@@ -26,12 +26,12 @@ dependencies {
     implementation(compose.material3)
     implementation(compose.animation)
     implementation(compose.desktop.currentOs)
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
     // 桌面 JVM 端 Dispatchers.Main 由 swing 模块注册（Android 端由 coroutines-android 提供）。
     // 缺失会在 ChatStore 构造器 stateIn(Eagerly) 立即启动 Main 协程时抛 MissingMainDispatcher，
     // 表现为桌面/Windows 绿色包启动即崩溃、无窗口。
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("org.commonmark:commonmark:0.24.0")
     implementation("org.commonmark:commonmark-ext-gfm-tables:0.24.0")
     implementation("org.commonmark:commonmark-ext-gfm-strikethrough:0.24.0")

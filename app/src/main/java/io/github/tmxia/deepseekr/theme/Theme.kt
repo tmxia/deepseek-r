@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.nativePaint
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toArgb
@@ -70,7 +71,7 @@ fun Modifier.softShadow(
     color: Color = Color.Black.copy(alpha = 0.08f),
 ): Modifier = if (color.alpha <= 0f) this else this.drawWithCache {
     val paint = androidx.compose.ui.graphics.Paint().also { p ->
-        val fw = p.asFrameworkPaint()
+        val fw = p.nativePaint
         fw.isAntiAlias = true
         fw.color = color.toArgb()
         fw.maskFilter = android.graphics.BlurMaskFilter(

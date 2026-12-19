@@ -3,7 +3,7 @@ name: Desktop Release
 # 桌面端独立发布链路：与 Android APK 发布（release.yml）平行，互不依赖、互不影响。
 # Windows runner：jpackage 出 app-image 免安装目录 → NSIS(makensis) 包装为单文件
 # 安装器（per-user 免 UAC、分步向导带目录选择、开始菜单/桌面快捷方式、HKCU 卸载项）。
-# 使用 settings-desktop.gradle.kts 只配置 :desktop，不加载 :app(AGP/Android SDK)，
+# 用 -PdesktopOnly 让根 settings 只配置 :desktop，不加载 :app(AGP/Android SDK)，
 # 双端物理零耦合。云端 Linux 无法绑定 Windows 运行时/原生库，桌面包只在 Windows runner 构建。
 
 on:
@@ -12,7 +12,7 @@ on:
     tags: [ 'v*' ]
     paths:
       - "desktop/**"
-      - "settings-desktop.gradle.kts"
+      - "settings.gradle.kts"
       - "build.gradle.kts"
       - "gradle/**"
       - "gradle.properties"
@@ -74,7 +74,7 @@ jobs:
 
       - name: Compile desktop (JVM) sources
         shell: powershell
-        run: .\gradlew.bat --settings-file settings-desktop.gradle.kts :desktop:compileKotlin :desktop:compileJava --console=plain
+        run: .\gradlew.bat -PdesktopOnly :desktop:compileKotlin :desktop:compileJava --console=plain
 
       - name: Install NSIS
         shell: powershell
@@ -83,7 +83,7 @@ jobs:
       - name: Build app-image (jpackage)
         shell: powershell
         run: |
-          .\gradlew.bat --settings-file settings-desktop.gradle.kts :desktop:packageReleaseAppImage --console=plain 2>&1 | Tee-Object -FilePath desktop-build.log
+          .\gradlew.bat -PdesktopOnly :desktop:packageReleaseAppImage --console=plain 2>&1 | Tee-Object -FilePath desktop-build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # 取证：分桶列出 app-image 内 zip / jar 归档完整路径与大小，定位残留分发包来源。
           $appRoot = "desktop/build/compose/binaries/app-image/DeepSeek-R"
