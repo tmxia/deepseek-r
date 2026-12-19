@@ -647,6 +647,7 @@ private fun SettingsRootPage(
     onCheckUpdate: () -> Unit = {},
 ) {
     val debugMode by settings.debugMode.collectAsState()
+    val trayEnabled by settings.trayEnabled.collectAsState()
 
     var logNonce by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -671,6 +672,14 @@ private fun SettingsRootPage(
             { Icon(painterResource(R.drawable.ic_font_size), null, tint = c.labelPrimary, modifier = Modifier.size(19.dp)) }) { onPage("font") }
         SettingsRow(c, muted, Strings.get("settingsPersonalizationPage"),
             { Icon(painterResource(R.drawable.ic_wand), null, tint = c.labelPrimary, modifier = Modifier.size(20.dp)) }) { onPage("personalization") }
+        if (io.github.tmxia.deepseekr.desktop.TrayController.isSupported) {
+            Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                .padding(start = 16.dp, end = 15.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(Strings.get("trayEnabled"), fontSize = 16.sp, color = c.labelPrimary, modifier = Modifier.weight(1f))
+                RefSwitch(trayEnabled) { settings.setTrayEnabled(it) }
+            }
+        }
     }
     SettingsGroup(Strings.get("settingsGroupVoice"), card, muted) {
         SettingsRow(c, muted, Strings.get("settingsTtsVoice"),

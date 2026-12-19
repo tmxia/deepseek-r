@@ -110,6 +110,10 @@ class SettingsStore() {
     private val _debugMode = MutableStateFlow(kv.getBoolean("debug-mode", false))
     val debugMode: StateFlow<Boolean> = _debugMode
 
+    // 桌面端托盘常驻：开启后关闭按钮隐藏到托盘；关闭后关窗即退出。仅 Windows 托盘可用。
+    private val _trayEnabled = MutableStateFlow(kv.getBoolean("tray-enabled", true))
+    val trayEnabled: StateFlow<Boolean> = _trayEnabled
+
     private val _idleTimeoutSec = MutableStateFlow(readIdleTimeoutSec())
     val idleTimeoutSec: StateFlow<Int> = _idleTimeoutSec
 
@@ -268,6 +272,11 @@ class SettingsStore() {
     fun setDebugMode(value: Boolean) {
         kv.putBoolean("debug-mode", value)
         _debugMode.value = value
+    }
+
+    fun setTrayEnabled(value: Boolean) {
+        kv.putBoolean("tray-enabled", value)
+        _trayEnabled.value = value
     }
 
     fun setIdleTimeoutSec(value: Int) {

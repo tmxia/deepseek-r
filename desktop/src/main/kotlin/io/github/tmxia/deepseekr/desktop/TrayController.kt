@@ -67,6 +67,11 @@ object TrayController {
         trayIcon = null
     }
 
+    /** 托盘被禁用/卸载时，若主窗口仍处于隐藏状态则恢复显示，避免图标消失后窗口不可见。 */
+    fun restoreIfHidden(frame: Frame?) {
+        if (frame != null && !frame.isVisible) showWindow(frame)
+    }
+
     private fun showWindow(frame: Frame?) {
         frame ?: return
         frame.setState(Frame.NORMAL)

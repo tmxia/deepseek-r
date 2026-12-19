@@ -545,6 +545,8 @@ object Strings {
             "trayShow" -> pick("显示主窗口", "Show main window")
             "trayHide" -> pick("隐藏主窗口", "Hide main window")
             "trayQuit" -> pick("退出", "Quit")
+            "trayEnabled" -> pick("托盘常驻", "Tray resident")
+            "trayEnabledCaption" -> pick("关闭窗口时隐藏到系统托盘，从托盘菜单退出", "Hide to the system tray when closing the window; quit from the tray menu.")
             else -> key
         }
         for ((k, v) in params) s = s.replace("{$k}", v.toString())

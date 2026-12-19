@@ -2,6 +2,7 @@ package io.github.tmxia.deepseekr.desktop
 
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -192,7 +193,7 @@ fun main() {
 
     Window(
         onCloseRequest = {
-            if (TrayController.isSupported) {
+            if (TrayController.isSupported && settings.trayEnabled.value) {
                 // Windows 托盘常驻：关闭按钮先落盘再隐藏到后台，进程保活、会话保留在内存；
                 // 真正退出走托盘菜单（exitApp 落盘后退出）。
                 persistBlocking()
@@ -212,8 +213,17 @@ fun main() {
             awtWindow = window
             awtDensity = density
             window.minimumSize = java.awt.Dimension(960, 600)
-            // 安装系统托盘（仅 Windows）：frameProvider 回读主窗口句柄，退出回调走 exitApp 落盘。
-            TrayController.install(frameProvider = { awtWindow }, onExit = { exitApp() })
+            onDispose { }
+        }
+        // 托盘挂载：跟随常驻开关与语言偏好重建。开关关闭时卸载托盘；语言切换时重建菜单取新文案。
+        val trayEnabled by settings.trayEnabled.collectAsState()
+        val localePref by settings.localePreference.collectAsState()
+        DisposableEffect(window, trayEnabled, localePref) {
+            if (TrayController.isSupported && trayEnabled) {
+                TrayController.install(frameProvider = { awtWindow }, onExit = { exitApp() })
+            } else {
+                TrayController.restoreIfHidden(awtWindow)
+            }
             onDispose { TrayController.uninstall() }
         }
         LaunchedEffect(Unit) {
