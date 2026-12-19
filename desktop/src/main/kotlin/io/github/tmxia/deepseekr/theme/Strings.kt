@@ -542,6 +542,9 @@ object Strings {
             "profileSaveFailed" -> pick("无法在此设备上保存账号资料", "Unable to save your profile on this device.")
             "profileAvatarInvalid" -> pick("无法读取这张图片，请选择其他图片", "Unable to read this image. Choose another image.")
             "latestReminderLanguage" -> pick("中文", "English")
+            "trayShow" -> pick("显示主窗口", "Show main window")
+            "trayHide" -> pick("隐藏主窗口", "Hide main window")
+            "trayQuit" -> pick("退出", "Quit")
             else -> key
         }
         for ((k, v) in params) s = s.replace("{$k}", v.toString())

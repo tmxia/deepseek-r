@@ -166,11 +166,15 @@ fun main() {
         DebugLog.persist("window", "persist failed: ${it.javaClass.simpleName}: ${it.message}")
     }
 
-    // 真正退出：先同步落盘窗口边界与会话（异步 persist 来不及完成时不丢结束态），再退出应用。
-    // 托盘"退出"菜单与非 Windows 关窗都走这里。
-    fun exitApp() {
+    // 同步落盘窗口边界与会话（异步 persist 来不及完成时不丢结束态）。
+    fun persistBlocking() {
         persistWindowBounds()
         chatStore.persistAllBlocking()
+    }
+
+    // 真正退出：先落盘，再退出应用。托盘"退出"菜单与非 Windows 关窗都走这里。
+    fun exitApp() {
+        persistBlocking()
         exitApplication()
     }
 
@@ -189,8 +193,9 @@ fun main() {
     Window(
         onCloseRequest = {
             if (TrayController.isSupported) {
-                // Windows 托盘常驻：关闭按钮仅把窗口隐藏到后台，进程保活、会话保留在内存；
+                // Windows 托盘常驻：关闭按钮先落盘再隐藏到后台，进程保活、会话保留在内存；
                 // 真正退出走托盘菜单（exitApp 落盘后退出）。
+                persistBlocking()
                 awtWindow?.isVisible = false
             } else {
                 exitApp()

@@ -1,6 +1,7 @@
 package io.github.tmxia.deepseekr.desktop
 
 import io.github.tmxia.deepseekr.data.DebugLog
+import io.github.tmxia.deepseekr.theme.Strings
 import java.awt.Frame
 import java.awt.Image
 import java.awt.MenuItem
@@ -31,9 +32,9 @@ object TrayController {
             val image = loadIcon() ?: return
             val popup = PopupMenu()
 
-            val showItem = MenuItem("显示主窗口")
-            val hideItem = MenuItem("隐藏主窗口")
-            val quitItem = MenuItem("退出")
+            val showItem = MenuItem(Strings.get("trayShow"))
+            val hideItem = MenuItem(Strings.get("trayHide"))
+            val quitItem = MenuItem(Strings.get("trayQuit"))
 
             showItem.addActionListener { showWindow(frameProvider()) }
             hideItem.addActionListener { hideWindow(frameProvider()) }
