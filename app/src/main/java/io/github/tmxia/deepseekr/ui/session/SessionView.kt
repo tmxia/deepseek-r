@@ -429,10 +429,23 @@ fun SessionView(
                     repeat(2) { withFrameNanos { } }
                 }
                 val curList = curShown
-                val idx = curList.indexOfFirst { it.id == targetId }
-                if (idx in curList.indices) {
-                    // 版本回复点击切换：目标项贴近视口顶部（回复顶部），不留偏移。
-                    listState.scrollToItem(idx, 0)
+                val shownIdx = curList.indexOfFirst { it.id == targetId }
+                if (shownIdx !in curList.indices) return@launch
+                // 顶部「加载更早」占位行占用列表第 0 位，消息条目在列表内的下标需补回这一位。
+                val topExtra = if (winStart > 0) 1 else 0
+                val listIndex = shownIdx + topExtra
+                // 先粗落位；首次切链时前序条目高度尚未测量，仅凭估计高度落点会偏，
+                // 等目标条目布局可见后再按实测顶部精校到视口顶部（回复顶部）。
+                listState.scrollToItem(listIndex, 0)
+                var refine = 0
+                while (refine < 30) {
+                    withFrameNanos { }; refine++
+                    val info = listState.layoutInfo
+                    val item = info.visibleItemsInfo.firstOrNull { it.index == listIndex }
+                    if (item != null) {
+                        if (item.offset != 0) listState.scrollToItem(listIndex, 0)
+                        break
+                    }
                 }
             }
         }
