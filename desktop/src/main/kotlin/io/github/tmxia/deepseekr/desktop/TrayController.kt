@@ -45,7 +45,7 @@ object TrayController {
             popup.addSeparator()
             popup.add(quitItem)
 
-            val trayIcon = TrayIcon(image, "DeepSeek-R", popup)
+            val trayIcon = TrayIcon(image, Strings.get("appName"), popup)
             trayIcon.isImageAutoSize = true
             // 左键单击托盘图标：可见则隐藏，不可见则恢复。
             trayIcon.addActionListener {
