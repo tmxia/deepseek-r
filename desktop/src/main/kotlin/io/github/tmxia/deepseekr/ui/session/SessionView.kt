@@ -444,41 +444,50 @@ fun SessionView(
                 if (allMsgs.none { it.id == targetId }) return@jump
                 // 未选中分支不在可见链上：先切链路，使其进入当前会话路径。
                 if (visible.none { it.id == targetId }) {
-                    onBeforeSwitchVersion()
+                    // 历史树跨分叉跳转：只需挂起末条回底与粘性跟随，不存原位锚点、不挂还原回位。
+                    // 版本切换那套「切前存锚点、切后还原到点击前位置」在这里会把列表拉回原位，
+                    // 与下方定位目标的滚动互相拉扯，表现为来回跳闪。
+                    versionSwitchPending = true
+                    versionSwitchLock = true
                     chatStore.selectVersion(activeId ?: return@jump, targetId)
                 }
                 scope.launch {
-                    // 等待切链/重组后目标进入可见链（最多约 40 帧）。
-                    var waited = 0
-                    while (curVisible.none { it.id == targetId } && waited < 40) {
-                        withFrameNanos { }; waited++
-                    }
-                    val curVis = curVisible
-                    val absIdx = curVis.indexOfFirst { it.id == targetId }
-                    if (absIdx < 0) return@launch
-                    val winStart = historyWindowStart(curVis.size, loadedCount)
-                    if (absIdx < winStart) {
-                        loadedCount = maxOf(loadedCount, curVis.size - absIdx)
-                        repeat(2) { withFrameNanos { } }
-                    }
-                    val curList = curShown
-                    val shownIdx = curList.indexOfFirst { it.id == targetId }
-                    if (shownIdx !in curList.indices) return@launch
-                    // 顶部「加载更早」占位行占用列表第 0 位，消息条目在列表内的下标需补回这一位。
-                    val topExtra = if (winStart > 0) 1 else 0
-                    val listIndex = shownIdx + topExtra
-                    // 先粗落位；首次切链时前序条目高度尚未测量，仅凭估计高度落点会偏，
-                    // 等目标条目布局可见后再按实测顶部精校到视口顶部（回复顶部）。
-                    listState.scrollToItem(listIndex, 0)
-                    var refine = 0
-                    while (refine < 30) {
-                        withFrameNanos { }; refine++
-                        val info = listState.layoutInfo
-                        val item = info.visibleItemsInfo.firstOrNull { it.index == listIndex }
-                        if (item != null) {
-                            if (item.offset != 0) listState.scrollToItem(listIndex, 0)
-                            break
+                    try {
+                        // 等待切链/重组后目标进入可见链（最多约 40 帧）。
+                        var waited = 0
+                        while (curVisible.none { it.id == targetId } && waited < 40) {
+                            withFrameNanos { }; waited++
                         }
+                        val curVis = curVisible
+                        val absIdx = curVis.indexOfFirst { it.id == targetId }
+                        if (absIdx < 0) return@launch
+                        val winStart = historyWindowStart(curVis.size, loadedCount)
+                        if (absIdx < winStart) {
+                            loadedCount = maxOf(loadedCount, curVis.size - absIdx)
+                            repeat(2) { withFrameNanos { } }
+                        }
+                        val curList = curShown
+                        val shownIdx = curList.indexOfFirst { it.id == targetId }
+                        if (shownIdx !in curList.indices) return@launch
+                        // 顶部「加载更早」占位行占用列表第 0 位，消息条目在列表内的下标需补回这一位。
+                        val topExtra = if (winStart > 0) 1 else 0
+                        val listIndex = shownIdx + topExtra
+                        // 先粗落位；首次切链时前序条目高度尚未测量，仅凭估计高度落点会偏，
+                        // 等目标条目布局可见后再按实测顶部精校到视口顶部（回复顶部）。
+                        listState.scrollToItem(listIndex, 0)
+                        var refine = 0
+                        while (refine < 30) {
+                            withFrameNanos { }; refine++
+                            val info = listState.layoutInfo
+                            val item = info.visibleItemsInfo.firstOrNull { it.index == listIndex }
+                            if (item != null) {
+                                if (item.offset != 0) listState.scrollToItem(listIndex, 0)
+                                break
+                            }
+                        }
+                    } finally {
+                        // 定位结束（含早退路径）解除跟随锁定，避免粘性跟随被永久冻结。
+                        versionSwitchLock = false
                     }
                 }
             }
