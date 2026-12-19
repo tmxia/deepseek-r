@@ -1258,6 +1258,8 @@ class ChatStore(
                 var preparedQuestion = question
                 var preparedHistory = history
                 try {
+                    val prepareStart = System.nanoTime()
+                    val reusedCtx = historyContext != null
                     val activeCtx = historyContext ?: prepareHistoryContext(
                         history = history,
                         checkpoints = _sessionCache.value[sessionId]?.contextCheckpoints.orEmpty(),
@@ -1277,6 +1279,12 @@ class ChatStore(
                             persist(sessionId)
                         },
                     ).also { historyContext = it }
+                    DebugLog.log(
+                        "store",
+                        "prepare done session=$sessionId history=${activeCtx.history.size} " +
+                            "summary=${activeCtx.summary?.length ?: 0} tokens=${activeCtx.tokens} " +
+                            "reused=$reusedCtx cost=${(System.nanoTime() - prepareStart) / 1_000_000}ms",
+                    )
 
                     preparing = true
                     // 当前模型不支持视觉时，拦截当次提问携带的图片附件，避免无谓上传与被服务端拒绝。
@@ -1336,7 +1344,15 @@ class ChatStore(
                         safetyLevel = settings.safetyLevel.value,
                     )
                     lastBuilt = built
+                    DebugLog.log(
+                        "store",
+                        "build done session=$sessionId bodyBytes=${built.bodyJson.toByteArray().size} " +
+                            "messages=${built.messages.size} maxTokens=${built.maxTokens} " +
+                            "thinking=${initial.thinking} search=${initial.search}",
+                    )
+                    val connectStart = System.nanoTime()
                     val stream = try {
+                        DebugLog.log("store", "connect start session=$sessionId scenario=$activeScenario")
                         openScenarioStream(key, built.bodyJson, built.hasFiles, activeScenario)
                     } catch (e: ApiError) {
                         // ref streamMessage：扩展模式在生成前拒绝长输入时，退回基础 Messages API。
@@ -1361,10 +1377,12 @@ class ChatStore(
                             openScenarioStream(key, basic.bodyJson, basic.hasFiles, activeScenario)
                         } else throw e
                     }
+                    DebugLog.log("store", "connect ok session=$sessionId cost=${(System.nanoTime() - connectStart) / 1_000_000}ms")
                     activeStreams[sessionId] = stream
                     try {
                         val idleTimeoutMs = settings.idleTimeoutSec.value.coerceIn(30, 600) * 1000L
                         val blockIndexes = mutableMapOf<Int, Int>()
+                        var firstEventLogged = false
                         while (true) {
                             val event = withTimeoutOrNull(idleTimeoutMs) { stream.nextEvent() }
                             ?: run {
@@ -1392,6 +1410,13 @@ class ChatStore(
                             if (payload == null) continue
                             val type = payload.optString("type")
                             if (type.isEmpty()) continue
+                            if (!firstEventLogged) {
+                                firstEventLogged = true
+                                DebugLog.log(
+                                    "store",
+                                    "first event session=$sessionId type=$type event=$eventName",
+                                )
+                            }
                             if (type == "content_block_start") receivedContent = true
                             reply = applyEvent(reply, type, payload, blockIndexes)
                             // 标题生成

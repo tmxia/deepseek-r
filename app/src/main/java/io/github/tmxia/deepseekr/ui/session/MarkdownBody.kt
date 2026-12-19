@@ -89,7 +89,6 @@ import org.commonmark.node.SoftLineBreak
 import org.commonmark.node.StrongEmphasis
 import org.commonmark.node.Text as CText
 import org.commonmark.node.ThematicBreak
-import io.github.tmxia.deepseekr.data.DebugLog
 import org.commonmark.parser.Parser
 
 
@@ -466,7 +465,6 @@ private fun getParsedMarkdownChunk(rawChunk: String, streaming: Boolean): Parsed
             return it
         }
     }
-    val t0 = System.nanoTime()
     val prep = preprocessMarkdownMath(rawChunk)
     val doc = parser.parse(prep.markdown)
     val blocks = ArrayList<Node>()
@@ -480,11 +478,6 @@ private fun getParsedMarkdownChunk(rawChunk: String, streaming: Boolean): Parsed
         plainTextFallbackChunk(rawChunk, prep.tokens)
     } else {
         ParsedMarkdownChunk(rawChunk, prep.tokens, blocks)
-    }
-    // 仅静态（历史消息，主线程）解析记慢解析；流式在 Default 线程，不纳入首帧主线程口径。
-    if (!streaming) {
-        val us = (System.nanoTime() - t0) / 1000
-        if (us > 3000) DebugLog.logDebug("md", "parse len=${rawChunk.length} nodes=$nodeCount ${us}us")
     }
     return parsed.also { p ->
         synchronized(markdownChunkCache) {

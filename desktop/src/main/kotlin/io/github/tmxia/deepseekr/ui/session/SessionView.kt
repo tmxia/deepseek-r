@@ -243,13 +243,9 @@ fun SessionView(
     var editTarget by remember { mutableStateOf<Message.User?>(null) }
     // 统一退出编辑：丢弃编辑改动、清编辑目标；清焦收键盘由 ChatInput 在 editing 回落时兜底。
     val exitEdit: () -> Unit = {
-        DebugLog.log("edit", "exit id=${editTarget?.id}")
         chatStore.clearDraft(activeId)
         chatStore.clearEditTarget()
         editTarget = null
-    }
-    DisposableEffect(Unit) {
-        onDispose { DebugLog.log("edit", "view dispose id=${editTarget?.id}") }
     }
     var selectTextTarget by remember { mutableStateOf<String?>(null) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -389,7 +385,6 @@ fun SessionView(
             val mid = chatStore.editTargetMessageId(activeId) ?: return@LaunchedEffect
             val found = msgs?.firstOrNull { it.id == mid } as? Message.User
             if (found != null) {
-                DebugLog.log("edit", "restore id=$mid session=$activeId")
                 editTarget = found
             } else {
                 chatStore.clearEditTarget()
@@ -1023,7 +1018,6 @@ fun SessionView(
                     }
                     MenuOption(Strings.get("androidEditMessage"), R.drawable.ic_edit, c.labelPrimary) {
                         bubbleMenu = null
-                        DebugLog.log("edit", "enter id=${bmsg.id}")
                         chatStore.setEditTarget(activeId, bmsg.id)
                         editTarget = bmsg
                     }

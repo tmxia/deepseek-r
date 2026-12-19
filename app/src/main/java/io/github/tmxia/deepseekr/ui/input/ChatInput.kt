@@ -338,12 +338,7 @@ fun ChatInput(
     }
     val voiceMode by VoiceInput.enabled.collectAsState()
     val voiceStatus by VoiceInput.status.collectAsState()
-    var recomposeCount by remember { mutableStateOf(0) }
-    SideEffect {
-        recomposeCount++
-        DebugLog.logDebug("input", "recompose #$recomposeCount len=${text.length}")
-    }
-    
+
     VoiceInput.apiKey = { settings.apiKey.value }
     VoiceInput.onText = { t ->
         sendDraftAndHide(t)
@@ -537,10 +532,8 @@ fun ChatInput(
             NativeEditField(
                 text = text,
                 onValueChange = { next ->
-                    val t0 = System.nanoTime()
                     text = next
                     chatStore.setDraft(activeId, next)
-                    DebugLog.logDebug("input", "onChange len=${next.length} draft=${(System.nanoTime() - t0) / 1000}us")
                 },
                 textColor = c.labelPrimary,
                 hint = fieldHint,

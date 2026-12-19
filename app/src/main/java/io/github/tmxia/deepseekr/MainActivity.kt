@@ -133,7 +133,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             App(settings, chatStore)
         }
-        io.github.tmxia.deepseekr.data.FrameMonitor.attach()
         handleShareIntent(intent)
     }
 
@@ -163,7 +162,6 @@ class MainActivity : ComponentActivity() {
             }
         }
         registeredReceivers.clear()
-        io.github.tmxia.deepseekr.data.DebugLog.log("lifecycle", "onDestroy")
         super.onDestroy()
     }
 
