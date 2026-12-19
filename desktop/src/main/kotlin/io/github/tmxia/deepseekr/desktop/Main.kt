@@ -166,6 +166,14 @@ fun main() {
         DebugLog.persist("window", "persist failed: ${it.javaClass.simpleName}: ${it.message}")
     }
 
+    // 真正退出：先同步落盘窗口边界与会话（异步 persist 来不及完成时不丢结束态），再退出应用。
+    // 托盘"退出"菜单与非 Windows 关窗都走这里。
+    fun exitApp() {
+        persistWindowBounds()
+        chatStore.persistAllBlocking()
+        exitApplication()
+    }
+
     // 后台预热 markdown 解析器与核心矢量图标；与 app onCreate 的 prewarmMarkdownParser /
     // preloadVectorIcons 对齐。图标解析结果由 IconLoader 按文件名缓存，预热仅提前缓存时机，不改渲染结果。
     // 后台预热一条到 API 原点的连接，前置冷建连成本；失败静默，不阻塞首帧。
@@ -180,10 +188,13 @@ fun main() {
 
     Window(
         onCloseRequest = {
-            // 退出前同步落盘窗口边界与会话；异步 persist 来不及完成时不丢结束态。
-            persistWindowBounds()
-            chatStore.persistAllBlocking()
-            exitApplication()
+            if (TrayController.isSupported) {
+                // Windows 托盘常驻：关闭按钮仅把窗口隐藏到后台，进程保活、会话保留在内存；
+                // 真正退出走托盘菜单（exitApp 落盘后退出）。
+                awtWindow?.isVisible = false
+            } else {
+                exitApp()
+            }
         },
         title = "DeepSeek-R",
         icon = painterResource("app-icon-256.png"),
@@ -192,10 +203,15 @@ fun main() {
         // 绑定 AWT 帧句柄与密度：供退出时直读真实 bounds 落盘窗口记忆；同时设最小尺寸，
         // 避免被拖成手机窄窗导致侧边栏/抽屉布局错乱。LocalDensity 须在 Composable 上下文读取。
         val density = LocalDensity.current.density
-        LaunchedEffect(Unit) {
+        DisposableEffect(window) {
             awtWindow = window
             awtDensity = density
             window.minimumSize = java.awt.Dimension(960, 600)
+            // 安装系统托盘（仅 Windows）：frameProvider 回读主窗口句柄，退出回调走 exitApp 落盘。
+            TrayController.install(frameProvider = { awtWindow }, onExit = { exitApp() })
+            onDispose { TrayController.uninstall() }
+        }
+        LaunchedEffect(Unit) {
             kotlinx.coroutines.delay(300)
             runCatching {
                 val b: Rectangle = window.bounds
