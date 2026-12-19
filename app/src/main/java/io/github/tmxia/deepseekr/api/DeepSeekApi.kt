@@ -60,13 +60,16 @@ object ApiOrigin {
  * 地址，握手一直等不到回应，会一直卡到 connectTimeout 才换回 IPv4（实测 44s/147s）。
  * 这里把 IPv4 排到前面、IPv6 置后兜底，不丢弃任何地址——纯 v6 网络仍能走 v6。
  */
+/** 把解析出的地址按族排序：IPv4 在前、IPv6 置后兜底，各自保持解析相对顺序；不丢弃任何地址。 */
+internal fun orderAddressFamilies(all: List<InetAddress>): List<InetAddress> {
+    val v4 = all.filterIsInstance<Inet4Address>()
+    val v6 = all.filterNot { it is Inet4Address }
+    return v4 + v6
+}
+
 private object ApiDns : okhttp3.Dns {
-    override fun lookup(hostname: String): List<InetAddress> {
-        val all = InetAddress.getAllByName(hostname).toList()
-        val v4 = all.filterIsInstance<Inet4Address>()
-        val v6 = all.filterNot { it is Inet4Address }
-        return v4 + v6
-    }
+    override fun lookup(hostname: String): List<InetAddress> =
+        orderAddressFamilies(InetAddress.getAllByName(hostname).toList())
 }
 
 // 共享连接池：空闲连接保活时长由默认 5 分钟放宽到 10 分钟，让启动预热与上一轮复用的连接
@@ -212,7 +215,9 @@ suspend fun warmUpConnection(apiKey: String?) {
             .get()
             .build()
         runCatching {
-            client.newCall(request).execute().use { response ->
+            // 用带短 callTimeout 的轻量 client：预热只负责把连接建好，死路径上最多挂 15s 即取消，
+            // 不占长 IO 线程；其连接仍归共享连接池，供后续流式请求复用。
+            oneShotClient.newCall(request).execute().use { response ->
                 // 耗尽响应体，使 keep-alive 连接正常归还连接池供后续流式请求复用。
                 response.body?.string()
             }
