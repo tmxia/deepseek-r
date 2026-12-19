@@ -64,6 +64,10 @@ class DeepSeekApp : Application() {
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
             override fun onActivityDestroyed(activity: Activity) {}
         })
+        // 后台预热一条到 API 原点的连接，前置冷建连成本；失败静默，不阻塞首帧。
+        appScope.launch(Dispatchers.IO) {
+            io.github.tmxia.deepseekr.api.warmUpConnection(settings.apiKey.value)
+        }
         appScope.launch(Dispatchers.Default) {
             prewarmMarkdownParser()
             preloadVectorIcons(

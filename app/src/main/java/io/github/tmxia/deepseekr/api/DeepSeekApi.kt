@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Connection
+import okhttp3.ConnectionPool
 import okhttp3.EventListener
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -53,8 +54,12 @@ object ApiOrigin {
 
 
 
+// 共享连接池：空闲连接保活时长由默认 5 分钟放宽到 10 分钟，让启动预热与上一轮复用的连接
+// 跨短暂切后台/息屏仍留在池中，避免首轮对话又走一遍冷建连（DNS+TCP+TLS）。
+private val apiConnectionPool = ConnectionPool(4, 10, TimeUnit.MINUTES)
+
 private val client = OkHttpClient.Builder()
-    
+
     .addInterceptor { chain ->
         val req = chain.request().newBuilder()
             .header("Origin", "https://appassets.androidplatform.net")
@@ -63,6 +68,7 @@ private val client = OkHttpClient.Builder()
             .build()
         chain.proceed(req)
     }
+    .connectionPool(apiConnectionPool)
     .connectTimeout(30, TimeUnit.SECONDS)
     .readTimeout(0, TimeUnit.SECONDS)
     .writeTimeout(60, TimeUnit.SECONDS)
@@ -173,6 +179,32 @@ private fun readErrorDetail(body: String, fallback: String): Pair<String, String
         body to null
     }
 }
+
+
+/**
+ * 启动后台预热一条到 API 原点的连接：提前完成 DNS/TCP/TLS，把冷建连成本前置到启动期，
+ * 首轮对话直接复用共享连接池里的现成连接。仅在已配置 API key 时发起；失败静默吞掉，
+ * 不阻塞首帧、不抛异常、不写崩溃日志，预热本身不改变任何交互与协议。
+ */
+suspend fun warmUpConnection(apiKey: String?) {
+    val key = apiKey?.trim().orEmpty()
+    if (key.isEmpty()) return
+    withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url("${ApiBase.apiOrigin()}/models")
+            .header("Authorization", "Bearer $key")
+            .get()
+            .build()
+        runCatching {
+            client.newCall(request).execute().use { response ->
+                // 耗尽响应体，使 keep-alive 连接正常归还连接池供后续流式请求复用。
+                response.body?.string()
+            }
+            DebugLog.log("net", "warmup done")
+        }
+    }
+}
+
 
 
 suspend fun verifyApiKey(apiKey: String, origin: String = ApiBase.apiOrigin()): Unit = withContext(Dispatchers.IO) {

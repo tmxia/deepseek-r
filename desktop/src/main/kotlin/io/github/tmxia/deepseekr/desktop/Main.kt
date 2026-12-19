@@ -168,6 +168,10 @@ fun main() {
 
     // 后台预热 markdown 解析器与核心矢量图标；与 app onCreate 的 prewarmMarkdownParser /
     // preloadVectorIcons 对齐。图标解析结果由 IconLoader 按文件名缓存，预热仅提前缓存时机，不改渲染结果。
+    // 后台预热一条到 API 原点的连接，前置冷建连成本；失败静默，不阻塞首帧。
+    scope.launch(Dispatchers.IO) {
+        io.github.tmxia.deepseekr.api.warmUpConnection(settings.apiKey.value)
+    }
     scope.launch(Dispatchers.Default) {
         prewarmMarkdownParser()
         io.github.tmxia.deepseekr.theme.IconLoader.preloadCoreIcons()
