@@ -1,10 +1,14 @@
 package io.github.tmxia.deepseekr.api
 
 import io.github.tmxia.deepseekr.BuildConfig
+import io.github.tmxia.deepseekr.data.DebugLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Call
+import okhttp3.Connection
+import okhttp3.EventListener
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -12,6 +16,9 @@ import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Proxy
 import java.util.concurrent.TimeUnit
 
 
@@ -55,8 +62,9 @@ private val client = OkHttpClient.Builder()
         chain.proceed(req)
     }
     .connectTimeout(30, TimeUnit.SECONDS)
-    .readTimeout(0, TimeUnit.SECONDS) 
+    .readTimeout(0, TimeUnit.SECONDS)
     .writeTimeout(60, TimeUnit.SECONDS)
+    .eventListenerFactory { netListener() }
     .build()
 
 
@@ -69,6 +77,42 @@ private val uploadClient = client.newBuilder()
     .readTimeout(30, TimeUnit.SECONDS)
     .writeTimeout(120, TimeUnit.SECONDS)
     .build()
+
+/**
+ * 建连分段诊断：reuse 表示是否复用连接池连接；acquire 为拿到连接距发起的耗时；
+ * head 为拿到连接后等待响应头的耗时。用于定位首帧前长时间等待卡在网络建连还是等响应头。
+ */
+private fun netListener(): EventListener = object : EventListener() {
+    private val t0 = System.nanoTime()
+    private var connected = false
+    private var acquiredAt = 0L
+    private var headAt = 0L
+
+    private fun ms(since: Long): Long = (System.nanoTime() - since) / 1_000_000
+
+    override fun connectStart(call: Call, socketAddress: InetSocketAddress, proxy: Proxy) {
+        connected = true
+    }
+
+    override fun connectionAcquired(call: Call, connection: Connection) {
+        acquiredAt = System.nanoTime()
+    }
+
+    override fun responseHeadersStart(call: Call) {
+        headAt = System.nanoTime()
+    }
+
+    override fun callEnd(call: Call) {
+        val acquire = if (acquiredAt > 0) ms(acquiredAt) else -1L
+        val head = if (headAt > 0 && acquiredAt > 0) ms(headAt) - ms(acquiredAt) else -1L
+        DebugLog.log("net", "call reuse=${!connected} acquire=${acquire}ms head=${head}ms total=${ms(t0)}ms")
+    }
+
+    override fun callFailed(call: Call, ioe: IOException) {
+        val acquire = if (acquiredAt > 0) ms(acquiredAt) else -1L
+        DebugLog.log("net", "call fail reuse=${!connected} acquire=${acquire}ms total=${ms(t0)}ms err=${ioe.message}")
+    }
+}
 
 // SSE 建连后等待响应头的上限：响应头本应秒级返回；长流事件间隔由上层 idleTimeout 兜底，
 // 这里只覆盖「连接已建立但服务端迟迟不回响应头」的挂死窗口。
