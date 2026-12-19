@@ -1,7 +1,6 @@
 package io.github.tmxia.deepseekr
 
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -26,6 +25,8 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -34,7 +35,7 @@ import io.github.tmxia.deepseekr.theme.Strings
 
 
 
-class SourceBrowserActivity : Activity() {
+class SourceBrowserActivity : ComponentActivity() {
     private var page: WebView? = null
     private var root: LinearLayout? = null
     private var content: FrameLayout? = null
@@ -261,6 +262,10 @@ class SourceBrowserActivity : Activity() {
             window.isNavigationBarContrastEnforced = false
         }
 
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = goBack()
+        })
+
         val history = if (state == null) null else web.restoreState(state)
         if (history == null) {
             showLoading()
@@ -279,11 +284,6 @@ class SourceBrowserActivity : Activity() {
     private fun goBack() {
         val web = page
         if (web != null && web.canGoBack()) web.goBack() else finish()
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        goBack()
     }
 
     override fun onDestroy() {

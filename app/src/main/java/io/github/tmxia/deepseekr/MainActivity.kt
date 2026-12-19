@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.annotation.SuppressLint
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -140,6 +141,13 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleShareIntent(intent)
+    }
+
+    @SuppressLint("MissingSuperCall")
+    override fun onSaveInstanceState(outState: Bundle) {
+        // 不调用 super：会话/草稿/消息/附件均由 ChatStore 落盘持久化，界面折叠/滚动/预览态不依赖实例状态恢复。
+        // 跳过 View 层次与 Compose saveable 状态收集，从根上避免长文本、输入撤销栈等大对象随 stop 事务
+        // 撑爆 Binder 单事务上限（TransactionTooLargeException）。configChanges 已覆盖配置变更不重建。
     }
 
     override fun onStop() {
