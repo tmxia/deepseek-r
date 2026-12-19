@@ -11,12 +11,14 @@ import okhttp3.Connection
 import okhttp3.EventListener
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.util.concurrent.TimeUnit
@@ -78,6 +80,9 @@ private fun netListener(): EventListener = object : EventListener() {
     private var connected = false
     private var acquiredAt = 0L
     private var headAt = 0L
+    private var dnsT0 = 0L
+    private var connT0 = 0L
+    private var tlsT0 = 0L
 
     private fun ms(since: Long): Long = (System.nanoTime() - since) / 1_000_000
 
@@ -85,8 +90,31 @@ private fun netListener(): EventListener = object : EventListener() {
         DebugLog.log("net", "call start")
     }
 
+    override fun dnsStart(call: Call, domainName: String) {
+        dnsT0 = System.nanoTime()
+        DebugLog.log("net", "dns start $domainName")
+    }
+
+    override fun dnsEnd(call: Call, domainName: String, inetAddresses: List<InetAddress>) {
+        DebugLog.log("net", "dns ${ms(dnsT0)}ms")
+    }
+
     override fun connectStart(call: Call, socketAddress: InetSocketAddress, proxy: Proxy) {
         connected = true
+        connT0 = System.nanoTime()
+        DebugLog.log("net", "tcp start $socketAddress")
+    }
+
+    override fun connectEnd(call: Call, socketAddress: InetSocketAddress, proxy: Proxy, protocol: Protocol?) {
+        DebugLog.log("net", "tcp ${ms(connT0)}ms")
+    }
+
+    override fun secureConnectStart(call: Call) {
+        tlsT0 = System.nanoTime()
+    }
+
+    override fun secureConnectEnd(call: Call, handshake: okhttp3.Handshake?) {
+        DebugLog.log("net", "tls ${ms(tlsT0)}ms")
     }
 
     override fun connectionAcquired(call: Call, connection: Connection) {
