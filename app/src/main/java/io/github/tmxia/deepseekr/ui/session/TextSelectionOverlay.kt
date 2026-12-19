@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.coerceIn
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -125,6 +126,9 @@ fun TextSelectionOverlay(
     val selStart = minOf(value.selection.start, value.selection.end).coerceIn(0, text.length)
     val selEnd = maxOf(value.selection.start, value.selection.end).coerceIn(0, text.length)
     val allSelected = selStart == 0 && selEnd == text.length
+    // 传给输入框前把选区收口到当前文本长度，避免残留选区在文本变短后越界，
+    // 对齐 MultiParagraph 光标/矩形的 offset 边界校验（offset 越界会抛 IllegalArgumentException）。
+    val safeValue = value.copy(selection = TextRange(selStart, selEnd))
     val selectionColors = remember(c.brandText, c.brandPrimary) {
         TextSelectionColors(
             handleColor = c.brandText,
@@ -241,10 +245,10 @@ fun TextSelectionOverlay(
         ) {
             CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
                 BasicTextField(
-                    value = value,
+                    value = safeValue,
                     onValueChange = { next ->
                         if (next.text == text) {
-                            value = next
+                            value = next.copy(selection = next.selection.coerceIn(0, text.length))
                         }
                     },
                     readOnly = true,
