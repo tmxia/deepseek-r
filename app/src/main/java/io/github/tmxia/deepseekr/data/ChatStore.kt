@@ -786,7 +786,7 @@ class ChatStore(
         // 续写复用原回复 id，不属于新一轮主动发起：清除发起标记，避免被误判为发送而跳到提问处。
         _outgoingReplyId.value = null
         val reply = previous.copy(status = ReplyStatus.PENDING, stopReason = null, error = null)
-        updateReply(sessionId, reply)
+        updateReplyForce(sessionId, reply)
         scope.launch {
             updateSession(sessionId) { it.copy(updatedAt = System.currentTimeMillis()) }
             persist(sessionId)
@@ -823,7 +823,7 @@ class ChatStore(
         val previous = path.getOrNull(index) as? Message.Assistant ?: return
         if (previous.error?.kind != "upload") return
         val reply = previous.copy(status = ReplyStatus.PENDING, error = null)
-        updateReply(sessionId, reply)
+        updateReplyForce(sessionId, reply)
         scope.launch { persist(sessionId) }
         streamJobs[sessionId] = scope.launch(Dispatchers.IO) {
             streamReply(sessionId, reply, path.subList(0, index - 1), question, scenario = StreamScenario.COMPLETION)
@@ -1170,6 +1170,25 @@ class ChatStore(
         }
     }
 
+    /**
+     * 强制接管写回：绕过终态防回退直接覆盖。仅用于流协程进入时、续写/重试主动把终态回复
+     * 重置为活跃态的接管瞬间——这是用户主动发起的合法回退，不是在途旧快照；流运行中的
+     * 事件回写仍走 [updateReplySync] 防回退，拦住旧帧覆盖新落定的终态。
+     */
+    private fun updateReplyForce(sessionId: String, reply: Message.Assistant) {
+        scope.launch(Dispatchers.Default) { updateReplyForceSync(sessionId, reply) }
+    }
+
+    private suspend fun updateReplyForceSync(sessionId: String, reply: Message.Assistant) {
+        updateSession(sessionId) { session ->
+            session.copy(messages = session.messages.map { message ->
+                if (message.id == reply.id && message is Message.Assistant) {
+                    reply.copy(parentId = message.parentId, selectedChildId = message.selectedChildId)
+                } else message
+            })
+        }
+    }
+
     private suspend fun streamReply(
         sessionId: String,
         initial: Message.Assistant,
@@ -1191,7 +1210,7 @@ class ChatStore(
         try {
             val reminder = prefix?.latestReminder ?: latestReminderText(Strings.isZh())
             reply = reply.copy(latestReminder = reminder)
-            updateReplySync(sessionId, reply)
+            updateReplyForceSync(sessionId, reply)
             persist(sessionId)
             lastPersist = System.currentTimeMillis()
             DebugLog.log("store", "streamReply start session=$sessionId scenario=$scenario")
