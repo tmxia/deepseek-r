@@ -354,6 +354,12 @@ suspend fun requestContextSummary(
     val (bodyJson, hasFiles) = buildSummaryRequestJson(input, model)
     // 摘要为短补全：整体给 60s 上限，避免摘要流 body 挂起拖累主回复卡在 PENDING；
     // 超时返回 null，调用方 break 保留近期历史即可。
+    val summaryT0 = System.nanoTime()
+    val excerptChars = input.excerpts.sumOf { it.length }
+    DebugLog.log(
+        "store",
+        "summary start prev=${input.previous != null} excerpts=$excerptChars focus=${input.focus != null}",
+    )
     return withTimeoutOrNull(SUMMARY_TIMEOUT_MS) {
         val stream = openScenarioStream(apiKey, bodyJson, hasFiles, StreamScenario.SUMMARY)
         val sb = StringBuilder()
@@ -400,7 +406,13 @@ suspend fun requestContextSummary(
         } finally {
             stream.close()
         }
-        validateSummaryResponse(sb.toString(), stopReason)
+        val summary = validateSummaryResponse(sb.toString(), stopReason)
+        DebugLog.log(
+            "store",
+            "summary end chars=${sb.length} stopReason=$stopReason valid=${summary != null} " +
+                "cost=${(System.nanoTime() - summaryT0) / 1_000_000}ms",
+        )
+        summary
     }
 }
 
