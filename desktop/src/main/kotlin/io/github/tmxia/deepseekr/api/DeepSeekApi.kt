@@ -153,6 +153,14 @@ private fun netListener(): EventListener = object : EventListener() {
         DebugLog.log("net", "response-head head=${head}ms")
     }
 
+    override fun responseBodyStart(call: Call) {
+        DebugLog.log("net", "body start")
+    }
+
+    override fun connectionReleased(call: Call, connection: Connection) {
+        DebugLog.log("net", "release reuse=${!connected}")
+    }
+
     override fun callEnd(call: Call) {
         val acquire = if (acquiredAt > 0) ms(acquiredAt) else -1L
         val head = if (headAt > 0 && acquiredAt > 0) ms(headAt) - ms(acquiredAt) else -1L

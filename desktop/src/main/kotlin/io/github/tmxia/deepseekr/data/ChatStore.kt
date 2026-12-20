@@ -1402,18 +1402,26 @@ class ChatStore(
                             openScenarioStream(key, basic.bodyJson, basic.hasFiles, activeScenario)
                         } else throw e
                     }
+                    val connectOkAt = System.nanoTime()
                     DebugLog.log("store", "connect ok session=$sessionId cost=${(System.nanoTime() - connectStart) / 1_000_000}ms")
                     activeStreams[sessionId] = stream
                     try {
                         val idleTimeoutMs = settings.idleTimeoutSec.value.coerceIn(30, 600) * 1000L
                         val blockIndexes = mutableMapOf<Int, Int>()
                         var firstEventLogged = false
+                        var lastEventAt = System.currentTimeMillis()
                         while (true) {
                             val event = withTimeoutOrNull(idleTimeoutMs) { stream.nextEvent() }
                             ?: run {
                                 stream.close()
+                                DebugLog.log(
+                                    "store",
+                                    "idle timeout session=$sessionId idle=${System.currentTimeMillis() - lastEventAt}ms " +
+                                        "blocks=${reply.blocks.size} received=$receivedContent",
+                                )
                                 throw ApiError(ApiErrorKind.NETWORK, "idle_timeout")
                             }
+                            lastEventAt = System.currentTimeMillis()
                             val (eventName, data) = event
                             var payload: JSONObject? = null
                             try {
@@ -1439,7 +1447,8 @@ class ChatStore(
                                 firstEventLogged = true
                                 DebugLog.log(
                                     "store",
-                                    "first event session=$sessionId type=$type event=$eventName",
+                                    "first event session=$sessionId type=$type event=$eventName " +
+                                        "waitFirst=${(System.nanoTime() - connectOkAt) / 1_000_000}ms",
                                 )
                             }
                             if (type == "content_block_start") receivedContent = true
@@ -1585,6 +1594,11 @@ class ChatStore(
             // 用户按停止 / 服务端断流属于正常路径（下方即按 stopped 结算），
             // 不打 EXCEPTION，否则崩溃取证缓冲里全是这种假异常。
             if (e.kind != ApiErrorKind.INTERRUPTED) DebugLog.exception("store", e)
+            DebugLog.log(
+                "store",
+                "settle error session=$sessionId kind=${e.kind} code=${e.code} status=${e.status} " +
+                    "blocks=${reply.blocks.size}",
+            )
             reply = when {
                 e.kind == ApiErrorKind.INTERRUPTED && reply.stopReason != null ->
                     settleReply(reply, ReplyStatus.DONE)
