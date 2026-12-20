@@ -162,6 +162,15 @@ private fun netListener(): EventListener = object : EventListener() {
         DebugLog.log("net", "response-head head=${head}ms")
     }
 
+    override fun responseHeadersEnd(call: Call, response: okhttp3.Response) {
+        val body = response.body
+        DebugLog.log(
+            "net",
+            "response-meta code=${response.code} type=${response.header("Content-Type")} " +
+                "len=${body?.contentLength() ?: -1}",
+        )
+    }
+
     override fun responseBodyStart(call: Call) {
         DebugLog.log("net", "body start")
     }
@@ -397,7 +406,11 @@ internal class SseReader(private val reader: java.io.BufferedReader) {
     }
 }
 
-class StreamSession(val call: okhttp3.Call, reader: java.io.BufferedReader) {
+class StreamSession(
+    val call: okhttp3.Call,
+    private val reader: java.io.BufferedReader,
+    private val body: okhttp3.ResponseBody?,
+) {
     private val sse = SseReader(reader)
     fun nextEvent(): Pair<String, String>? = try {
         sse.nextEvent()
@@ -408,6 +421,10 @@ class StreamSession(val call: okhttp3.Call, reader: java.io.BufferedReader) {
     }
 
     fun close() {
+        // 显式关闭阻塞读取与响应体：协程超时/取消是协作式的，不能中断挂在 readLine 上
+        // 的阻塞 IO；先关 reader/body 解除读取阻塞，再 cancel 收回连接，避免线程与连接残留。
+        try { reader.close() } catch (_: Exception) {}
+        try { body?.close() } catch (_: Exception) {}
         call.cancel()
     }
 }
@@ -457,7 +474,7 @@ suspend fun openMessageStreamRaw(
         val (msg, code) = readErrorDetail(text, "")
         throw ApiError(ApiErrorKind.PROTOCOL, msg, response.code, code)
     }
-    StreamSession(call, responseBody.charStream().buffered())
+    StreamSession(call, responseBody.charStream().buffered(), responseBody)
 }
 
 /** 场景化流式入口：底层同为 anthropic `/messages`，按场景取独立超时口径。 */
