@@ -1696,14 +1696,17 @@ internal fun FullscreenOverlay(content: FullscreenContent, onDismiss: () -> Unit
 // 供全屏代码页逐行成对渲染行号与代码，避免行号列与整段代码列分离测量时脱节。
 internal fun AnnotatedString.sliceCodeRange(start: Int, end: Int): AnnotatedString {
     if (start >= end) return AnnotatedString("")
+    val clipStart = start.coerceIn(0, text.length)
+    val clipEnd = end.coerceIn(0, text.length)
+    if (clipStart >= clipEnd) return AnnotatedString("")
     val spans = spanStyles.mapNotNull { r ->
-        val s = maxOf(r.start, start)
-        val e = minOf(r.end, end)
+        val s = maxOf(r.start, clipStart)
+        val e = minOf(r.end, clipEnd)
         if (s < e) AnnotatedString.Range<SpanStyle>(
-            item = r.item, start = s - start, end = e - start, tag = r.tag,
+            item = r.item, start = s - clipStart, end = e - clipStart, tag = r.tag,
         ) else null
     }
-    return AnnotatedString(text.substring(start, end), spanStyles = spans)
+    return AnnotatedString(text.substring(clipStart, clipEnd), spanStyles = spans)
 }
 
 internal fun AnnotatedString.splitCodeLines(): List<AnnotatedString> {
@@ -2321,6 +2324,22 @@ private class StreamHighlight(
 @Volatile
 private var lastStreamHighlight: StreamHighlight? = null
 
+// 把 span/annotation 区间钳制到 [0, len]，丢弃 start>=end 或完全越界的条目。
+// Compose 无障碍层（toAccessibilitySpannableString）直接按 Range.start/end setSpan，
+// 不做长度校验；一旦某段产物的文本与区间基准脱节（end > text.length），预取无障碍节点
+// 时即 IndexOutOfBoundsException 闪退。这里在手动组装 span 的出口统一收口。
+private fun <T> List<AnnotatedString.Range<T>>.clampedTo(len: Int): List<AnnotatedString.Range<T>> =
+    mapNotNull { r ->
+        val s = r.start.coerceIn(0, len)
+        val e = r.end.coerceIn(0, len)
+        if (s < e) r.copy(r.item, s, e, r.tag) else null
+    }
+
+// 高亮产物若与原文长度不等长（引擎/正则切分丢补字符），其 span 区间基准已不可信，
+// 不信任其着色区间，回退纯文本，避免脱节 span 残留到无障碍渲染。
+private fun AnnotatedString.orFallbackPlain(code: String): AnnotatedString =
+    if (text.length == code.length) this else AnnotatedString(code)
+
 private fun getHighlighted(
     code: String,
     c: io.github.tmxia.deepseekr.theme.DsColors,
@@ -2332,7 +2351,7 @@ private fun getHighlighted(
             // 缓存命中也回填流式单例：后续同块增长可从这份结果接续做前缀增量，
             // 避免单例被其他块踩踏后回退全量正则重扫。
             lastStreamHighlight = StreamHighlight(c.dark, lang, code, it)
-            return it
+            return it.orFallbackPlain(code)
         }
     }
     val prev = lastStreamHighlight
@@ -2343,7 +2362,7 @@ private fun getHighlighted(
         lastStreamHighlight = StreamHighlight(c.dark, lang, code, merged)
         return merged
     }
-    return highlightCode(code, c, lang).also {
+    return highlightCode(code, c, lang).orFallbackPlain(code).also {
         synchronized(highlightCache) { highlightCache.put(key, it) }
         lastStreamHighlight = StreamHighlight(c.dark, lang, code, it)
     }
@@ -2358,18 +2377,19 @@ private fun appendHighlightTail(
     lang: String,
 ): AnnotatedString {
     val base = prevCode.length
+    val len = code.length
     val prefixRanges = prev.spanStyles.mapNotNull {
         if (it.start >= base) null
         else AnnotatedString.Range(
             start = it.start, end = minOf(it.end, base), item = it.item, tag = it.tag,
         )
-    }
+    }.clampedTo(len)
     val tailAnnotated = highlightCode(code.substring(base), c, lang)
     val tailRanges = tailAnnotated.spanStyles.map {
         AnnotatedString.Range(
             start = it.start + base, end = it.end + base, item = it.item, tag = it.tag,
         )
-    }
+    }.clampedTo(len)
     return AnnotatedString(code, spanStyles = prefixRanges + tailRanges)
 }
 
