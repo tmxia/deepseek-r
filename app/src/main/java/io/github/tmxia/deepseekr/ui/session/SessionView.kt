@@ -32,8 +32,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -2291,9 +2293,22 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
                 androidx.compose.animation.core.tween(220, easing = discEase))
                 + androidx.compose.animation.fadeOut(
                     androidx.compose.animation.core.tween(160))) {
-            // 竖线等高背景层：matchParentSize 跟随内容层尺寸（条目高度约束为无限时
-            // fillMaxHeight 会退化为 minHeight=0 致竖条不显示）；Canvas 仅左侧画 1dp 竖线，不铺整行。
-            Box(Modifier.fillMaxWidth()) {
+            // 竖线等高背景层：直接在内容层背景 drawBehind 绘制（不参与测量、不构造约束）。
+            // 旧实现用独立 matchParentSize Canvas 子项跟随尺寸：Box 需先用普通子项实测高度
+            // 构造 fixed Constraints 套该子项，超长思考条目实测高度冲到 ~2.9M px 时 Constraints
+            // 位宽合计超限抛 IllegalArgumentException。背景竖线本就不与内容重叠，背景绘制即可。
+            Box(
+                Modifier.fillMaxWidth().drawBehind {
+                    val x = 7.5.dp.toPx()
+                    val top = 4.dp.toPx()
+                    drawLine(
+                        color = c.thinkingLine,
+                        start = Offset(x, top),
+                        end = Offset(x, size.height - top),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                }
+            ) {
                 Column(
                     Modifier
                         .padding(start = 24.dp)
@@ -2338,18 +2353,6 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
                             }
                         }
                     }
-                }
-                androidx.compose.foundation.Canvas(
-                    Modifier.matchParentSize().align(Alignment.TopStart)
-                ) {
-                    val x = 7.5.dp.toPx()
-                    val top = 4.dp.toPx()
-                    drawLine(
-                        color = c.thinkingLine,
-                        start = androidx.compose.ui.geometry.Offset(x, top),
-                        end = androidx.compose.ui.geometry.Offset(x, size.height - top),
-                        strokeWidth = 1.dp.toPx(),
-                    )
                 }
             }
         }

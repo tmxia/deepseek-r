@@ -25,9 +25,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
@@ -1040,7 +1042,22 @@ private fun RenderBlock(
             
             
             
-            Box(Modifier.fillMaxWidth()) {
+            // 竖条等高背景层：直接在内容层背景 drawBehind 绘制（不参与测量、不构造约束）。
+            // 旧实现用独立 matchParentSize Canvas 子项跟随尺寸：Box 需先用普通子项实测高度
+            // 构造 fixed Constraints 套该子项，超长条目实测高度冲到 Constraints 位宽上限时
+            // 抛 IllegalArgumentException。竖条位于左侧 padding 外，背景绘制即可。
+            Box(
+                Modifier.fillMaxWidth().drawBehind {
+                    val lineW = 2.dp.toPx()
+                    val x = lineW / 2f
+                    drawLine(
+                        color = c.labelCaption,
+                        start = Offset(x, 0f),
+                        end = Offset(x, size.height),
+                        strokeWidth = lineW,
+                    )
+                }
+            ) {
                 Column(Modifier.padding(start = 14.dp)) {
                     IntrinsicHeightGuard {
                         Column {
@@ -1049,20 +1066,6 @@ private fun RenderBlock(
                             while (ch != null) { RenderBlock(ch, c, uriHandler, streaming, mathTokens, fresh, blockPath = "$blockPath.q${sub++}", static = static); ch = ch.next }
                         }
                     }
-                }
-                // 竖条等高背景层：matchParentSize 跟随内容层尺寸（条目高度约束为无限时
-                // fillMaxHeight 会退化/撑大固有高度）；Canvas 仅左侧画 2dp 竖线，不铺整行。
-                androidx.compose.foundation.Canvas(
-                    Modifier.matchParentSize().align(Alignment.TopStart)
-                ) {
-                    val lineW = 2.dp.toPx()
-                    val x = lineW / 2f
-                    drawLine(
-                        color = c.labelCaption,
-                        start = androidx.compose.ui.geometry.Offset(x, 0f),
-                        end = androidx.compose.ui.geometry.Offset(x, size.height),
-                        strokeWidth = lineW,
-                    )
                 }
             }
         }
