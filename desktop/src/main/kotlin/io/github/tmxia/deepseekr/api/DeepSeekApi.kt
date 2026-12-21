@@ -455,6 +455,7 @@ suspend fun openMessageStreamRaw(
         val bodyText = response.body?.string().orEmpty()
         response.close()
         val (msg, code) = readErrorDetail(bodyText, response.message)
+        DebugLog.log("net", "http error status=${response.code} code=$code msg=$msg body=${bodyText.take(500)}")
         throw ApiError(ApiErrorKind.HTTP, msg, response.code, code, retryAfter)
     }
     val contentType = response.header("Content-Type") ?: ""
@@ -463,6 +464,7 @@ suspend fun openMessageStreamRaw(
         val text = responseBody?.string().orEmpty()
         response.close()
         val (msg, code) = readErrorDetail(text, "")
+        DebugLog.log("net", "protocol error status=${response.code} code=$code msg=$msg body=${text.take(500)}")
         throw ApiError(ApiErrorKind.PROTOCOL, msg, response.code, code)
     }
     StreamSession(call, responseBody.charStream().buffered(), responseBody)

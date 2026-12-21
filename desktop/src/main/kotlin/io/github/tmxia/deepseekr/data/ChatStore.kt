@@ -1513,6 +1513,11 @@ class ChatStore(
                     if (preparing || receivedContent) throw e
 
                     if (isContextOverflow(e)) {
+                        DebugLog.log(
+                            "store",
+                            "overflow retry session=$sessionId code=${e.code} status=${e.status} " +
+                                "historyRetries=$historyRetries msg=${e.message}",
+                        )
                         val ctxTokens = historyContext?.tokens ?: 0
                         if (ctxTokens > 0 && historyRetries < HISTORY_OVERFLOW_RETRIES) {
                             historyBudget = if (++historyRetries < HISTORY_OVERFLOW_RETRIES) ctxTokens / 2 else 0
