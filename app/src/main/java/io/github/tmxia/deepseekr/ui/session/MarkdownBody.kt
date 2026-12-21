@@ -298,6 +298,9 @@ private const val HIGHLIGHT_ASYNC_MIN_CHARS = 4000
 // 内嵌展开态代码块懒承载：超过该行数的代码在限高容器内用懒列表按行渲染，离屏行不
 // measure/draw；行数不超过可视行数的短代码仍走单个 Text，避免懒列表组件开销。
 private const val CODE_INLINE_VISIBLE_LINES = 50
+// 静态历史消息 commonmark 解析移出主线程的字符阈值：仅极端超长残留（十万字符级）才后台
+// 解析，未就绪先纯文本兜底；常规长消息维持同步解析，避免首帧纯文本→结构化回填闪烁。
+private const val MARKDOWN_ASYNC_MIN_CHARS = 100_000
 // 全屏代码按 16 行一组聚合（对齐官方 CodeBlockText chunk 口径）：每组代码侧一个多行 Text、
 // 行号列同组多行 Text，Paragraph/组合节点数量级从逐行全量常驻降到 chunk 级；字号/行高/
 // 横滚/空行占位口径与逐行渲染一致，输出逐像素不变。
@@ -685,6 +688,17 @@ fun MarkdownBody(
         }
         // 后台结果未就绪时不回退主线程全量解析：保留上一版 chunks；首帧无旧版时用空占位，
         // 整段文本先由下方 rawTail 残片纯文本兜底，待 Default 线程解析完成后回填结构化块。
+        asyncChunks ?: emptyList()
+    } else if (text.length >= MARKDOWN_ASYNC_MIN_CHARS) {
+        // 极端超长静态消息：解析与切块移出 Default 线程，未就绪走下方 rawTail 纯文本兜底，
+        // 回填后结构化；阈值之上的常规长消息仍走同步解析，避免回填闪烁。
+        var asyncChunks by remember(text) { mutableStateOf<List<ParsedMarkdownChunk>?>(null) }
+        LaunchedEffect(text) {
+            val chunks = withContext(Dispatchers.Default) {
+                splitMarkdownChunks(text).map { getParsedMarkdownChunk(it, false) }
+            }
+            asyncChunks = chunks
+        }
         asyncChunks ?: emptyList()
     } else {
         remember(text) {
