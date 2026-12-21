@@ -86,6 +86,12 @@ private const val THINK_TRICKLE_CHARS_PER_TICK = 2
 // 超长正文切段长度：4000 字按 15sp/24sp 排版约 11000px，稳稳低于 Compose 1.7
 // Constraints 的 32766px 最小值上限，同时段落足够大，不影响 Markdown 结构连续性。
 private const val CHUNK_TARGET_CHARS = 4000
+// 极端超长静态块进入块内有界滚动的字符阈值：仅十万字符级残留才限高；常规长消息维持
+// 外层列表滚动，避免把正常长消息改成块内滚动。仅作用于非流式（历史/已结束）块。
+private const val CAP_MIN_CHARS = 100_000
+// 限高容器可见行数：参照代码块限高口径，按「字号 × 可见行数」换算上限 dp，离屏内容在
+// 块内滚动查看，不撑爆条目高度。
+private const val CAP_VISIBLE_LINES = 24
 
 /** 正文壳层派生结果（清洗后文本 + 切段）跨条目缓存。strip 清洗与切块都是只依赖原文的
  *  纯函数，LazyColumn 把条目回收后滚回时可直接复用，避免重复跑清洗正则与逐行切块；
@@ -1365,6 +1371,10 @@ fun UserBubble(
             // 折叠按钮对所有轮次可用，用户可自由展开/收起，手动选择优先并跨重组/回收保留。
             // key 只取消息 id：重发生成全新消息 id，新气泡按自身内容取默认态，不继承旧手动态。
             var collapsed by rememberSaveable(msg.id) { mutableStateOf(needsFold) }
+            // 展开态极端超长气泡：折叠态 maxLines=4 已限高，仅展开态进入块内有界滚动。
+            val bubbleCapped = !collapsed && msg.content.length >= CAP_MIN_CHARS
+            val bubbleScrollState = rememberScrollState()
+            val bubbleCapMaxDp = with(LocalDensity.current) { (24.sp * CAP_VISIBLE_LINES).toDp() }
             val foldController = LocalFoldAnchor.current
             // 折叠/收起共用：即将展开时先记录展开前列表锚点，供收起时回滚；收起时请求还原锚点。
             val toggleFold: () -> Unit = {
@@ -1399,6 +1409,7 @@ fun UserBubble(
                     ) {
                         Box(
                             Modifier
+                                .then(if (bubbleCapped) Modifier.heightIn(max = bubbleCapMaxDp).verticalScroll(bubbleScrollState) else Modifier)
                                 .padding(horizontal = 14.93.dp, vertical = 10.13.dp),
                         ) {
                             Text(
@@ -2053,7 +2064,15 @@ private fun AssistantTextBlock(
     }
     // 切段后的多个 chunk 必须在自身纵向 Column 内排列：外层 Text 分支是单内容 Box，
     // 若不包 Column，兄弟 chunk 会被 Box 叠放到同一原点造成标题/正文垂直叠压。
-    Column(Modifier.fillMaxWidth()) {
+    // 仅静态极端超长正文进入块内有界滚动；流式正文与常规长消息维持外层列表滚动。
+    val capped = !streaming && block.text.length >= CAP_MIN_CHARS
+    val bodyScrollState = rememberScrollState()
+    val bodyCapMaxDp = with(LocalDensity.current) { (15.sp * CAP_VISIBLE_LINES).toDp() }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .then(if (capped) Modifier.heightIn(max = bodyCapMaxDp).verticalScroll(bodyScrollState) else Modifier)
+    ) {
         chunks.forEachIndexed { index, chunk ->
             MarkdownBody(
                 chunk,
@@ -2195,6 +2214,11 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
     if (revealedLen > targetLen) revealedLen = targetLen
     val visibleThinking = thinkingFull.take(revealedLen.coerceIn(0, targetLen))
     val inPreview = previewActive && expanded && !previewFull
+    // 静态极端超长思考：非流式历史/已结束残留才限高块内滚动；流式纯思考阶段走既有预览窗。
+    // 折叠态（expanded=false）AnimatedVisibility 仍会全量测量子树，故限高容器必须在内容层，
+    // 不能只靠折叠避免超高。
+    val capped = !previewActive && !thinkingStreaming && visibleThinking.length >= CAP_MIN_CHARS
+    val capMaxDp = with(LocalDensity.current) { (13.sp * CAP_VISIBLE_LINES).toDp() }
     val titleColor = c.thinkingDot
     val titleStyle = if (titleActive) {
         val shimmer = androidx.compose.animation.core.rememberInfiniteTransition(label = "thinkShimmer")
@@ -2348,12 +2372,16 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
                     IntrinsicHeightGuard {
                         Box(
                             Modifier.then(
-                                if (inPreview) Modifier.heightIn(max = 128.dp) else Modifier
+                                when {
+                                    inPreview -> Modifier.heightIn(max = 128.dp)
+                                    capped -> Modifier.heightIn(max = capMaxDp)
+                                    else -> Modifier
+                                }
                             )
                         ) {
                             Column(
                                 Modifier
-                                    .then(if (inPreview) Modifier.verticalScroll(scrollState) else Modifier)
+                                    .then(if (inPreview || capped) Modifier.verticalScroll(scrollState) else Modifier)
                                     .onSizeChanged { size -> previewOverflow = size.height > previewHeightPx }
                             ) {
                                 // 思考内容走与正文同一套结构化 markdown 渲染：代码块独立卡片 + 语法高亮 +
