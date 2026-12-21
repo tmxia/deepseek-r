@@ -2031,27 +2031,38 @@ private fun AssistantTextBlock(
             chunks = ch
         }
     }
-    // 切段后的多个 chunk 在自身纵向 Column 内排列，不依赖父容器布局。
-    // 仅静态极端超长正文进入块内有界滚动；流式正文与常规长消息维持外层列表滚动。
+    // 切段后的多个 chunk 在自身纵向容器内排列，不依赖父容器布局。
+    // 仅静态极端超长正文进入条目内嵌套懒加载：离屏 chunk 不组合；容器 heightIn 上限提供有界
+    // 高度，内层垂直滚动由默认嵌套滚动分发接管。流式正文与常规长消息维持外层列表滚动。
     val capped = !streaming && block.text.length >= CAP_MIN_CHARS
-    val bodyScrollState = rememberScrollState()
+    val bodyListState = rememberLazyListState()
     val bodyCapMaxDp = with(LocalDensity.current) { (15.sp * CAP_VISIBLE_LINES).toDp() }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .then(if (capped) Modifier.heightIn(max = bodyCapMaxDp).verticalScroll(bodyScrollState) else Modifier)
-    ) {
-        chunks.forEachIndexed { index, chunk ->
-            MarkdownBody(
-                chunk,
-                Modifier.padding(top = if (index == 0 && topPadding) 5.dp else 0.dp),
-                streaming = streaming,
-                // fresh 是「是否最新主动轮」的轮次标记，与切段序号无关：后续段仍属同一主动轮，
-                // 否则未达超长阈值的代码块会被当成历史轮默认折叠。段序只用于顶部内边距。
-                fresh = fresh,
-                listState = listState,
-                anchorPrefix = anchorPrefix,
-            )
+    val renderChunk: @Composable (Int, String) -> Unit = { index, chunk ->
+        MarkdownBody(
+            chunk,
+            Modifier.padding(top = if (index == 0 && topPadding) 5.dp else 0.dp),
+            streaming = streaming,
+            // fresh 是「是否最新主动轮」的轮次标记，与切段序号无关：后续段仍属同一主动轮，
+            // 否则未达超长阈值的代码块会被当成历史轮默认折叠。段序只用于顶部内边距。
+            fresh = fresh,
+            listState = listState,
+            anchorPrefix = anchorPrefix,
+        )
+    }
+    if (capped) {
+        LazyColumn(
+            state = bodyListState,
+            modifier = Modifier.fillMaxWidth().heightIn(max = bodyCapMaxDp),
+        ) {
+            items(chunks.size, key = { it }) { index ->
+                renderChunk(index, chunks[index])
+            }
+        }
+    } else {
+        Column(Modifier.fillMaxWidth()) {
+            chunks.forEachIndexed { index, chunk ->
+                renderChunk(index, chunk)
+            }
         }
     }
 }
@@ -2187,6 +2198,9 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
     // 不能只靠折叠避免超高。
     val capped = !previewActive && !thinkingStreaming && visibleThinking.length >= CAP_MIN_CHARS
     val capMaxDp = with(LocalDensity.current) { (13.sp * CAP_VISIBLE_LINES).toDp() }
+    // capped 态按段落/围栏切段，条目内嵌套懒加载，离屏 chunk 不组合；非 capped 维持单段渲染。
+    val thinkChunks = remember(visibleThinking) { if (capped) chunkMarkdownText(visibleThinking) else emptyList() }
+    val thinkListState = rememberLazyListState()
     val titleColor = c.thinkingDot
     val titleStyle = if (titleActive) {
         val shimmer = androidx.compose.animation.core.rememberInfiniteTransition(label = "thinkShimmer")
@@ -2347,25 +2361,45 @@ fun ThinkingBlock(block: ReplyBlock.Thinking, messageId: String, status: ReplySt
                                 }
                             )
                         ) {
-                            Column(
-                                Modifier
-                                    .then(if (inPreview || capped) Modifier.verticalScroll(scrollState) else Modifier)
-                                    .onSizeChanged { size -> previewOverflow = size.height > previewHeightPx }
-                            ) {
-                                // 思考内容走与正文同一套结构化 markdown 渲染：代码块独立卡片 + 语法高亮 +
-                                // 等宽字体，编号列表/缩进/行内 code/加粗正常落排；正文色套用思考灰。
-                                // static=true 隐藏代码折叠/复制/全屏与表格操作行，预览态不建折叠作用域。
-                                // bodyFontSizeSp=13f / compactSpacing=true：字号行距与块间距恢复旧纯文本平铺口径。
-                                MarkdownBody(
-                                    visibleThinking,
-                                    streaming = thinkingStreaming,
-                                    listState = listState,
-                                    anchorPrefix = messageId,
-                                    static = true,
-                                    bodyColor = c.thinkingText,
-                                    bodyFontSizeSp = 13f,
-                                    compactSpacing = true,
-                                )
+                            if (capped) {
+                                LazyColumn(
+                                    state = thinkListState,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    items(thinkChunks.size, key = { it }) { index ->
+                                        MarkdownBody(
+                                            thinkChunks[index],
+                                            streaming = thinkingStreaming,
+                                            listState = listState,
+                                            anchorPrefix = messageId,
+                                            static = true,
+                                            bodyColor = c.thinkingText,
+                                            bodyFontSizeSp = 13f,
+                                            compactSpacing = true,
+                                        )
+                                    }
+                                }
+                            } else {
+                                Column(
+                                    Modifier
+                                        .then(if (inPreview) Modifier.verticalScroll(scrollState) else Modifier)
+                                        .onSizeChanged { size -> previewOverflow = size.height > previewHeightPx }
+                                ) {
+                                    // 思考内容走与正文同一套结构化 markdown 渲染：代码块独立卡片 + 语法高亮 +
+                                    // 等宽字体，编号列表/缩进/行内 code/加粗正常落排；正文色套用思考灰。
+                                    // static=true 隐藏代码折叠/复制/全屏与表格操作行，预览态不建折叠作用域。
+                                    // bodyFontSizeSp=13f / compactSpacing=true：字号行距与块间距恢复旧纯文本平铺口径。
+                                    MarkdownBody(
+                                        visibleThinking,
+                                        streaming = thinkingStreaming,
+                                        listState = listState,
+                                        anchorPrefix = messageId,
+                                        static = true,
+                                        bodyColor = c.thinkingText,
+                                        bodyFontSizeSp = 13f,
+                                        compactSpacing = true,
+                                    )
+                                }
                             }
                             // ref .previewFade：预览超出时底部渐变淡出到会话背景
                             if (inPreview && previewOverflow) {
