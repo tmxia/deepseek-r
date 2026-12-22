@@ -371,7 +371,11 @@ suspend fun requestContextSummary(
         var stopReason: String? = null
         try {
             while (true) {
-                val event = stream.nextEvent() ?: break
+                val event = withTimeoutOrNull(SUMMARY_IDLE_TIMEOUT_MS) { stream.nextEvent() } ?: run {
+                    // 与主流逐事件 idle 对齐：超时先关流解除阻塞 read，再抛 NETWORK 由调用方容错。
+                    stream.close()
+                    throw ApiError(ApiErrorKind.NETWORK, "idle_timeout")
+                }
                 val payload = try {
                     JSONObject(event.second)
                 } catch (_: Exception) {
@@ -422,6 +426,7 @@ suspend fun requestContextSummary(
 }
 
 private const val SUMMARY_TIMEOUT_MS = 60_000L
+private const val SUMMARY_IDLE_TIMEOUT_MS = 30_000L
 
 private val LAYOUT_EXTS = setOf("pdf", "doc", "docx", "ppt", "pptx")
 private val BINARY_DOCUMENT_REGEX = Regex("""^(?:xls[xm]?|epub|mobi|azw3)$""", RegexOption.IGNORE_CASE)

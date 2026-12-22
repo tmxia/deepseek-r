@@ -3,9 +3,12 @@ package io.github.tmxia.deepseekr.api
 import io.github.tmxia.deepseekr.BuildConfig
 import io.github.tmxia.deepseekr.data.DebugLog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withTimeout
 import okhttp3.Call
 import okhttp3.Connection
 import okhttp3.ConnectionPool
@@ -439,9 +442,18 @@ suspend fun openMessageStreamRaw(
         .build()
     val call = client.newCall(request)
     val response = try {
-        withTimeoutOrNull(scenario.headTimeoutMs) { call.execute() } ?: run {
-            call.cancel()
-            throw ApiError(ApiErrorKind.NETWORK, "connect_timeout", code = "connect_timeout")
+        coroutineScope {
+            val deferred = async(Dispatchers.IO) { call.execute() }
+            try {
+                withTimeout(scenario.headTimeoutMs) { deferred.await() }
+            } catch (e: TimeoutCancellationException) {
+                // 协程取消是协作式的，打不断阻塞在 socket read 的 execute；超时后用 OkHttp 官方
+                // cancel 关闭连接，使阻塞调用抛出 IOException，避免复用半开 keep-alive 连接时
+                // 响应头无限挂起（readTimeout=0 仅放行长流事件间隔，不在响应头阶段兜底）。
+                call.cancel()
+                deferred.cancel()
+                throw ApiError(ApiErrorKind.NETWORK, "connect_timeout", code = "connect_timeout")
+            }
         }
     } catch (e: ApiError) {
         throw e
