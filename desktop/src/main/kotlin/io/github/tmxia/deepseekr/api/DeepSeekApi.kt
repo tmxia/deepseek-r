@@ -66,8 +66,7 @@ private object ApiDns : okhttp3.Dns {
         orderAddressFamilies(InetAddress.getAllByName(hostname).toList())
 }
 
-// 共享连接池：空闲连接保活时长由默认 5 分钟放宽到 10 分钟，让启动预热与上一轮复用的连接
-// 跨短暂切后台/息屏仍留在池中，避免首轮对话又走一遍冷建连（DNS+TCP+TLS）。
+// 共享连接池：仅服务一次性 GET / 附件上传等短请求；主流/摘要长流走下方独立空池不复用连接。
 private val apiConnectionPool = ConnectionPool(4, 10, TimeUnit.MINUTES)
 
 private val client = OkHttpClient.Builder()
@@ -88,6 +87,15 @@ private val client = OkHttpClient.Builder()
     .eventListenerFactory { netListener() }
     .build()
 
+
+// 主流/摘要流式请求不复用 keep-alive 连接：空闲 keep-alive 被中间 NAT/防火墙静默回收后属半开
+// 连接（无 RST/EOF），复用前的非阻塞健康探测探测不出，复用后会卡在响应头直到超时。这里挂
+// maxIdle=0 的独立连接池：连接用完即关闭、不回空闲池，每条流请求新建 TCP/TLS，从根上杜绝
+// 复用半开连接。一次性 GET / 附件上传仍走共享池。
+private val streamConnectionPool = ConnectionPool(0, 5, TimeUnit.MINUTES)
+private val streamClient = client.newBuilder()
+    .connectionPool(streamConnectionPool)
+    .build()
 
 private val oneShotClient = client.newBuilder()
     .callTimeout(15, TimeUnit.SECONDS)
@@ -440,7 +448,7 @@ suspend fun openMessageStreamRaw(
         .header("Accept", "text/event-stream")
         .post(bodyJson.toByteArray().toRequestBody("application/json".toMediaType()))
         .build()
-    val call = client.newCall(request)
+    val call = streamClient.newCall(request)
     val response = try {
         coroutineScope {
             val deferred = async(Dispatchers.IO) { call.execute() }
@@ -448,13 +456,9 @@ suspend fun openMessageStreamRaw(
                 withTimeout(scenario.headTimeoutMs) { deferred.await() }
             } catch (e: TimeoutCancellationException) {
                 // 协程取消是协作式的，打不断阻塞在 socket read 的 execute；超时后用 OkHttp 官方
-                // cancel 关闭连接，使阻塞调用抛出 IOException，避免复用半开 keep-alive 连接时
-                // 响应头无限挂起（readTimeout=0 仅放行长流事件间隔，不在响应头阶段兜底）。
+                // cancel 关闭连接，使阻塞调用抛出 IOException（readTimeout=0 仅放行长流
+                // 事件间隔，不在响应头阶段兜底）。流请求走独立空池，连接用完即关，无需清池。
                 call.cancel()
-                // 响应头长时间无响应说明池内空闲 keep-alive 链路不可信（半开/stale）：清空无在途
-                // 调用的空闲连接，让既有 transient retry 走新建 TCP/TLS，避免重试反复取到池内
-                // 同一条半开连接。evictAll 只关闭空闲连接，不影响当前在途调用；不新增重试次数。
-                apiConnectionPool.evictAll()
                 deferred.cancel()
                 throw ApiError(ApiErrorKind.NETWORK, "connect_timeout", code = "connect_timeout")
             }
