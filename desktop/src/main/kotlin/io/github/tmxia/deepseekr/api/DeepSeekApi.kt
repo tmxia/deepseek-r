@@ -451,6 +451,10 @@ suspend fun openMessageStreamRaw(
                 // cancel 关闭连接，使阻塞调用抛出 IOException，避免复用半开 keep-alive 连接时
                 // 响应头无限挂起（readTimeout=0 仅放行长流事件间隔，不在响应头阶段兜底）。
                 call.cancel()
+                // 响应头长时间无响应说明池内空闲 keep-alive 链路不可信（半开/stale）：清空无在途
+                // 调用的空闲连接，让既有 transient retry 走新建 TCP/TLS，避免重试反复取到池内
+                // 同一条半开连接。evictAll 只关闭空闲连接，不影响当前在途调用；不新增重试次数。
+                apiConnectionPool.evictAll()
                 deferred.cancel()
                 throw ApiError(ApiErrorKind.NETWORK, "connect_timeout", code = "connect_timeout")
             }
