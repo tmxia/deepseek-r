@@ -602,18 +602,44 @@ class ChatStore(
             val rawTexts = draftKv.getString(KEY_DRAFT_TEXTS, null)
             if (!rawTexts.isNullOrEmpty()) {
                 val stored = json.decodeFromString<Map<String, String>>(rawTexts)
-                _drafts.value = retainSessionScopedEntries(
+                val restored = retainSessionScopedEntries(
                     draftTextsFromStorage(stored),
                     _sessionCache.value.keys,
                 )
+                _drafts.value = restored
+                if (stored.size != restored.size) {
+                    val normalized = draftTextsToStorage(restored)
+                    if (normalized.isEmpty()) {
+                        draftKv.remove(KEY_DRAFT_TEXTS)
+                    } else {
+                        draftKv.putString(KEY_DRAFT_TEXTS, json.encodeToString(normalized))
+                    }
+                }
             }
+        } catch (_: Throwable) {}
+
+        try {
             val rawAtts = draftKv.getString(KEY_DRAFT_ATTACHMENTS, null)
             if (!rawAtts.isNullOrEmpty()) {
                 val saved = json.decodeFromString<SavedDraftAttachments>(rawAtts)
-                _draftAttachments.value = retainSessionScopedEntries(
+                val restored = retainSessionScopedEntries(
                     saved.items.mapKeys { draftSessionId(it.key) },
                     _sessionCache.value.keys,
                 )
+                _draftAttachments.value = restored
+                if (saved.items.size != restored.size) {
+                    val normalized = restored
+                        .mapKeys { draftStorageKey(it.key) }
+                        .filterValues { it.isNotEmpty() }
+                    if (normalized.isEmpty()) {
+                        draftKv.remove(KEY_DRAFT_ATTACHMENTS)
+                    } else {
+                        draftKv.putString(
+                            KEY_DRAFT_ATTACHMENTS,
+                            json.encodeToString(SavedDraftAttachments(normalized)),
+                        )
+                    }
+                }
             }
         } catch (_: Throwable) {}
     }
