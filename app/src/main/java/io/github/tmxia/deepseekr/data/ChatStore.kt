@@ -55,6 +55,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
@@ -262,50 +264,123 @@ class ChatStore(
     private val activeStreams = mutableMapOf<String, StreamSession>()
     private val titleSessions = mutableSetOf<String>()
 
-    init {
-        scope.launch { load() }
-    }
+    // 启动扫描期间被用户删除的会话：即使全量解码结果稍后才提交，也不能重新进入缓存。
+    private val startupRemovedIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val startupLoads = ConcurrentHashMap<String, Deferred<StartupDecoded?>>()
+    private val startupJob: Job = scope.launch { load() }
+
+    private data class StartupDecoded(
+        val original: Session,
+        val recovered: Session,
+    )
 
     private suspend fun load() = withContext(Dispatchers.IO) {
+        // 索引摘要读取不依赖正文解码；先让侧栏可用，随后并行解码磁盘文件。
+        val initialSummaries = readSessionIndexSummaries()
+        if (initialSummaries.isNotEmpty()) {
+            _sessions.value = sortSessions(initialSummaries)
+        }
+        val files = chatDir.listFiles { f ->
+            f.extension == "json" &&
+                f.name != "index.json" &&
+                f.name != SESSION_INDEX_FILE_NAME
+        } ?: emptyArray()
+        val decodedResults = files.map { startupLoadFuture(it) }.mapNotNull { it.await() }
+
         mutex.withLock {
-            // 正文解码前先用可重建索引渲染侧栏；索引缺失或损坏时下面的全量扫描会兜底。
-            val initialSummaries = readSessionIndexSummaries()
-            if (initialSummaries.isNotEmpty()) {
-                _sessions.value = sortSessions(initialSummaries)
+            val current = _sessionCache.value
+            val nextCache = mergeStartupSessions(
+                current = current,
+                decoded = decodedResults.associate { it.recovered.id to it.recovered },
+                removedIds = startupRemovedIds,
+            )
+            val addedSummaries = decodedResults.mapNotNull { decoded ->
+                val id = decoded.recovered.id
+                if (id in current || id in startupRemovedIds) null
+                else decoded.recovered.toSummary()
             }
-            val loaded = chatDir.listFiles { f ->
-                f.extension == "json" &&
-                    f.name != "index.json" &&
-                    f.name != SESSION_INDEX_FILE_NAME
+            _sessionCache.value = nextCache
+            if (addedSummaries.isNotEmpty()) {
+                val existingIds = _sessions.value.mapTo(HashSet()) { it.id }
+                _sessions.value = sortSessions(
+                    _sessions.value + addedSummaries.filter {
+                        it.id !in existingIds && it.id !in startupRemovedIds
+                    }
+                )
             }
-                ?.mapNotNull { file ->
-                    
-                    
-                    decodeSessionFile(file)
-                }
-                ?.associateBy { it.id }
-                ?: emptyMap()
-            // 修复父子链并降级崩溃前未完成的流式回复；转换逻辑见 recoverLoadedSessions。
-            val recovered = recoverLoadedSessions(loaded)
-            _sessionCache.value = recovered
-            _sessions.value = sortSessions(recovered.values.map { it.toSummary() })
-            val validIds = recovered.keys
+            val validIds = nextCache.keys
             val pinned = settings.pinnedSessions.value.filter { it in validIds }
             if (pinned != settings.pinnedSessions.value) settings.setPinnedSessions(pinned)
             // 仅对父子链修复或中断状态降级等实际变化的会话回写并标记脏集合；
             // 正常会话磁盘内容已是最新，不再每次启动全量编码+fsync。
-            recovered.forEach { (id, final) ->
-                val original = loaded[id] ?: return@forEach
-                if (startupSessionNeedsPersist(original, final)) {
+            decodedResults.forEach { decoded ->
+                val id = decoded.recovered.id
+                if (id !in current && id !in startupRemovedIds &&
+                    startupSessionNeedsPersist(decoded.original, decoded.recovered)
+                ) {
                     dirtyIds.add(id)
                     persist(id)
                 }
             }
             restoreDrafts()
-            rebuildSessionIndex(recovered)
+            rebuildSessionIndex(nextCache)
+            startupRemovedIds.clear()
             _ready.value = true
         }
     }
+
+    private fun decodeStartupFile(file: File): StartupDecoded? {
+        val original = decodeSessionFile(file) ?: return null
+        return StartupDecoded(
+            original = original,
+            recovered = recoverInterruptedReplies(original.normalized()),
+        )
+    }
+
+    private fun startupLoadFuture(file: File): Deferred<StartupDecoded?> =
+        startupLoads.getOrPut(file.nameWithoutExtension) {
+            scope.async(Dispatchers.IO) { decodeStartupFile(file) }
+        }
+
+    private suspend fun commitStartupDecoded(id: String, decoded: StartupDecoded) {
+        mutex.withLock {
+            if (id in startupRemovedIds || _sessionCache.value.containsKey(id)) return
+            _sessionCache.value = _sessionCache.value + (id to decoded.recovered)
+            val summaries = _sessions.value
+            if (summaries.none { it.id == id }) {
+                _sessions.value = sortSessions(summaries + decoded.recovered.toSummary())
+            }
+            if (startupSessionNeedsPersist(decoded.original, decoded.recovered)) {
+                dirtyIds.add(id)
+                persist(id)
+            }
+        }
+    }
+
+    /**
+     * 启动全量解码未结束时，按会话等待目标文件；已完成或已删除则立即返回。
+     * 新会话没有对应磁盘文件，仍由全局 ready 门控统一串行化创建与草稿恢复。
+     */
+    suspend fun awaitSessionLoaded(id: String): Session? {
+        _sessionCache.value[id]?.let { return it }
+        if (_ready.value) return null
+        val fileExists = withContext(Dispatchers.IO) {
+            File(chatDir, "$id.json").exists()
+        }
+        val decoded = if (fileExists) {
+            startupLoads.getOrPut(id) {
+                scope.async(Dispatchers.IO) {
+                    decodeStartupFile(File(chatDir, "$id.json"))
+                }
+            }.await()
+        } else {
+            null
+        }
+        if (decoded != null) commitStartupDecoded(id, decoded)
+        return _sessionCache.value[id]
+    }
+
+    suspend fun awaitStartupReady() = startupJob.join()
 
     private fun Session.toSummary() = SessionSummary(id, title, createdAt, updatedAt)
 
@@ -448,18 +523,24 @@ class ChatStore(
             val rawTexts = draftKv.decodeString(KEY_DRAFT_TEXTS, null)
             if (!rawTexts.isNullOrEmpty()) {
                 val stored = json.decodeFromString<Map<String, String>>(rawTexts)
-                _drafts.value = draftTextsFromStorage(stored)
+                _drafts.value = retainSessionScopedEntries(
+                    draftTextsFromStorage(stored),
+                    _sessionCache.value.keys,
+                )
             }
             val rawAtts = draftKv.decodeString(KEY_DRAFT_ATTACHMENTS, null)
             if (!rawAtts.isNullOrEmpty()) {
                 val saved = json.decodeFromString<SavedDraftAttachments>(rawAtts)
-                _draftAttachments.value = saved.items
-                    .mapKeys { draftSessionId(it.key) }
+                _draftAttachments.value = retainSessionScopedEntries(
+                    saved.items.mapKeys { draftSessionId(it.key) },
+                    _sessionCache.value.keys,
+                )
             }
         } catch (_: Throwable) {}
     }
 
     private suspend fun updateSession(id: String, update: (Session) -> Session) {
+        awaitSessionLoaded(id)
         mutex.withLock {
             val previous = _sessionCache.value[id] ?: return@withLock
             val session = update(previous)
@@ -474,13 +555,17 @@ class ChatStore(
         }
     }
 
-    suspend fun getSession(id: String): Session? = mutex.withLock { _sessionCache.value[id] }
+    suspend fun getSession(id: String): Session? {
+        awaitSessionLoaded(id)
+        return _sessionCache.value[id]
+    }
 
     fun sessionSnapshot(id: String): Session? = _sessionCache.value[id]
 
     fun isStreamingSnapshot(id: String?): Boolean = id != null && _streaming.value.contains(id)
 
     suspend fun searchSessionSnippets(query: String): Map<String, String> {
+        awaitStartupReady()
         val q = query.trim()
         val snapshot = _sessionCache.value.values.toList()
         if (q.isEmpty()) return snapshot.associate { it.id to "" }
@@ -682,6 +767,7 @@ class ChatStore(
         titleSessions.remove(id)
         clearEditTarget()
         scope.launch {
+            awaitSessionLoaded(id)
             var orphans = emptySet<String>()
             mutex.withLock {
                 val removed = _sessionCache.value[id]
@@ -691,6 +777,7 @@ class ChatStore(
                 indexEntries.remove(id)
                 _sessions.value = _sessions.value.filter { it.id != id }
                 if (_activeId.value == id) _activeId.value = null
+                if (!_ready.value) startupRemovedIds.add(id)
                 _drafts.value = _drafts.value - id
                 val removedDrafts = _draftAttachments.value[id].orEmpty()
                 val nextDrafts = _draftAttachments.value - id
@@ -720,6 +807,7 @@ class ChatStore(
         scope.launch {
             _importingHistory.value = true
             try {
+                awaitStartupReady()
                 mutex.withLock {
                     indexSaveJob?.cancel()
                     indexEntries.clear()
@@ -766,10 +854,24 @@ class ChatStore(
     }
 
     
-    fun sendMessage(targetSessionId: String?): Boolean {
-        if (_importingHistory.value || !_ready.value) {
-            DebugLog.log("store", "sendMessage rejected: importing=${_importingHistory.value} ready=${_ready.value}")
+    suspend fun sendMessage(targetSessionId: String?): Boolean {
+        if (_importingHistory.value) {
+            DebugLog.log("store", "sendMessage rejected: importing=true")
             return false
+        }
+        if (!_ready.value) {
+            val pendingId = targetSessionId ?: _activeId.value
+            val pendingFileExists = pendingId != null &&
+                withContext(Dispatchers.IO) { File(chatDir, "$pendingId.json").exists() }
+            if (pendingId != null && pendingFileExists) {
+                awaitSessionLoaded(pendingId)
+            } else {
+                DebugLog.log(
+                    "store",
+                    "sendMessage rejected before startup ready: target=$pendingId",
+                )
+                return false
+            }
         }
         ReadAloud.stop()
         val text = draft(targetSessionId).trim()
@@ -1928,7 +2030,12 @@ class ChatStore(
      * 导出会话（含全分支树、工具结果与本地图片原件）为官方 v3 zip；
      * [sessionIds] 非空时仅导出所选子集。失败返回 false。
      */
-    fun exportArchive(context: Context, uri: android.net.Uri, sessionIds: Set<String>? = null): Boolean {
+    suspend fun exportArchive(
+        context: Context,
+        uri: android.net.Uri,
+        sessionIds: Set<String>? = null,
+    ): Boolean {
+        awaitStartupReady()
         return try {
             val all = _sessionCache.value.values.toList()
             val sessions = if (sessionIds == null) all else all.filter { it.id in sessionIds }
@@ -1951,6 +2058,7 @@ class ChatStore(
         uri: android.net.Uri,
         mode: ArchiveImportMode = ArchiveImportMode.MERGE,
     ): ImportOutcome = withContext(Dispatchers.IO) {
+        awaitStartupReady()
         var tmpZip: File? = null
         var bundle: ParsedArchiveBundle? = null
         _importingHistory.value = true

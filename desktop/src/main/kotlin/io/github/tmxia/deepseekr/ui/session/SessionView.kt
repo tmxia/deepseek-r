@@ -269,6 +269,8 @@ fun SessionView(
     
     
     
+    val keyScope = rememberCoroutineScope()
+
     // Esc 键等价 app BackHandler：按覆盖优先级从最顶层浮层起逐级关闭，无浮层时不消费键事件。
     val closeTopOverlay: () -> Boolean = {
         when {
@@ -296,7 +298,7 @@ fun SessionView(
                 Key.Enter -> {
                     val id = activeId
                     if (id != null && streaming.contains(id)) chatStore.stopReply(id)
-                    else chatStore.sendMessage(activeId)
+                    else keyScope.launch { chatStore.sendMessage(activeId) }
                     true
                 }
                 // Ctrl/Cmd+N：新建会话。

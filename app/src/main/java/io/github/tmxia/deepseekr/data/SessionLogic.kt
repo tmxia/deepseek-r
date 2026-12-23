@@ -68,6 +68,35 @@ fun recoverInterruptedReplies(session: Session): Session {
 fun startupSessionNeedsPersist(original: Session, loaded: Session): Boolean =
     original != loaded
 
+/**
+ * 启动全量结果与启动前内存状态合并：
+ * 已存在的会话（例如启动期间产生的重命名、草稿或消息）保持更新，
+ * 启动扫描期间已删除的 id 不允许被旧磁盘快照重新加入。
+ */
+fun mergeStartupSessions(
+    current: Map<String, Session>,
+    decoded: Map<String, Session>,
+    removedIds: Set<String>,
+): Map<String, Session> =
+    current + decoded.filterKeys { it !in current && it !in removedIds }
+
+/** 侧栏摘要只追加当前尚未出现且未被删除的会话，顺序仍由调用方统一排序。 */
+fun mergeStartupSummaries(
+    current: List<SessionSummary>,
+    added: List<SessionSummary>,
+    removedIds: Set<String>,
+): List<SessionSummary> {
+    val existingIds = current.mapTo(HashSet()) { it.id }
+    return current + added.filter { it.id !in existingIds && it.id !in removedIds }
+}
+
+/** 启动恢复草稿时，丢弃已删除会话的文本与附件；null 是未绑定会话的全局草稿。 */
+fun <V> retainSessionScopedEntries(
+    entries: Map<String?, V>,
+    validSessionIds: Set<String>,
+): Map<String?, V> =
+    entries.filterKeys { it == null || it in validSessionIds }
+
 fun appendBranch(session: Session, parentId: String?, newMessages: List<Message>): Session {
     val normalized = session.normalized()
     val first = newMessages.first()

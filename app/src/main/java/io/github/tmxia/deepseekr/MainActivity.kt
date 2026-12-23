@@ -39,7 +39,9 @@ class MainActivity : ComponentActivity() {
             val text = intent.getStringExtra("text") ?: return
             val sessionId = intent.getStringExtra("session") ?: chatStore.activeId.value
             chatStore.setDraft(sessionId, text)
-            if (intent.getBooleanExtra("send", false)) chatStore.sendMessage(sessionId)
+            if (intent.getBooleanExtra("send", false)) {
+                ioScope.launch { chatStore.sendMessage(sessionId) }
+            }
         }
     }
 
