@@ -151,6 +151,29 @@ class ContextCompactionTest {
     }
 
     @Test
+    fun contextBudgetUsesNinetyPercentTriggerAndHalfOutputReserve() {
+        // 1,048,576 窗口：95% 有效窗=996,147；393,216 输出预留后输入 602,931；recent=输入的 16%。
+        val fullOutput = contextBudget(393_216)
+        assertEquals(602_931, fullOutput.input)
+        assertEquals(96_468, fullOutput.recent)
+
+        // 无输出预留时，压缩触发线 90% 成为输入上限。
+        val noOutput = contextBudget(0)
+        assertEquals(943_718, noOutput.input)
+        assertEquals(150_994, noOutput.recent)
+
+        // 输出预留封顶为有效窗的一半，避免超大 max_tokens 把输入预算压到不合理值。
+        val oversizedOutput = contextBudget(800_000)
+        assertEquals(498_074, oversizedOutput.input)
+        assertEquals(79_691, oversizedOutput.recent)
+
+        // 小窗口同样非负且比例正确。
+        val tinyWindow = contextBudget(10, window = 1_000)
+        assertEquals(900, tinyWindow.input)
+        assertEquals(144, tinyWindow.recent)
+    }
+
+    @Test
     fun oversizedCheckpointSummaryFallsBackToRecentRawRounds() = runBlocking {
         // 旧轮远超紧凑预算，最后一轮很短；已有 checkpoint 摘要本身又放不下预算。
         val oldRound = listOf(

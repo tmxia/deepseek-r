@@ -3,6 +3,9 @@ package io.github.tmxia.deepseekr.data
 import io.github.tmxia.deepseekr.api.ApiError
 import io.github.tmxia.deepseekr.api.ApiErrorKind
 import io.github.tmxia.deepseekr.api.MODEL
+import io.github.tmxia.deepseekr.api.CONTEXT_AUTO_COMPACT_RATIO
+import io.github.tmxia.deepseekr.api.CONTEXT_EFFECTIVE_WINDOW_RATIO
+import io.github.tmxia.deepseekr.api.CONTEXT_RECENT_ROUND_RATIO
 import io.github.tmxia.deepseekr.api.MODEL_WINDOW_TOKENS
 import io.github.tmxia.deepseekr.api.estimateAssistantOutputTokens
 import io.github.tmxia.deepseekr.api.estimatePrefixTokens
@@ -46,7 +49,6 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
-const val CONTEXT_HEADROOM_DEFAULT = 65_536
 const val SUMMARY_OUTPUT_TOKENS = 4_096
 const val SUMMARY_BATCH_TOKENS = 96 * 1024
 const val CHECKPOINT_LIMIT = 16
@@ -94,11 +96,15 @@ data class ReducedInputResult(
 )
 
 fun contextBudget(outputTokens: Int, window: Int = MODEL_WINDOW_TOKENS): ContextBudget {
+    // 95% 为服务端硬上限的安全窗，90% 触发自动压缩；输出预留最多占有效窗一半，
+    // 其余输出额度由 computeDynamicMaxTokens 按实际输入动态钳制。
+    val effectiveWindow = (window * CONTEXT_EFFECTIVE_WINDOW_RATIO).toInt()
+    val outputReserve = outputTokens.coerceIn(0, effectiveWindow / 2)
     val input = min(
-        (window * 0.8).toInt(),
-        window - outputTokens - min(CONTEXT_HEADROOM_DEFAULT, window / 8),
+        (window * CONTEXT_AUTO_COMPACT_RATIO).toInt(),
+        effectiveWindow - outputReserve,
     )
-    val recent = ((window - outputTokens) * 0.16).toInt()
+    val recent = (input * CONTEXT_RECENT_ROUND_RATIO).toInt()
     return ContextBudget(input = max(0, input), recent = max(0, recent))
 }
 

@@ -167,9 +167,34 @@ class ApiProtocolTest {
     fun dynamicMaxTokensShrinksUnderHeavyContextBudget() {
         assertEquals(MAX_OUTPUT_TOKENS, computeDynamicMaxTokens(estimatedInputTokens = 2_000, thinking = true))
         val tight = computeDynamicMaxTokens(estimatedInputTokens = 900_000, thinking = true)
-        assertEquals(1_048_576 - 900_000 - 65_536, tight)
+        // 95% 有效窗 996147 减去输入；不再额外扣固定 64K headroom。
+        assertEquals(96_147, tight)
         val floored = computeDynamicMaxTokens(estimatedInputTokens = 1_040_000, thinking = false)
         assertEquals(1_024, floored)
+    }
+
+    @Test
+    fun dynamicMaxTokensClampsToEffectiveWindowAndRequestedCap() {
+        // 空输入、请求上限更大时钳到 95% 有效窗。
+        assertEquals(
+            95_000,
+            computeDynamicMaxTokens(
+                estimatedInputTokens = 0,
+                thinking = true,
+                cap = 400_000,
+                windowTokens = 100_000,
+            ),
+        )
+        // 输入很小且请求上限更小时，返回请求上限。
+        assertEquals(
+            4_096,
+            computeDynamicMaxTokens(
+                estimatedInputTokens = 100,
+                thinking = false,
+                cap = 4_096,
+                windowTokens = 100_000,
+            ),
+        )
     }
 
     @Test

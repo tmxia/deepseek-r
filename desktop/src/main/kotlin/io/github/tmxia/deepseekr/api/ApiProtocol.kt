@@ -18,7 +18,9 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
-const val CONTEXT_HEADROOM_TOKENS = 65_536
+const val CONTEXT_EFFECTIVE_WINDOW_RATIO = 0.95
+const val CONTEXT_AUTO_COMPACT_RATIO = 0.90
+const val CONTEXT_RECENT_ROUND_RATIO = 0.16
 const val MIN_OUTPUT_TOKENS = 1_024
 const val FALLBACK_THINKING_OUTPUT_TOKENS = 65_536
 const val FALLBACK_NON_THINKING_OUTPUT_TOKENS = 8_192
@@ -185,10 +187,15 @@ fun computeDynamicMaxTokens(
     thinking: Boolean,
     cap: Int = MAX_OUTPUT_TOKENS,
     windowTokens: Int = MODEL_WINDOW_TOKENS,
-    headroomTokens: Int = CONTEXT_HEADROOM_TOKENS,
+    minOutputTokens: Int = MIN_OUTPUT_TOKENS,
 ): Int {
-    val available = windowTokens - estimatedInputTokens - headroomTokens
-    return min(cap, max(MIN_OUTPUT_TOKENS, available))
+    val effectiveWindow = (windowTokens * CONTEXT_EFFECTIVE_WINDOW_RATIO).toInt()
+    // 输入已逼近安全窗时仍保留最小输出额度，实际超限由历史裁剪/overflow 恢复处理。
+    val available = max(
+        minOutputTokens,
+        effectiveWindow - max(0, estimatedInputTokens),
+    )
+    return min(cap, available)
 }
 
 fun isUsableHistoryReply(message: Message): Boolean =
