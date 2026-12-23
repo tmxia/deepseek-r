@@ -90,6 +90,9 @@ private const val STREAM_FLUSH_INTERVAL_MS = 100L
 // 取值远大于 UI 刷新节奏，避免逐帧全量序列化写盘。
 private const val STREAM_PERSIST_INTERVAL_MS = 2000L
 
+// 索引是可重建的侧栏缓存；流式写盘只更新内存项，停止更新后短防抖合并落盘。
+private const val SESSION_INDEX_SAVE_DEBOUNCE_MS = 500L
+
 /** 已落定的终态回复；不再被流式途中的旧快照回退。 */
 private val TERMINAL_REPLY_STATUS = setOf(ReplyStatus.DONE, ReplyStatus.STOPPED, ReplyStatus.ERROR)
 
@@ -185,6 +188,7 @@ class ChatStore(
     private val scope: CoroutineScope,
 ) {
     private val chatDir = File(Platform.paths.filesDir, "chat").apply { mkdirs() }
+    private val indexFile = File(chatDir, SESSION_INDEX_FILE_NAME)
     private val attachesDir = File(Platform.paths.filesDir, "attaches").apply { mkdirs() }
     private val legacyCacheAttachesDir = File(Platform.paths.cacheDir, "attaches")
     private val draftKv: KVStore = Platform.kvStore("drafts")
@@ -204,6 +208,10 @@ class ChatStore(
     // （本例 38 万字符 / 58 条）是后台段主线程连续掉帧与回前台迟滞跳闪的主因。
     private val dirtyIds: MutableSet<String> =
         Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+
+    private val indexEntries = ConcurrentHashMap<String, SessionIndexEntry>()
+    private val indexWriteLock = Any()
+    @Volatile private var indexSaveJob: Job? = null
 
     private val _activeId = MutableStateFlow<String?>(null)
     val activeId: StateFlow<String?> = _activeId
@@ -260,7 +268,16 @@ class ChatStore(
 
     private suspend fun load() = withContext(Dispatchers.IO) {
         mutex.withLock {
-            val loaded = chatDir.listFiles { f -> f.extension == "json" && f.name != "index.json" }
+            // 正文解码前先用可重建索引渲染侧栏；索引缺失或损坏时下面的全量扫描会兜底。
+            val initialSummaries = readSessionIndexSummaries()
+            if (initialSummaries.isNotEmpty()) {
+                _sessions.value = sortSessions(initialSummaries)
+            }
+            val loaded = chatDir.listFiles { f ->
+                f.extension == "json" &&
+                    f.name != "index.json" &&
+                    f.name != SESSION_INDEX_FILE_NAME
+            }
                 ?.mapNotNull { file ->
                     
                     
@@ -290,6 +307,7 @@ class ChatStore(
                 }
             }
             restoreDrafts()
+            rebuildSessionIndex(recovered)
             _ready.value = true
         }
     }
@@ -302,8 +320,64 @@ class ChatStore(
         writeLocks.getOrPut(sessionId) { Any() }
 
     private fun writeSessionSync(session: Session) {
+        val target = File(chatDir, "${session.id}.json")
         synchronized(writeLockFor(session.id)) {
-            atomicWriteText(File(chatDir, "${session.id}.json"), json.encodeToString(session))
+            atomicWriteText(target, json.encodeToString(session))
+        }
+        indexEntries[session.id] = session.toIndexEntry(target.length(), target.lastModified())
+        scheduleIndexSave()
+    }
+
+    private fun scheduleIndexSave() {
+        indexSaveJob?.cancel()
+        indexSaveJob = scope.launch(Dispatchers.IO) {
+            delay(SESSION_INDEX_SAVE_DEBOUNCE_MS)
+            writeIndexBlocking()
+        }
+    }
+
+    /** 退出/导入/删除等关键节点同步落盘；索引只是缓存，失败不影响会话正文。 */
+    private fun writeIndexBlocking() {
+        try {
+            val entries = indexEntries.values.sortedByDescending { it.updatedAt }
+            val index = SessionIndex(
+                generatedAt = System.currentTimeMillis(),
+                sessions = entries,
+            )
+            synchronized(indexWriteLock) {
+                atomicWriteText(indexFile, encodeSessionIndex(index))
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun rebuildSessionIndex(sessions: Map<String, Session>) {
+        val fileMeta = chatDir.listFiles()
+            ?.filter { it.name != SESSION_INDEX_FILE_NAME }
+            ?.associate { it.nameWithoutExtension to (it.length() to it.lastModified()) }
+            ?: emptyMap()
+        indexEntries.clear()
+        sessions.forEach { (id, session) ->
+            val (bytes, modifiedAt) = fileMeta[id] ?: (0L to 0L)
+            indexEntries[id] = session.toIndexEntry(bytes, modifiedAt)
+        }
+        writeIndexBlocking()
+    }
+
+    private fun readSessionIndexSummaries(): List<SessionSummary> {
+        return try {
+            val existingIds = chatDir.listFiles { f ->
+                f.extension == "json" &&
+                    f.name != "index.json" &&
+                    f.name != SESSION_INDEX_FILE_NAME
+            }?.mapTo(HashSet()) { it.nameWithoutExtension } ?: emptySet()
+            val raw = indexFile.takeIf { it.exists() }?.readText()
+            parseSessionIndex(raw)
+                ?.let { pruneSessionIndexEntries(it.sessions, existingIds) }
+                ?.map { it.toSummary() }
+                .orEmpty()
+        } catch (_: Throwable) {
+            emptyList()
         }
     }
 
@@ -341,6 +415,8 @@ class ChatStore(
                 dirtyIds.remove(id)
             } catch (_: Throwable) {}
         }
+        indexSaveJob?.cancel()
+        writeIndexBlocking()
         persistDraftsBlocking()
     }
 
@@ -599,6 +675,7 @@ class ChatStore(
                 val nextSessions = _sessionCache.value - id
                 _sessionCache.value = nextSessions
                 dirtyIds.remove(id)
+                indexEntries.remove(id)
                 _sessions.value = _sessions.value.filter { it.id != id }
                 if (_activeId.value == id) _activeId.value = null
                 _drafts.value = _drafts.value - id
@@ -619,6 +696,7 @@ class ChatStore(
             withContext(Dispatchers.IO) {
                 File(chatDir, "$id.json").delete()
                 deleteOrphanAttachFiles(orphans)
+                writeIndexBlocking()
             }
         }
     }
@@ -630,6 +708,8 @@ class ChatStore(
             _importingHistory.value = true
             try {
                 mutex.withLock {
+                    indexSaveJob?.cancel()
+                    indexEntries.clear()
                     _sessionCache.value = emptyMap()
                     dirtyIds.clear()
                     _sessions.value = emptyList()
@@ -1872,6 +1952,8 @@ class ChatStore(
                 val newMap = parsed.sessions.associateBy { it.id }
                 val keepFiles = parsed.extractedFiles.values.map { it.first }.toHashSet()
                 mutex.withLock {
+                    indexSaveJob?.cancel()
+                    indexEntries.clear()
                     _sessionCache.value = newMap
                     _sessions.value = sortSessions(newMap.values.map { it.toSummary() })
                     _activeId.value = null
@@ -1889,6 +1971,8 @@ class ChatStore(
                     writeSessionSync(s)
                 }
                 dirtyIds.clear()
+                indexSaveJob?.cancel()
+                writeIndexBlocking()
                 settings.setPinnedSessions(parsed.pinnedIds.filter { it in newMap })
                 settings.setSessionOrder(emptyList())
                 return@withContext ImportOutcome.Replace(newMap.size)
@@ -1938,6 +2022,8 @@ class ChatStore(
                 writeSessionSync(s)
             }
             dirtyIds.clear()
+            indexSaveJob?.cancel()
+            writeIndexBlocking()
             // 删除合并后未被引用的新解包图片文件
             val livePaths = buildSet {
                 resultMap.values.forEach { s ->
