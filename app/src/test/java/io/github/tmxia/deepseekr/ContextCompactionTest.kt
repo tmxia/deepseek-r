@@ -9,7 +9,10 @@ import io.github.tmxia.deepseekr.data.FileAttachment
 import io.github.tmxia.deepseekr.data.Message
 import io.github.tmxia.deepseekr.data.ReplyBlock
 import io.github.tmxia.deepseekr.data.ReplyStatus
+import io.github.tmxia.deepseekr.data.TokenUsage
 import io.github.tmxia.deepseekr.data.contextBudget
+import io.github.tmxia.deepseekr.data.estimateBranchTokenScale
+import io.github.tmxia.deepseekr.data.localTokenBudget
 import io.github.tmxia.deepseekr.data.prepareHistoryContext
 import io.github.tmxia.deepseekr.data.readOfficeText
 import io.github.tmxia.deepseekr.data.readPlainTextAttachment
@@ -19,6 +22,7 @@ import io.github.tmxia.deepseekr.data.textTail
 import io.github.tmxia.deepseekr.data.validateSummaryResponse
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -171,6 +175,108 @@ class ContextCompactionTest {
         val tinyWindow = contextBudget(10, window = 1_000)
         assertEquals(900, tinyWindow.input)
         assertEquals(144, tinyWindow.recent)
+    }
+
+    private fun calibrationRound(
+        i: Int,
+        estimated: Int,
+        input: Int,
+        cacheRead: Int = 0,
+        model: String? = "m",
+        status: ReplyStatus = ReplyStatus.DONE,
+        withFile: Boolean = false,
+        withTool: Boolean = false,
+    ): List<Message> {
+        val files = if (withFile) {
+            listOf(FileAttachment(id = "f$i", name = "doc.pdf", size = 10, isImage = false))
+        } else {
+            emptyList()
+        }
+        val blocks = if (withTool) {
+            listOf(ReplyBlock.Tool(JsonObject(emptyMap())))
+        } else {
+            listOf(ReplyBlock.Text("answer $i " + "字".repeat(1800)))
+        }
+        return listOf(
+            Message.User(
+                id = "u$i",
+                content = "question $i " + "字".repeat(1800),
+                createdAt = i * 2L,
+                files = files,
+            ),
+            Message.Assistant(
+                id = "a$i",
+                createdAt = i * 2L + 1,
+                model = model,
+                status = status,
+                blocks = blocks,
+                usage = TokenUsage(inputTokens = input, cacheReadTokens = cacheRead),
+                estimatedInputTokens = estimated,
+            ),
+        )
+    }
+
+    @Test
+    fun branchTokenScaleAggregatesCleanRoundsAndDoesNotAddCacheTokens() {
+        val history = listOf(
+            calibrationRound(1, 4_000, 5_000, cacheRead = 4_000),
+            calibrationRound(2, 4_000, 6_000),
+        ).flatten()
+
+        // 缓存命中是 inputTokens 的子集，不能再叠加：(5000+6000)/(4000+4000)=1.375。
+        assertEquals(1.375, estimateBranchTokenScale(history, "m")!!, 1e-6)
+
+        // 极端倍率在累计后钳制到 [0.5, 2]。
+        val extreme = calibrationRound(3, 4_000, 20_000)
+        assertEquals(2.0, estimateBranchTokenScale(extreme, "m")!!, 1e-9)
+
+        // 附件或工具结果会随历史累积且计费/截断口径不稳定：命中后整段不校准。
+        val unsafeBranches = listOf(
+            listOf(
+                calibrationRound(1, 4_000, 5_000),
+                calibrationRound(2, 4_000, 8_000, withFile = true),
+            ).flatten(),
+            listOf(
+                calibrationRound(1, 4_000, 5_000),
+                calibrationRound(2, 4_000, 8_000, withTool = true),
+            ).flatten(),
+        )
+        unsafeBranches.forEach { h ->
+            assertNull(estimateBranchTokenScale(h, "new-model"))
+        }
+
+        // 模型切换只停止采用更早的异模型轮；较新的同模型轮仍可累计。
+        val modelSwitched = listOf(
+            calibrationRound(1, 4_000, 5_000, model = "old-model"),
+            calibrationRound(2, 4_000, 8_000, model = "new-model"),
+        ).flatten()
+        assertEquals(2.0, estimateBranchTokenScale(modelSwitched, "new-model")!!, 1e-9)
+
+        // 非完成轮跳过，但不终止更早的干净样本。
+        val interrupted = listOf(
+            calibrationRound(1, 4_000, 5_000),
+            calibrationRound(2, 4_000, 20_000, status = ReplyStatus.ERROR),
+        ).flatten()
+        assertEquals(1.25, estimateBranchTokenScale(interrupted, "m")!!, 1e-6)
+
+        // 过小或缺失 usage/估算的轮不参与；模型为 null 时不做模型过滤。
+        assertNull(estimateBranchTokenScale(calibrationRound(1, 100, 200), "m"))
+        assertEquals(
+            1.1,
+            estimateBranchTokenScale(calibrationRound(1, 4_000, 4_400, model = null), "m")!!,
+            1e-6,
+        )
+    }
+
+    @Test
+    fun localTokenBudgetDividesRealWindowByCalibrationScale() {
+        assertEquals(3_000, localTokenBudget(6_000, 2.0))
+        assertEquals(6_000, localTokenBudget(6_000, 1.0))
+        assertEquals(0, localTokenBudget(1, 2.0))
+        // 非法倍率回退 1.0，负预算收敛为 0。
+        assertEquals(6_000, localTokenBudget(6_000, 0.0))
+        assertEquals(6_000, localTokenBudget(6_000, Double.NaN))
+        assertEquals(0, localTokenBudget(-100, 1.5))
     }
 
     @Test

@@ -1235,9 +1235,16 @@ class ChatStore(
                 FALLBACK_NON_THINKING_OUTPUT_TOKENS
             }
             val budget = contextBudget(MAX_OUTPUT_TOKENS)
+            // 会话级成功 usage 校准：仅采用无附件/工具/模型切换的连续干净轮。
+            // 一旦服务端超限并给出权威 messages 计数，本轮重试改用当次比值并把倍率重置为 1，
+            // 避免与 calibratedHistoryBudget 的本地换算重复缩放。
+            val initialTokenScale = estimateBranchTokenScale(history, activeModel) ?: 1.0
+            var historyScale = initialTokenScale
+            val initialQuestionPrefixTokens =
+                estimateUserTokens(question) + estimatePrefixTokens(prefix)
             var historyBudget = kotlin.math.max(
                 0,
-                budget.input - estimateUserTokens(question) - estimatePrefixTokens(prefix),
+                budget.input - (initialQuestionPrefixTokens * historyScale).toInt(),
             )
             var historyRetries = 0
             var historySummaryRequests = 0
@@ -1268,8 +1275,12 @@ class ChatStore(
                     val activeCtx = historyContext ?: prepareHistoryContext(
                         history = history,
                         checkpoints = _sessionCache.value[sessionId]?.contextCheckpoints.orEmpty(),
-                        budget = historyBudget,
-                        recentBudget = budget.recent,
+                        budget = localTokenBudget(historyBudget, historyScale),
+                        recentBudget = localTokenBudget(budget.recent, historyScale),
+                        batchBudgetInit = kotlin.math.max(
+                            128,
+                            localTokenBudget(SUMMARY_BATCH_TOKENS, historyScale),
+                        ),
                         summarize = { input ->
                             if (historySummaryRequests++ < HISTORY_SUMMARY_LIMIT) {
                                 summarizeFn(input)
@@ -1319,8 +1330,9 @@ class ChatStore(
                             kotlin.math.min(
                                 budget.recent,
                                 contextBudget(maxOutputCap).input -
-                                    estimateUserTokens(reduced.question) -
-                                    estimatePrefixTokens(reduced.prefix),
+                                    ((estimateUserTokens(reduced.question) +
+                                        estimatePrefixTokens(reduced.prefix)) *
+                                        historyScale).toInt(),
                             ),
                         )
                         historyContext = null
@@ -1385,6 +1397,12 @@ class ChatStore(
                     val connectOkAt = System.nanoTime()
                     DebugLog.log("store", "connect ok session=$sessionId cost=${(System.nanoTime() - connectStart) / 1_000_000}ms")
                     activeStreams[sessionId] = stream
+                    // 记录最终请求（含扩展模式失败后回退的基础请求）的本地输入估算，
+                    // 与本轮服务端 usage 配对；随终态回复落库，供后续轮的会话级校准使用。
+                    reply = reply.copy(
+                        estimatedInputTokens = lastBuilt?.inputTokens
+                            ?: reply.estimatedInputTokens,
+                    )
                     try {
                         val idleTimeoutMs = settings.idleTimeoutSec.value.coerceIn(30, 600) * 1000L
                         val blockIndexes = mutableMapOf<Int, Int>()
@@ -1537,6 +1555,9 @@ class ChatStore(
                             } else {
                                 fallbackBudget
                             }
+                            // calibratedHistoryBudget 与减半预算均已是本地 token 口径；
+                            // 重置会话倍率，避免 prepare 再除一次历史校准系数。
+                            historyScale = 1.0
                             historyRetries++
                             historyContext = null
                             continue

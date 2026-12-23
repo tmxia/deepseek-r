@@ -95,6 +95,65 @@ data class ReducedInputResult(
     val prefix: Message.Assistant? = null,
 )
 
+const val TOKEN_CALIBRATION_MIN_SAMPLE_TOKENS = 2_000
+const val TOKEN_CALIBRATION_MIN_RATIO = 0.5
+const val TOKEN_CALIBRATION_MAX_RATIO = 2.0
+
+/**
+ * 用当前分支最近一段连续的干净完成轮，估算“服务端真实输入 / 本地序列化估算”的倍率。
+ *
+ * 服务端 [TokenUsage.inputTokens] 已是含缓存命中的总输入（cacheRead/cacheCreation 仅用于
+ * 账单拆分），不能再叠加缓存字段，否则会系统性高估。
+ *
+ * 附件会通过 file_id 由服务端展开/独立计费，工具结果受截断与服务端解析影响，模型不同则分词
+ * 口径不同：从最新轮向前一旦遇到这些不可比样本即停止，只采用其之前的普通文本轮。
+ * 过短或缺少 usage/发送前估算的轮直接跳过（不终止）；倍率按累计 token 加权后钳制。
+ * 没有合格样本时返回 null，调用方按 1.0 处理，不臆造系数。
+ */
+fun estimateBranchTokenScale(history: List<Message>, currentModel: String?): Double? {
+    var actualSum = 0L
+    var estimatedSum = 0L
+    for (index in history.indices.reversed()) {
+        val assistant = history[index] as? Message.Assistant ?: continue
+        val user = history.getOrNull(index - 1) as? Message.User ?: continue
+
+        // 附件 file_id 展开与工具结果会随历史累积，且本地截断/服务端解析口径不稳定：
+        // 命中后整段都不适合作为纯文本分词偏差样本，直接放弃（已有累计也不采用）。
+        if (user.files.isNotEmpty() || assistant.blocks.any { it is ReplyBlock.Tool }) {
+            return null
+        }
+        // 更早轮属于另一模型，停止向旧方向采用；已收集的较新同模型轮仍然有效。
+        if (currentModel != null && assistant.model != null && assistant.model != currentModel) {
+            break
+        }
+
+        if (assistant.status != ReplyStatus.DONE) continue
+
+        val actual = assistant.usage?.inputTokens ?: continue
+        val estimated = assistant.estimatedInputTokens ?: continue
+        if (actual < TOKEN_CALIBRATION_MIN_SAMPLE_TOKENS ||
+            estimated < TOKEN_CALIBRATION_MIN_SAMPLE_TOKENS
+        ) {
+            continue
+        }
+
+        actualSum += actual
+        estimatedSum += estimated
+    }
+    if (estimatedSum <= 0L) return null
+    val ratio = actualSum.toDouble() / estimatedSum.toDouble()
+    return ratio.coerceIn(TOKEN_CALIBRATION_MIN_RATIO, TOKEN_CALIBRATION_MAX_RATIO)
+}
+
+/**
+ * 服务端真实 token 预算除以成功 usage 校准倍率，得到压缩逻辑使用的本地估算预算。
+ * 非法/非正倍率按 1.0 处理；结果不为负。
+ */
+fun localTokenBudget(realTokens: Int, tokenScale: Double): Int {
+    val scale = if (tokenScale > 0.0 && tokenScale.isFinite()) tokenScale else 1.0
+    return (realTokens / scale).toInt().coerceAtLeast(0)
+}
+
 fun contextBudget(outputTokens: Int, window: Int = MODEL_WINDOW_TOKENS): ContextBudget {
     // 95% 为服务端硬上限的安全窗，90% 触发自动压缩；输出预留最多占有效窗一半，
     // 其余输出额度由 computeDynamicMaxTokens 按实际输入动态钳制。

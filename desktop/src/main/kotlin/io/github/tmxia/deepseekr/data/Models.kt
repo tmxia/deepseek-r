@@ -139,6 +139,8 @@ sealed class Message {
         val error: ReplyError? = null,
         val reaction: String? = null,
         val usage: TokenUsage? = null,
+        /** 该轮最终请求按实际序列化估算的输入 token，用于与服务端 usage 配对校准；旧会话为 null。 */
+        val estimatedInputTokens: Int? = null,
         override val parentId: String? = null,
         override val selectedChildId: String? = null,
     ) : Message()
