@@ -132,8 +132,17 @@ fun ChatInput(
         }.exceptionOrNull()
         if (teardown != null) DebugLog.exception("input", teardown)
         chatStore.setDraft(activeId, draft)
-        chatStore.sendMessage(activeId)
-        text = ""
+        val sent = chatStore.sendMessage(activeId)
+        if (sent) {
+            text = ""
+        } else {
+            // 启动解码/导入期间发送会被拒绝：保留已输入文本并明确提示，
+            // 不能在消息未发出时清空输入框。
+            text = draft
+            io.github.tmxia.deepseekr.ui.session.DsToast.show(
+                Strings.get("sessionLoading")
+            )
+        }
     }
     val thinking by settings.thinking.collectAsStateWithLifecycle()
     val search by settings.search.collectAsStateWithLifecycle()

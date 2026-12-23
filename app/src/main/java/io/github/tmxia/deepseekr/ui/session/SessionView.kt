@@ -170,6 +170,7 @@ fun SessionView(
     val c = DsTheme.colors
     val activeId by chatStore.activeId.collectAsStateWithLifecycle()
     val session by chatStore.activeSession.collectAsStateWithLifecycle()
+    val sessionSummaries by chatStore.sessions.collectAsStateWithLifecycle()
     val streaming by remember(chatStore) {
         chatStore.streaming
     }.collectAsState()
@@ -288,7 +289,11 @@ fun SessionView(
                     )
                 }
             }
-            val headerTitle = session?.title?.ifEmpty { Strings.get("untitledChat") } ?: ""
+            val headerTitle = when {
+                !session?.title.isNullOrEmpty() -> session!!.title
+                session != null -> Strings.get("untitledChat")
+                else -> sessionSummaries.firstOrNull { it.id == activeId }?.title.orEmpty()
+            }
             Text(headerTitle, fontSize = 15.sp, lineHeight = 17.42.sp,
                 fontWeight = FontWeight.Medium, color = c.labelPrimary,
                 maxLines = 1, modifier = Modifier.weight(1f).padding(start = if (showMenuButton) 10.dp else 16.dp, end = 8.dp),
@@ -345,15 +350,15 @@ fun SessionView(
         }
 
         val loadingSessionId by chatStore.loadingSessionId.collectAsStateWithLifecycle()
-        if (loadingSessionId == activeId && session == null) {
-            Box(
-                Modifier.fillMaxWidth().height(44.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(22.dp),
-                    strokeWidth = 2.dp,
-                )
+        // 索引先显示、正文尚未解码时，只有超过短阈值仍未就绪才展示转圈，
+        // 避免大会话列表里快速切换时进度指示器一闪一灭。
+        var showSessionLoading by remember(activeId) { mutableStateOf(false) }
+        LaunchedEffect(loadingSessionId, activeId, session == null) {
+            if (loadingSessionId == activeId && session == null) {
+                kotlinx.coroutines.delay(120)
+                showSessionLoading = true
+            } else {
+                showSessionLoading = false
             }
         }
 
@@ -482,11 +487,23 @@ fun SessionView(
         jumpToMessageRef = jumpToMessage
 
         if (visible.isEmpty()) {
-            Welcome(
-                Modifier.weight(1f),
-                coldStart = coldStartWelcome,
-                identity = if (activeId == null) greetingIdentity else activeId,
-            )
+            if (showSessionLoading && loadingSessionId == activeId) {
+                Box(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(28.dp),
+                        strokeWidth = 2.dp,
+                    )
+                }
+            } else {
+                Welcome(
+                    Modifier.weight(1f),
+                    coldStart = coldStartWelcome,
+                    identity = if (activeId == null) greetingIdentity else activeId,
+                )
+            }
         } else {
             val scope = rememberCoroutineScope()
             val density = androidx.compose.ui.platform.LocalDensity.current
