@@ -33,6 +33,41 @@ fun Session.normalized(): Session {
     )
 }
 
+/** 冷启动加载：先修复父子链，再把进程崩溃前未结束的流式回复降级为可续写状态。 */
+fun recoverLoadedSessions(decoded: Map<String, Session>): Map<String, Session> =
+    decoded.mapValues { (_, session) -> recoverInterruptedReplies(session.normalized()) }
+
+/**
+ * 进程重启后，上次未完成的流式回复已无协程在跑：降级为可续写的 STOPPED，
+ * 避免界面卡在永久转圈；回前台时可由 recoverInterruptedStreams 自动续写。
+ * PENDING（首事件到达前被杀）同样纳入：否则磁盘上的空占位会永久三点等待，
+ * 且既不进续写闸门也没有错误提示。
+ */
+fun recoverInterruptedReplies(session: Session): Session {
+    val needsRecover = session.messages.any {
+        it is Message.Assistant &&
+            (it.status == ReplyStatus.STREAMING || it.status == ReplyStatus.PENDING)
+    }
+    if (!needsRecover) return session
+    return session.copy(
+        messages = session.messages.map { message ->
+            if (message is Message.Assistant &&
+                (message.status == ReplyStatus.STREAMING || message.status == ReplyStatus.PENDING)
+            ) {
+                message.copy(status = ReplyStatus.STOPPED, error = null)
+            } else message
+        },
+    )
+}
+
+/**
+ * 启动加载后是否需要把结果回写磁盘。只有规范化修复或中断恢复实际改变了会话才返回 true；
+ * 旧 JSON 缺失的新字段在解码时已填入默认值，结构相等，不构成重写理由，
+ * 避免每次冷启动都对所有大会话重新序列化并 fsync。
+ */
+fun startupSessionNeedsPersist(original: Session, loaded: Session): Boolean =
+    original != loaded
+
 fun appendBranch(session: Session, parentId: String?, newMessages: List<Message>): Session {
     val normalized = session.normalized()
     val first = newMessages.first()

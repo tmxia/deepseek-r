@@ -273,33 +273,22 @@ class ChatStore(
                 }
                 ?.associateBy { it.id }
                 ?: emptyMap()
-            val normalized = loaded.mapValues { it.value.normalized() }
-            // 进程重启后，上次未完成的流式回复已无协程在跑：降级为可续写的 STOPPED，
-            // 避免界面卡在永久转圈；回前台时可由 recoverInterruptedStreams 自动续写。
-            // PENDING（首事件到达前被杀）同样纳入：否则磁盘上的空占位会永久三点等待，
-            // 且既不进续写闸门也没有错误提示。
-            val recovered = normalized.mapValues { (id, session) ->
-                val needsRecover = session.messages.any {
-                    it is Message.Assistant &&
-                        (it.status == ReplyStatus.STREAMING || it.status == ReplyStatus.PENDING)
-                }
-                if (!needsRecover) return@mapValues session
-                session.copy(
-                    messages = session.messages.map { message ->
-                        if (message is Message.Assistant &&
-                            (message.status == ReplyStatus.STREAMING || message.status == ReplyStatus.PENDING)
-                        ) {
-                            message.copy(status = ReplyStatus.STOPPED, error = null)
-                        } else message
-                    },
-                )
-            }
+            // 修复父子链并降级崩溃前未完成的流式回复；转换逻辑见 recoverLoadedSessions。
+            val recovered = recoverLoadedSessions(loaded)
             _sessionCache.value = recovered
             _sessions.value = sortSessions(recovered.values.map { it.toSummary() })
             val validIds = recovered.keys
             val pinned = settings.pinnedSessions.value.filter { it in validIds }
             if (pinned != settings.pinnedSessions.value) settings.setPinnedSessions(pinned)
-            recovered.keys.forEach { persist(it) }
+            // 仅对父子链修复或中断状态降级等实际变化的会话回写并标记脏集合；
+            // 正常会话磁盘内容已是最新，不再每次启动全量编码+fsync。
+            recovered.forEach { (id, final) ->
+                val original = loaded[id] ?: return@forEach
+                if (startupSessionNeedsPersist(original, final)) {
+                    dirtyIds.add(id)
+                    persist(id)
+                }
+            }
             restoreDrafts()
             _ready.value = true
         }
