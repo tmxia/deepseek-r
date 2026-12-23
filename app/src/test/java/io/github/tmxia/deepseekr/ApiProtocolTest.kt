@@ -9,10 +9,13 @@ import io.github.tmxia.deepseekr.api.FileErrorCode
 import io.github.tmxia.deepseekr.api.MANY_IMAGES_MAX_EDGE
 import io.github.tmxia.deepseekr.api.MAX_IMAGE_EDGE
 import io.github.tmxia.deepseekr.api.MAX_OUTPUT_TOKENS
+import io.github.tmxia.deepseekr.api.ReportedContextTokens
 import io.github.tmxia.deepseekr.api.backoffDelayMs
 import io.github.tmxia.deepseekr.api.buildCreateMessageRequest
+import io.github.tmxia.deepseekr.api.calibratedHistoryBudget
 import io.github.tmxia.deepseekr.api.computeDynamicMaxTokens
 import io.github.tmxia.deepseekr.api.computeImageTargetSpec
+import io.github.tmxia.deepseekr.api.estimateAssistantOutputTokens
 import io.github.tmxia.deepseekr.api.extractFileIds
 import io.github.tmxia.deepseekr.api.getFileErrorCode
 import io.github.tmxia.deepseekr.api.getRejectedFileIdAtPosition
@@ -25,6 +28,7 @@ import io.github.tmxia.deepseekr.api.isTransientRetryableError
 import io.github.tmxia.deepseekr.api.isUnauthorizedError
 import io.github.tmxia.deepseekr.api.latestReminderText
 import io.github.tmxia.deepseekr.api.mergeTokenUsage
+import io.github.tmxia.deepseekr.api.parseReportedContextTokens
 import io.github.tmxia.deepseekr.api.webpFilename
 import io.github.tmxia.deepseekr.data.FileAttachment
 import io.github.tmxia.deepseekr.data.Message
@@ -32,10 +36,13 @@ import io.github.tmxia.deepseekr.data.ReplyBlock
 import io.github.tmxia.deepseekr.data.ReplyStatus
 import io.github.tmxia.deepseekr.data.TokenUsage
 import io.github.tmxia.deepseekr.data.atomicWriteText
+import io.github.tmxia.deepseekr.data.trimLongToolJson
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -282,5 +289,85 @@ class ApiProtocolTest {
         assertEquals("""{"v":2}""", target.readText())
         val leftover = tmp.root.listFiles().orEmpty().filter { it.name.contains(".tmp.") }
         assertTrue("Expected no leftover tmp files: $leftover", leftover.isEmpty())
+    }
+
+    @Test
+    fun parsesContextTokenBreakdownFromBothServerMessageFormats() {
+        val modern = "This model's maximum context length is 1048576 tokens. " +
+            "However, you requested 1123783 tokens (1036243 in the messages, 87540 in the completion)."
+        assertEquals(
+            ReportedContextTokens(1_123_783, 1_036_243, 87_540),
+            parseReportedContextTokens(modern),
+        )
+
+        val legacy = "maximum context length is 1048576 tokens. " +
+            "you requested 1285230 (892014 messages + 393216 completion)"
+        assertEquals(
+            ReportedContextTokens(1_285_230, 892_014, 393_216),
+            parseReportedContextTokens(legacy),
+        )
+
+        assertNull(parseReportedContextTokens("maximum context length is 1048576 tokens"))
+        assertNull(parseReportedContextTokens(null))
+        assertNull(parseReportedContextTokens(""))
+    }
+
+    @Test
+    fun calibratedHistoryBudgetConvertsServerCapacityByLocalRatio() {
+        // 服务端权威 messages=1,000,000，同次本地估算=250,000（比值 4）；
+        // 当前输出预留下服务端可容纳输入 600,000，换算本地为 150,000；扣除当前提问/前缀 20,000。
+        assertEquals(
+            130_000,
+            calibratedHistoryBudget(
+                reportedMessagesTokens = 1_000_000,
+                localInputTokens = 250_000,
+                safeInputTokens = 600_000,
+                fixedQuestionPrefixTokens = 20_000,
+                fallbackHistoryBudget = 999,
+            ),
+        )
+
+        // 固定提问/前缀已超过安全容量时历史预算收敛到 0，而不是负数。
+        assertEquals(
+            0,
+            calibratedHistoryBudget(
+                reportedMessagesTokens = 1_000_000,
+                localInputTokens = 250_000,
+                safeInputTokens = 40_000,
+                fixedQuestionPrefixTokens = 20_000,
+                fallbackHistoryBudget = 999,
+            ),
+        )
+
+        // 缺少权威计数或本地基准时，不臆造系数，回退调用方的减半/清零策略。
+        assertEquals(777, calibratedHistoryBudget(0, 250_000, 600_000, 20_000, 777))
+        assertEquals(777, calibratedHistoryBudget(1_000_000, 0, 600_000, 20_000, 777))
+        assertEquals(777, calibratedHistoryBudget(1_000_000, 250_000, 0, 20_000, 777))
+    }
+
+    @Test
+    fun assistantToolEstimateMatchesTruncatedPayloadAndKeepsReferences() {
+        val payload = buildJsonObject {
+            put("type", "bash_tool_result")
+            put("tool_use_id", "toolu_123")
+            put("url", "https://example.com/very/long/path")
+            put("content", "x".repeat(100_000))
+        }
+
+        // 截断函数保留短的引用字段，并在长正文里标注原始长度与可重取提示。
+        val trimmed = trimLongToolJson(payload).toString()
+        assertTrue(trimmed.contains("https://example.com/very/long/path"))
+        assertTrue(trimmed.contains("toolu_123"))
+        assertTrue(trimmed.contains("较早工具结果已截断"))
+
+        val reply = Message.Assistant(
+            id = "a1",
+            createdAt = 1L,
+            status = ReplyStatus.DONE,
+            blocks = listOf(ReplyBlock.Tool(payload)),
+        )
+        // 100k 个 ASCII 字符完整约 33k token；逐字段截断到 1500 字符后应只剩结构与摘要标记。
+        val tokens = estimateAssistantOutputTokens(reply)
+        assertTrue("tokens=$tokens 应远小于完整工具结果", tokens < 2_000)
     }
 }

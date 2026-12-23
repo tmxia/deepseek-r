@@ -189,6 +189,15 @@ private fun roundText(round: Pair<Message.User, Message.Assistant>): String {
         parts.add("参考链接")
         parts.add(Json.encodeToString(links))
     }
+    // 工具正文（网页/命令/文件解析）是历史 token 的主要组成之一，摘要必须能看到其结论与来源；
+    // 复用与实际发送一致的逐字段截断，保留 URL、工具名、入参与 ID，超长正文可按来源重新获取。
+    val toolPayloads = reply.blocks
+        .filterIsInstance<ReplyBlock.Tool>()
+        .map { trimLongToolJson(it.payload).toString() }
+    if (toolPayloads.isNotEmpty()) {
+        parts.add("工具调用与返回（长正文已截断，链接/ID/入参保留；需要细节时可按来源重新获取）")
+        parts.addAll(toolPayloads)
+    }
     return parts.joinToString("\n")
 }
 

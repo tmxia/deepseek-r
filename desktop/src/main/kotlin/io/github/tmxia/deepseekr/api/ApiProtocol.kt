@@ -72,10 +72,11 @@ fun estimateUserTokens(user: Message.User): Int =
     16 + estimateTextTokens(user.content) + user.files.sumOf(::estimateAttachmentTokens)
 
 fun estimateAssistantOutputTokens(reply: Message.Assistant): Int {
-    val links = reply.blocks.count {
-        it is ReplyBlock.Tool && (it.payload["type"] as? JsonPrimitive)?.content == "web_fetch_tool_result"
-    }
-    return estimateTextTokens(replyText(reply)) + links * 8_192 + 32
+    // 与 buildRequestMessages 实际发送的历史助手消息同源：工具结果按字符截断、模板块跳过；
+    // 历史思考块不随普通对话发送（thinking 仅在续写前缀里携带，由 estimatePrefixTokens 统计）。
+    // 旧实现只按网页链接数 ×8192 估算，既漏算搜索/命令/文件等工具正文，也与 1500 字符截断不符。
+    val sentJson = toAssistantMessageParam(reply, trimLongToolResults = true).toString()
+    return estimateTextTokens(sentJson) + 32
 }
 
 fun estimatePrefixTokens(prefix: Message.Assistant?): Int {
@@ -115,6 +116,55 @@ fun estimateRequestInputTokens(
     }
     total += estimateUserTokens(question) + estimatePrefixTokens(prefix)
     return total
+}
+
+/** 服务端在上下文超限错误中报告的 token 构成；completion 为请求的最大输出预留。 */
+data class ReportedContextTokens(
+    val total: Int,
+    val messages: Int,
+    val completion: Int,
+)
+
+private val CONTEXT_USAGE_DETAIL_REGEX = Regex(
+    """requested\s+(\d+)\s+tokens?\s*\(\s*(\d+)\s+in the messages,\s*(\d+)\s+in the completion""",
+)
+private val CONTEXT_USAGE_LEGACY_REGEX = Regex(
+    """requested\s+(\d+)\s*\(\s*(\d+)\s*messages?\s*\+\s*(\d+)\s*completion""",
+)
+
+/** 解析 DeepSeek/Anthropic 兼容层返回的真实 token 计数；无匹配返回 null（调用方回退本地策略）。 */
+fun parseReportedContextTokens(message: String?): ReportedContextTokens? {
+    if (message.isNullOrBlank()) return null
+    val match = CONTEXT_USAGE_DETAIL_REGEX.find(message)
+        ?: CONTEXT_USAGE_LEGACY_REGEX.find(message)
+        ?: return null
+    val (total, messages, completion) = match.destructured
+    return ReportedContextTokens(
+        total = total.toIntOrNull() ?: return null,
+        messages = messages.toIntOrNull() ?: return null,
+        completion = completion.toIntOrNull() ?: return null,
+    )
+}
+
+/**
+ * 用服务端权威 messages token 与同次请求本地估算的比值，把“安全输入上限”换算回本地历史预算。
+ * [safeInputTokens] 是当前输出上限下允许的总输入（含 system/当前提问/前缀/历史/摘要）；
+ * 固定的当前提问与续写前缀从其中扣除，历史摘要由 prepareHistoryContext 另行预留。
+ * 本地数据缺失或服务端计数异常时回退 [fallbackHistoryBudget]。
+ */
+fun calibratedHistoryBudget(
+    reportedMessagesTokens: Int,
+    localInputTokens: Int,
+    safeInputTokens: Int,
+    fixedQuestionPrefixTokens: Int,
+    fallbackHistoryBudget: Int,
+): Int {
+    if (reportedMessagesTokens <= 0 || localInputTokens <= 0 || safeInputTokens <= 0) {
+        return fallbackHistoryBudget.coerceAtLeast(0)
+    }
+    val calibration = reportedMessagesTokens.toDouble() / localInputTokens
+    val safeLocalInputTokens = (safeInputTokens / calibration).toInt()
+    return (safeLocalInputTokens - fixedQuestionPrefixTokens).coerceAtLeast(0)
 }
 
 
@@ -287,6 +337,8 @@ data class BuiltMessageRequest(
     val messages: JsonArray,
     val maxTokens: Int,
     val hasFiles: Boolean,
+    /** 按实际序列化消息估算的输入 token，用于服务端超限反馈后的本地校准。 */
+    val inputTokens: Int = 0,
 )
 
 fun messagesContainFile(messages: JsonArray): Boolean =
@@ -370,6 +422,7 @@ fun buildCreateMessageRequest(
         messages = messages,
         maxTokens = maxTokens,
         hasFiles = messagesContainFile(messages),
+        inputTokens = estimatedInput,
     )
 }
 

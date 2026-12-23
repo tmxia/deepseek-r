@@ -14,12 +14,14 @@ import io.github.tmxia.deepseekr.api.MANY_IMAGES_COUNT
 import io.github.tmxia.deepseekr.api.MANY_IMAGES_MAX_EDGE
 import io.github.tmxia.deepseekr.api.MAX_IMAGE_EDGE
 import io.github.tmxia.deepseekr.api.MAX_OUTPUT_TOKENS
+import io.github.tmxia.deepseekr.api.MODEL_WINDOW_TOKENS
 import io.github.tmxia.deepseekr.api.isKnownRoleId
 import io.github.tmxia.deepseekr.api.systemPromptFor
 import io.github.tmxia.deepseekr.api.StreamSession
 import io.github.tmxia.deepseekr.api.TRANSIENT_RETRY_LIMIT
 import io.github.tmxia.deepseekr.api.backoffDelayMs
 import io.github.tmxia.deepseekr.api.buildCreateMessageRequest
+import io.github.tmxia.deepseekr.api.calibratedHistoryBudget
 import io.github.tmxia.deepseekr.api.estimatePrefixTokens
 import io.github.tmxia.deepseekr.api.estimateUserTokens
 import io.github.tmxia.deepseekr.api.extractFileIds
@@ -37,6 +39,7 @@ import io.github.tmxia.deepseekr.api.latestReminderText
 import io.github.tmxia.deepseekr.api.mergeTokenUsage
 import io.github.tmxia.deepseekr.api.modelSupportsVision
 import io.github.tmxia.deepseekr.api.openScenarioStream
+import io.github.tmxia.deepseekr.api.parseReportedContextTokens
 import io.github.tmxia.deepseekr.api.prepareImageForUpload
 import io.github.tmxia.deepseekr.api.StreamScenario
 import io.github.tmxia.deepseekr.api.uploadFile
@@ -1513,17 +1516,57 @@ class ChatStore(
                     if (preparing || receivedContent) throw e
 
                     if (isContextOverflow(e)) {
+                        // 服务端错误给出权威的 messages/completion token。优先用它与同次本地估算做会话级
+                        // 校准，一次把历史压到安全区间；解析失败或缺少请求体时才回退旧的减半/清零策略。
+                        val report = parseReportedContextTokens(e.message)
+                        val localInputTokens = lastBuilt?.inputTokens ?: 0
+                        val fixedQuestionPrefixTokens =
+                            estimateUserTokens(preparedQuestion) + estimatePrefixTokens(prefix)
+                        val ctxTokens = historyContext?.tokens ?: 0
                         DebugLog.log(
                             "store",
                             "overflow retry session=$sessionId code=${e.code} status=${e.status} " +
-                                "historyRetries=$historyRetries msg=${e.message}",
+                                "historyRetries=$historyRetries ctxTokens=$ctxTokens " +
+                                "localInput=$localInputTokens " +
+                                "serverMessages=${report?.messages} serverCompletion=${report?.completion} " +
+                                "outputCap=$maxOutputCap msg=${e.message}",
                         )
-                        val ctxTokens = historyContext?.tokens ?: 0
+
+                        // 输出预留本身超过降级值且总请求越窗时，先释放 completion 预算（不消耗历史重试）。
+                        var outputReduced = false
+                        if (report != null &&
+                            report.completion > fallbackOutputCap &&
+                            report.messages + report.completion > MODEL_WINDOW_TOKENS &&
+                            maxOutputCap > fallbackOutputCap
+                        ) {
+                            maxOutputCap = fallbackOutputCap
+                            outputReduced = true
+                        }
+
                         if (ctxTokens > 0 && historyRetries < HISTORY_OVERFLOW_RETRIES) {
-                            historyBudget = if (++historyRetries < HISTORY_OVERFLOW_RETRIES) ctxTokens / 2 else 0
+                            val fallbackBudget = if (historyRetries + 1 < HISTORY_OVERFLOW_RETRIES) {
+                                ctxTokens / 2
+                            } else {
+                                0
+                            }
+                            historyBudget = if (report != null && localInputTokens > 0) {
+                                calibratedHistoryBudget(
+                                    reportedMessagesTokens = report.messages,
+                                    localInputTokens = localInputTokens,
+                                    safeInputTokens = contextBudget(maxOutputCap).input,
+                                    fixedQuestionPrefixTokens = fixedQuestionPrefixTokens,
+                                    fallbackHistoryBudget = fallbackBudget,
+                                )
+                            } else {
+                                fallbackBudget
+                            }
+                            historyRetries++
                             historyContext = null
                             continue
                         }
+
+                        if (outputReduced) continue
+
                         if (maxOutputCap > fallbackOutputCap) {
                             maxOutputCap = fallbackOutputCap
                             continue
