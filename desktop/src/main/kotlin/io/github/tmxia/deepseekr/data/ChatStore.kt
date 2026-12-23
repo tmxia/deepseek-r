@@ -48,6 +48,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -115,6 +116,13 @@ internal fun mergeReplyKeepTerminal(
 }
 
 /** 流式期是否到达一次节流落盘：有已生成内容且距上次落盘超过周期才落，空回复不重复写盘。 */
+
+/**
+ * 只有磁盘写入实例仍是当前缓存实例时才能清脏标记。写入期间发生更新或删除时，
+ * 旧快照对应的 dirty 必须保留，由保存循环继续写最新内容或停止重试。
+ */
+internal fun shouldClearPersistedDirty(current: Session?, written: Session?): Boolean =
+    current === written
 
 private const val KEY_DRAFT_TEXTS = "draft-texts"
 private const val KEY_DRAFT_ATTACHMENTS = "draft-attachments"
@@ -210,6 +218,7 @@ class ChatStore(
     // （本例 38 万字符 / 58 条）是后台段主线程连续掉帧与回前台迟滞跳闪的主因。
     private val dirtyIds: MutableSet<String> =
         Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+    private val saveJobs = ConcurrentHashMap<String, Job>()
 
     private val indexEntries = ConcurrentHashMap<String, SessionIndexEntry>()
     private val indexWriteLock = Any()
@@ -389,13 +398,32 @@ class ChatStore(
     private fun writeLockFor(sessionId: String): Any =
         writeLocks.getOrPut(sessionId) { Any() }
 
-    private fun writeSessionSync(session: Session) {
+    private fun writeSessionSync(session: Session): Session? {
         val target = File(chatDir, "${session.id}.json")
-        synchronized(writeLockFor(session.id)) {
-            atomicWriteText(target, json.encodeToString(session))
+        val latest = synchronized(writeLockFor(session.id)) {
+            // 缓存删除与文件删除都走同一把锁；锁内重新读取，避免删除后又被旧快照重建。
+            val current = _sessionCache.value[session.id] ?: return null
+            atomicWriteText(target, json.encodeToString(current))
+            current
         }
-        indexEntries[session.id] = session.toIndexEntry(target.length(), target.lastModified())
+        indexEntries[session.id] = latest.toIndexEntry(target.length(), target.lastModified())
         scheduleIndexSave()
+        return latest
+    }
+
+    private fun deleteSessionFileBlocking(sessionId: String) {
+        val target = File(chatDir, "$sessionId.json")
+        synchronized(writeLockFor(sessionId)) {
+            target.delete()
+        }
+    }
+
+    private fun deleteAllSessionFilesBlocking() {
+        chatDir.listFiles()?.forEach { file ->
+            synchronized(writeLockFor(file.nameWithoutExtension)) {
+                file.delete()
+            }
+        }
     }
 
     private fun scheduleIndexSave() {
@@ -453,15 +481,66 @@ class ChatStore(
 
     private fun persist(sessionId: String) {
         if (!_sessionCache.value.containsKey(sessionId)) return
-        scope.launch(Dispatchers.IO) {
-            try {
-                val latest = _sessionCache.value[sessionId] ?: return@launch
-                writeSessionSync(latest)
-                dirtyIds.remove(sessionId)
-            } catch (_: Throwable) {
+        dirtyIds.add(sessionId)
+        scheduleSave(sessionId)
+    }
 
+    private fun scheduleSave(sessionId: String) {
+        if (!_sessionCache.value.containsKey(sessionId)) return
+        saveJobs.compute(sessionId) { _, existing ->
+            if (existing?.isActive == true) {
+                existing
+            } else {
+                scope.launch(Dispatchers.IO) { saveSessionLoop(sessionId) }
             }
         }
+    }
+
+    private suspend fun saveSessionLoop(sessionId: String) {
+        val currentJob = requireNotNull(currentCoroutineContext()[Job])
+        var writeFailed = false
+        try {
+            while (true) {
+                if (!_sessionCache.value.containsKey(sessionId)) return
+                try {
+                    val written = writeSessionSync(_sessionCache.value[sessionId] ?: return) ?: return
+                    // 写入期间若又有更新，cache 实例会变化且 dirty 仍在；
+                    // 不能把新更新的脏标记提前清掉。
+                    if (shouldClearPersistedDirty(_sessionCache.value[sessionId], written)) {
+                        dirtyIds.remove(sessionId)
+                    }
+                } catch (cancellation: kotlinx.coroutines.CancellationException) {
+                    throw cancellation
+                } catch (_: Throwable) {
+                    writeFailed = true
+                    return
+                }
+                if (dirtyIds.contains(sessionId)) continue
+                return
+            }
+        } finally {
+            // 正常退出时，覆盖“最后一次脏标记检查后、Job 移除前”到达的更新；
+            // 写盘失败或协程取消不自动忙重试，等待下一次变更或退出兜底。
+            if (!writeFailed &&
+                currentJob.isActive &&
+                saveJobs.remove(sessionId, currentJob) &&
+                dirtyIds.contains(sessionId) &&
+                _sessionCache.value.containsKey(sessionId)
+            ) {
+                scheduleSave(sessionId)
+            }
+        }
+    }
+
+    private suspend fun cancelSaveJob(sessionId: String) {
+        saveJobs.remove(sessionId)?.cancelAndJoin()
+    }
+
+    private suspend fun cancelAllSaveJobs() {
+        val jobs = saveJobs.values.toList()
+        saveJobs.clear()
+        jobs.forEach { it.cancel() }
+        jobs.forEach { runCatching { it.join() } }
     }
 
     /**
@@ -481,8 +560,8 @@ class ChatStore(
         dirty.forEach { id ->
             val session = cache[id] ?: return@forEach
             try {
-                writeSessionSync(session)
-                dirtyIds.remove(id)
+                val written = writeSessionSync(session) ?: return@forEach
+                if (shouldClearPersistedDirty(_sessionCache.value[id], written)) dirtyIds.remove(id)
             } catch (_: Throwable) {}
         }
         indexSaveJob?.cancel()
@@ -816,8 +895,9 @@ class ChatStore(
                 settings.setSessionOrder(order.filterNot { it == id })
             }
             streamJobs.remove(id)?.cancel()
+            cancelSaveJob(id)
             withContext(Dispatchers.IO) {
-                File(chatDir, "$id.json").delete()
+                deleteSessionFileBlocking(id)
                 deleteOrphanAttachFiles(orphans)
                 writeIndexBlocking()
             }
@@ -845,8 +925,9 @@ class ChatStore(
                 settings.setSessionOrder(emptyList())
                 streamJobs.values.forEach { it.cancel() }
                 streamJobs.clear()
+                cancelAllSaveJobs()
                 withContext(Dispatchers.IO) {
-                    chatDir.listFiles()?.forEach { it.delete() }
+                    deleteAllSessionFilesBlocking()
                     attachesDir.listFiles()?.forEach { it.delete() }
                     if (legacyCacheAttachesDir.exists()) {
                         legacyCacheAttachesDir.listFiles()?.forEach { it.delete() }
@@ -2100,7 +2181,8 @@ class ChatStore(
                     _drafts.value = emptyMap()
                     _draftAttachments.value = emptyMap()
                 }
-                chatDir.listFiles()?.forEach { it.delete() }
+                cancelAllSaveJobs()
+                deleteAllSessionFilesBlocking()
                 attachesDir.listFiles()?.forEach { f ->
                     if (f.absolutePath !in keepFiles) f.delete()
                 }
