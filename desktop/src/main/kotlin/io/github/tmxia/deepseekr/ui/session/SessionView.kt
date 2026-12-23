@@ -378,19 +378,6 @@ fun SessionView(
             }
         }
 
-        val loadingSessionId by chatStore.loadingSessionId.collectAsState()
-        // 索引先显示、正文尚未解码时，只有超过短阈值仍未就绪才展示转圈，
-        // 避免大会话列表里快速切换时进度指示器一闪一灭。
-        var showSessionLoading by remember(activeId) { mutableStateOf(false) }
-        LaunchedEffect(loadingSessionId, activeId, session == null) {
-            if (loadingSessionId == activeId && session == null) {
-                kotlinx.coroutines.delay(120)
-                showSessionLoading = true
-            } else {
-                showSessionLoading = false
-            }
-        }
-
         val msgs = session?.messages
         // 结构指纹：兄弟映射只含不可变 id，拓扑不变时复用旧 Map/List 实例，使未变历史气泡
         // 拿到稳定的兄弟引用。可见路径 id 序列同样按指纹记忆；消息对象仍从最新 messages 解析，
@@ -457,23 +444,11 @@ fun SessionView(
         }
         
         if (visible.isEmpty()) {
-            if (showSessionLoading && loadingSessionId == activeId) {
-                Box(
-                    Modifier.weight(1f).fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(28.dp),
-                        strokeWidth = 2.dp,
-                    )
-                }
-            } else {
-                Welcome(
-                    Modifier.weight(1f),
-                    coldStart = coldStartWelcome,
-                    identity = if (activeId == null) greetingIdentity else activeId,
-                )
-            }
+            Welcome(
+                Modifier.weight(1f),
+                coldStart = coldStartWelcome,
+                identity = if (activeId == null) greetingIdentity else activeId,
+            )
         } else {
             val scope = rememberCoroutineScope()
             // 历史树节点跳转：按消息 id 在可见链中定位，落在未加载段时先补载再落锚。

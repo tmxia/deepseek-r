@@ -197,11 +197,6 @@ class ChatStore(
     private val _ready = MutableStateFlow(false)
     val ready: StateFlow<Boolean> = _ready
 
-    // 索引先于正文显示后，用户点击尚未解码的会话时的单文件加载状态；
-    // 仅用于加载指示，不改变启动全量预热、ready 门控及全量消费者。
-    private val _loadingSessionId = MutableStateFlow<String?>(null)
-    val loadingSessionId: StateFlow<String?> = _loadingSessionId
-
     private val _sessions = MutableStateFlow<List<SessionSummary>>(emptyList())
     val sessions: StateFlow<List<SessionSummary>> = _sessions
 
@@ -528,12 +523,7 @@ class ChatStore(
         ReadAloud.stop()
         clearEditTarget()
         _activeId.value = id
-        if (_sessionCache.value[id] != null) {
-            if (_loadingSessionId.value == id) _loadingSessionId.value = null
-        } else {
-            _loadingSessionId.value = id
-            ensurePrioritySession(id)
-        }
+        if (_sessionCache.value[id] == null) ensurePrioritySession(id)
         val s = _sessionCache.value[id]
         val detail = s?.let { sess ->
             val parts = sess.messages.map { m ->
@@ -571,10 +561,7 @@ class ChatStore(
      * 后续全量加载/读取保持原有兜底语义。
      */
     private fun ensurePrioritySession(id: String) {
-        if (_sessionCache.value[id] != null) {
-            if (_loadingSessionId.value == id) _loadingSessionId.value = null
-            return
-        }
+        if (_sessionCache.value[id] != null) return
         priorityLoadJobs[id]?.takeIf { it.isActive }?.let { return }
         val job = scope.launch(Dispatchers.IO) {
             try {
@@ -594,7 +581,6 @@ class ChatStore(
                 }
             } finally {
                 priorityLoadJobs.remove(id)
-                if (_loadingSessionId.value == id) _loadingSessionId.value = null
             }
         }
         priorityLoadJobs[id] = job
