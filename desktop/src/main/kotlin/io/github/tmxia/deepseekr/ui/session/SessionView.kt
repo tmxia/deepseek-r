@@ -373,6 +373,19 @@ fun SessionView(
             }
         }
 
+        val loadingSessionId by chatStore.loadingSessionId.collectAsState()
+        if (loadingSessionId == activeId && session == null) {
+            Box(
+                Modifier.fillMaxWidth().height(44.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(22.dp),
+                    strokeWidth = 2.dp,
+                )
+            }
+        }
+
         val msgs = session?.messages
         // 结构指纹：兄弟映射只含不可变 id，拓扑不变时复用旧 Map/List 实例，使未变历史气泡
         // 拿到稳定的兄弟引用。可见路径 id 序列同样按指纹记忆；消息对象仍从最新 messages 解析，

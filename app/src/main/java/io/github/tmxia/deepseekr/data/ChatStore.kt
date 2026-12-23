@@ -197,6 +197,11 @@ class ChatStore(
     private val _ready = MutableStateFlow(false)
     val ready: StateFlow<Boolean> = _ready
 
+    // 索引先于正文显示后，用户点击尚未解码的会话时的单文件加载状态；
+    // 仅用于加载指示，不改变启动全量预热、ready 门控及全量消费者。
+    private val _loadingSessionId = MutableStateFlow<String?>(null)
+    val loadingSessionId: StateFlow<String?> = _loadingSessionId
+
     private val _sessions = MutableStateFlow<List<SessionSummary>>(emptyList())
     val sessions: StateFlow<List<SessionSummary>> = _sessions
 
@@ -281,11 +286,7 @@ class ChatStore(
                 ?.mapNotNull { file ->
                     
                     
-                    try {
-                        json.decodeFromString<Session>(file.readText())
-                    } catch (_: Throwable) {
-                        null
-                    }
+                    decodeSessionFile(file)
                 }
                 ?.associateBy { it.id }
                 ?: emptyMap()
@@ -525,10 +526,59 @@ class ChatStore(
         if (_composerFocused.value != focused) _composerFocused.value = focused
     }
 
+    private val priorityLoadJobs = ConcurrentHashMap<String, Job>()
+
     fun selectSession(id: String) {
         ReadAloud.stop()
         clearEditTarget()
         _activeId.value = id
+        if (_sessionCache.value[id] != null) {
+            if (_loadingSessionId.value == id) _loadingSessionId.value = null
+        } else {
+            _loadingSessionId.value = id
+            ensurePrioritySession(id)
+        }
+    }
+
+    private fun decodeSessionFile(file: File): Session? = try {
+        json.decodeFromString<Session>(file.readText())
+    } catch (_: Throwable) {
+        null
+    }
+
+    /**
+     * 启动全量解码仍在后台进行时，让被点击会话优先读盘并入缓存。
+     * 同一 id 的重复点击共用一个 Job；加载失败或被取消时清除指示，
+     * 后续全量加载/读取保持原有兜底语义。
+     */
+    private fun ensurePrioritySession(id: String) {
+        if (_sessionCache.value[id] != null) {
+            if (_loadingSessionId.value == id) _loadingSessionId.value = null
+            return
+        }
+        priorityLoadJobs[id]?.takeIf { it.isActive }?.let { return }
+        val job = scope.launch(Dispatchers.IO) {
+            try {
+                if (_sessionCache.value[id] != null) return@launch
+                val session = decodeSessionFile(File(chatDir, "$id.json"))
+                    ?.let { recoverInterruptedReplies(it.normalized()) }
+                if (session != null) {
+                    mutex.withLock {
+                        if (_sessionCache.value[id] == null) {
+                            _sessionCache.value = _sessionCache.value + (id to session)
+                            val summaries = _sessions.value
+                            if (summaries.none { it.id == id }) {
+                                _sessions.value = sortSessions(summaries + session.toSummary())
+                            }
+                        }
+                    }
+                }
+            } finally {
+                priorityLoadJobs.remove(id)
+                if (_loadingSessionId.value == id) _loadingSessionId.value = null
+            }
+        }
+        priorityLoadJobs[id] = job
     }
 
     fun setDraft(sessionId: String?, text: String) {
