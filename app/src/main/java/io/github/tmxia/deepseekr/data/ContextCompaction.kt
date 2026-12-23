@@ -305,7 +305,10 @@ suspend fun prepareHistoryContext(
     val latest = if (after < costs.size) (costs.lastOrNull() ?: 0) else 0
     val summaryBudget = if (latest <= budget) budget - latest else budget
     val activeSummary = checkpoint?.summary?.takeIf { summaryTokens(it) <= summaryBudget }
-    val retained = fitRecentRounds(costs, after, budget - summaryTokens(activeSummary))
+    // 摘要因超预算被丢弃时，其覆盖的旧轮不能停留在摘要游标之后而凭空消失：
+    // 回退到最早轮次，让 fitRecentRounds 从后往前保留仍放得下的近期原文。
+    val retainStart = if (activeSummary != null) after else 0
+    val retained = fitRecentRounds(costs, retainStart, budget - summaryTokens(activeSummary))
     val keptHistory = rounds.drop(retained.first).flatMap { listOf(it.first, it.second) }
     return HistoryContextResult(
         history = keptHistory,

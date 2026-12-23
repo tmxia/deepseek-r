@@ -151,6 +151,44 @@ class ContextCompactionTest {
     }
 
     @Test
+    fun oversizedCheckpointSummaryFallsBackToRecentRawRounds() = runBlocking {
+        // 旧轮远超紧凑预算，最后一轮很短；已有 checkpoint 摘要本身又放不下预算。
+        val oldRound = listOf(
+            Message.User(id = "u1", content = "old question " + "x".repeat(2000), createdAt = 1L),
+            Message.Assistant(
+                id = "a1", createdAt = 2L, status = ReplyStatus.DONE,
+                blocks = listOf(ReplyBlock.Text("old answer " + "y".repeat(2000))),
+            ),
+        )
+        val latestRound = listOf(
+            Message.User(id = "u2", content = "latest question", createdAt = 3L),
+            Message.Assistant(
+                id = "a2", createdAt = 4L, status = ReplyStatus.DONE,
+                blocks = listOf(ReplyBlock.Text("Understood.")),
+            ),
+        )
+        var summarizeCalls = 0
+        val res = prepareHistoryContext(
+            history = oldRound + latestRound,
+            checkpoints = listOf(ContextCheckpoint("a2", "word ".repeat(1000))),
+            budget = 128,
+            recentBudget = 128,
+            summarize = {
+                summarizeCalls++
+                error("摘要放不下时不应再调用摘要接口")
+            },
+            saveCheckpoint = {},
+        )
+
+        assertEquals(0, summarizeCalls)
+        assertNull(res.summary)
+        // 超长旧轮整体放不下而被丢弃，最近完整一轮（用户+助手）仍被保留。
+        assertEquals(2, res.history.size)
+        assertEquals("latest question", (res.history.first() as Message.User).content)
+        assertTrue("tokens=${res.tokens} 应在预算内", res.tokens <= 128)
+    }
+
+    @Test
     fun extractsPlainTextAndOfficeDocxAndXlsx() {
         val txtFile = File(tmp.root, "notes.txt").apply { writeText("Hello\nWorld") }
         assertEquals("Hello\nWorld", readPlainTextAttachment(txtFile, "notes.txt", isImage = false))

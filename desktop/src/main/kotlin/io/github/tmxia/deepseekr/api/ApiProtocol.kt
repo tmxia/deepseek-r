@@ -68,15 +68,27 @@ private fun estimateAttachmentTokens(file: FileAttachment): Int {
     else min(131_072, max(512, ceil(file.size / 2.0).toInt()))
 }
 
-fun estimateUserTokens(user: Message.User): Int =
-    16 + estimateTextTokens(user.content) + user.files.sumOf(::estimateAttachmentTokens)
+// 消息不可变（内容字段均为 val），同一实例的估算结果可安全复用；弱引用避免会话删除后滞留。
+// 历史轮在 prepare/build/overflow 重试中会被重复序列化与统计，缓存可显著降低大会话的 CPU 开销。
+private val userTokenCache: MutableMap<Message.User, Int> =
+    java.util.Collections.synchronizedMap(java.util.WeakHashMap())
+private val assistantTokenCache: MutableMap<Message.Assistant, Int> =
+    java.util.Collections.synchronizedMap(java.util.WeakHashMap())
 
-fun estimateAssistantOutputTokens(reply: Message.Assistant): Int {
-    // 与 buildRequestMessages 实际发送的历史助手消息同源：工具结果按字符截断、模板块跳过；
-    // 历史思考块不随普通对话发送（thinking 仅在续写前缀里携带，由 estimatePrefixTokens 统计）。
-    // 旧实现只按网页链接数 ×8192 估算，既漏算搜索/命令/文件等工具正文，也与 1500 字符截断不符。
-    val sentJson = toAssistantMessageParam(reply, trimLongToolResults = true).toString()
-    return estimateTextTokens(sentJson) + 32
+fun estimateUserTokens(user: Message.User): Int = synchronized(userTokenCache) {
+    userTokenCache.getOrPut(user) {
+        16 + estimateTextTokens(user.content) + user.files.sumOf(::estimateAttachmentTokens)
+    }
+}
+
+fun estimateAssistantOutputTokens(reply: Message.Assistant): Int = synchronized(assistantTokenCache) {
+    assistantTokenCache.getOrPut(reply) {
+        // 与 buildRequestMessages 实际发送的历史助手消息同源：工具结果按字符截断、模板块跳过；
+        // 历史思考块不随普通对话发送（thinking 仅在续写前缀里携带，由 estimatePrefixTokens 统计）。
+        // 旧实现只按网页链接数 ×8192 估算，既漏算搜索/命令/文件等工具正文，也与 1500 字符截断不符。
+        val sentJson = toAssistantMessageParam(reply, trimLongToolResults = true).toString()
+        estimateTextTokens(sentJson) + 32
+    }
 }
 
 fun estimatePrefixTokens(prefix: Message.Assistant?): Int {
