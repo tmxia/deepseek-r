@@ -138,6 +138,9 @@ internal fun NativeEditField(
             layout
         },
         modifier = modifier,
+        // 离开组合（切语音态等）时清掉外部持有的引用，避免后续对已销毁的 EditText
+        // 请求焦点/隐藏输入法。
+        onRelease = { onViewReady(null) },
         update = { layout ->
             val edit = layout.getChildAt(0) as? EditText ?: return@AndroidView
             externalText.value = text
