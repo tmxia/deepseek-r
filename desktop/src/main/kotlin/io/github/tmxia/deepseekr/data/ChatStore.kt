@@ -1558,6 +1558,11 @@ class ChatStore(
         val flushMutex = Mutex()
         var lastFlush = 0L
         var lastPersist = 0L
+        // 首字分解：从"拿到响应头"到第一个思考字 / 第一个正文字 / 工具块，
+        // 用来区分服务端沉默（排队/检索）、思考慢、正文慢，避免凭感觉优化。
+        var firstThinkAt = 0L
+        var firstTextAt = 0L
+        var toolBlocks = 0
         try {
             // 发送开始：任何在跑的空闲期压缩立刻让路，避免和发送路径抢同一批材料。
             compactJobs.remove(sessionId)?.cancel()
@@ -1798,6 +1803,16 @@ class ChatStore(
                             }
                             if (type == "content_block_start") receivedContent = true
                             reply = applyEvent(reply, type, payload, blockIndexes)
+                            val relMs = (System.nanoTime() - connectOkAt) / 1_000_000
+                            if (type == "content_block_start") {
+                                val blockType = payload.optJSONObject("content_block")?.optString("type").orEmpty()
+                                if (blockType == "server_tool_use" || blockType.endsWith("_tool_result")) toolBlocks++
+                            } else if (type == "content_block_delta") {
+                                when (payload.optJSONObject("delta")?.optString("type")) {
+                                    "thinking_delta" -> if (firstThinkAt == 0L) firstThinkAt = relMs
+                                    "text_delta" -> if (firstTextAt == 0L) firstTextAt = relMs
+                                }
+                            }
                             // 标题生成
                             if (type == "message_delta") {
                                 val delta = payload.optJSONObject("delta")
@@ -2024,7 +2039,13 @@ class ChatStore(
                 // 终态在同一把锁内落定，保证排在最后一次 flush 之后，杜绝在途旧帧回写覆盖。
                 flushMutex.withLock { updateReplySync(sessionId, reply) }
             }
-            DebugLog.log("store", "streamReply end session=$sessionId status=${reply.status} blocks=${reply.blocks.size}")
+            val firstThinkMs = if (firstThinkAt > 0) firstThinkAt.toString() + "ms" else "-"
+            val firstTextMs = if (firstTextAt > 0) firstTextAt.toString() + "ms" else "-"
+            DebugLog.log(
+                "store",
+                "streamReply end session=$sessionId status=${reply.status} blocks=${reply.blocks.size} " +
+                    "firstThink=$firstThinkMs firstText=$firstTextMs tools=$toolBlocks",
+            )
             _streaming.value = _streaming.value - sessionId
             streamJobs.remove(sessionId)
             persist(sessionId)
