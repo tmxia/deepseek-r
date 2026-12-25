@@ -217,6 +217,45 @@ class ContextCompactionTest {
     }
 
     @Test
+    fun giantSingleRoundIsSummarizedInOneBatchWithHeadTailExcerpt() = runBlocking {
+        // 一整段粘贴的超长内容（几十万字）不能按 96k token 切批反复归纳：
+        // 每批都要把上一份摘要整体重写，轮越大越慢，用户侧就是"点发送后卡二十秒"。
+        // 单轮材料超过上限时取首尾摘录，一次收口。
+        val history = mutableListOf<Message>()
+        history.add(Message.User(id = "u0", content = "giant " + "z".repeat(200_000), createdAt = 1L))
+        history.add(
+            Message.Assistant(
+                id = "a0",
+                createdAt = 2L,
+                status = ReplyStatus.DONE,
+                blocks = listOf(ReplyBlock.Text("尾段标记END" + "y".repeat(1_000))),
+            )
+        )
+        history.addAll(rounds(6))
+        val excerpts = mutableListOf<String>()
+        val checkpoints = mutableListOf<ContextCheckpoint>()
+        prepareHistoryContext(
+            history = history,
+            checkpoints = emptyList(),
+            budget = 20_000,
+            recentBudget = 3_000,
+            summarize = { req ->
+                excerpts.add(req.excerpts.joinToString("\n"))
+                validSummary("超长单轮")
+            },
+            saveCheckpoint = { cp -> checkpoints.add(cp) },
+        )
+        assertEquals("超长单轮只应归纳一次", 1, excerpts.size)
+        val first = excerpts.first()
+        assertTrue("摘录需标注中间省略", first.contains("中间省略"))
+        assertTrue("保留开头", first.startsWith("用户"))
+        assertTrue("保留结尾", first.contains("尾段标记END"))
+        assertTrue("摘录长度受上限约束", first.length < 100_000)
+        assertEquals("整轮被一次消费，不残留半轮偏移", 1, checkpoints.size)
+        assertNull(checkpoints.first().offset)
+    }
+
+    @Test
     fun compactionAbortKeepsCursorAndSavesNothing() = runBlocking {
         // 达到单次发送的摘要次数上限只是"本轮到此为止"，不是"这批归纳失败"：
         // 游标不能推进，否则材料会被静默丢掉。
