@@ -82,6 +82,12 @@ private val SUMMARY_SYSTEM_PROMPT = listOf(
 
 data class ContextBudget(val input: Int, val recent: Int)
 
+/**
+ * 本轮不再继续归纳旧轮次（例如已达单次发送的摘要次数上限）。
+ * 与"这批材料归纳失败"不同：它不推进游标，下次仍从同一位置继续。
+ */
+class CompactionAbort : Exception("summary aborted")
+
 data class SummaryRequestInput(
     val previous: String? = null,
     val excerpts: List<String>,
@@ -344,24 +350,39 @@ suspend fun prepareHistoryContext(
         while (cursor.index < end && batchBudget >= 128) {
             val (excerpts, next) = readRoundBatch(rounds, cursor, end, batchBudget)
             if (excerpts.isEmpty()) break
+            var summary: String? = null
+            var overflow = false
             try {
-                val summary = summarize(SummaryRequestInput(previous = checkpoint?.summary, excerpts = excerpts))
-                    ?: break
-                cursor = next
-                val cpIdx = if (cursor.offset > 0) cursor.index else cursor.index - 1
-                checkpoint = ContextCheckpoint(
-                    replyId = rounds[cpIdx].second.id,
-                    summary = summary,
-                    offset = cursor.offset.takeIf { it > 0 },
-                )
-                saveCheckpoint(checkpoint)
-                batchBudget = batchBudgetInit
+                summary = summarize(SummaryRequestInput(previous = checkpoint?.summary, excerpts = excerpts))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiError) {
-                if (!isContextOverflow(e)) break
-                batchBudget /= 2
+                overflow = isContextOverflow(e) && batchBudget > 1024
+            } catch (_: CompactionAbort) {
+                // 本轮到此为止，材料留给下次（游标不动）。
+                break
             } catch (_: Exception) {
+                // 网络/超时等：按"这批归纳失败"处理，见下。
+            }
+            if (overflow) {
+                batchBudget /= 2
+                continue
+            }
+            // 归纳成功与失败都要推进游标：
+            // 失败时若原地 break，下次发送会拿同一批材料再跑一次同样长的失败摘要，
+            // 用户侧表现为"点发送后一直卡住、每次都卡"。推进后这批轮次改按近期原文
+            // 参与请求（放得下就带原文，放不下按预算裁掉），下一轮从更靠后的位置继续。
+            cursor = next
+            val cpIdx = if (cursor.offset > 0) cursor.index else cursor.index - 1
+            checkpoint = ContextCheckpoint(
+                replyId = rounds[cpIdx].second.id,
+                summary = summary ?: checkpoint?.summary,
+                offset = cursor.offset.takeIf { it > 0 },
+            )
+            saveCheckpoint(checkpoint)
+            batchBudget = batchBudgetInit
+            if (summary == null) {
+                DebugLog.log("store", "summary skipped cursor=${cursor.index} offset=${cursor.offset}")
                 break
             }
         }

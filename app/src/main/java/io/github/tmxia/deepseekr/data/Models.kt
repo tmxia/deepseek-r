@@ -150,7 +150,8 @@ sealed class Message {
 @Serializable
 data class ContextCheckpoint(
     val replyId: String,
-    val summary: String,
+    // 可为空：某些材料无法归纳（被拒/校验不过/超时）时只记录游标位置，不虚构摘要。
+    val summary: String? = null,
     val offset: Int? = null,
 )
 

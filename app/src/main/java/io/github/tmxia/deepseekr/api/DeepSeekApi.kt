@@ -131,6 +131,9 @@ private fun netListener(): EventListener = object : EventListener() {
 
     private fun ms(since: Long): Long = (System.nanoTime() - since) / 1_000_000
 
+    /** 距 call start 的绝对耗时，避免把"现在距某时刻"当成绝对时间点相减。 */
+    private fun rel(at: Long): Long = (at - t0) / 1_000_000
+
     override fun callStart(call: Call) {
         DebugLog.log("net", "call start")
     }
@@ -169,7 +172,7 @@ private fun netListener(): EventListener = object : EventListener() {
 
     override fun responseHeadersStart(call: Call) {
         headAt = System.nanoTime()
-        val head = if (acquiredAt > 0) ms(headAt) - ms(acquiredAt) else -1L
+        val head = if (acquiredAt > 0) (headAt - acquiredAt) / 1_000_000 else -1L
         DebugLog.log("net", "response-head head=${head}ms")
     }
 
@@ -191,13 +194,13 @@ private fun netListener(): EventListener = object : EventListener() {
     }
 
     override fun callEnd(call: Call) {
-        val acquire = if (acquiredAt > 0) ms(acquiredAt) else -1L
-        val head = if (headAt > 0 && acquiredAt > 0) ms(headAt) - ms(acquiredAt) else -1L
+        val acquire = if (acquiredAt > 0) rel(acquiredAt) else -1L
+        val head = if (headAt > 0 && acquiredAt > 0) (headAt - acquiredAt) / 1_000_000 else -1L
         DebugLog.log("net", "call end reuse=${!connected} acquire=${acquire}ms head=${head}ms total=${ms(t0)}ms")
     }
 
     override fun callFailed(call: Call, ioe: IOException) {
-        val acquire = if (acquiredAt > 0) ms(acquiredAt) else -1L
+        val acquire = if (acquiredAt > 0) rel(acquiredAt) else -1L
         DebugLog.log("net", "call fail reuse=${!connected} acquire=${acquire}ms total=${ms(t0)}ms err=${ioe.message}")
     }
 }

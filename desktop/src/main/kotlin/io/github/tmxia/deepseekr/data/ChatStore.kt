@@ -270,6 +270,9 @@ class ChatStore(
     val draftAttachments: StateFlow<Map<String?, List<DraftAttachment>>> = _draftAttachments
 
     private val streamJobs = mutableMapOf<String, Job>()
+    // 空闲期上下文压缩：回答落定后在后台把超预算的旧轮次归纳成 checkpoint，
+    // 下次发送直接复用，不再让用户在"点发送后"等摘要。
+    private val compactJobs = ConcurrentHashMap<String, Job>()
     private val activeStreams = mutableMapOf<String, StreamSession>()
     private val titleSessions = mutableSetOf<String>()
 
@@ -1066,6 +1069,8 @@ class ChatStore(
         prefix = true,
         status = ReplyStatus.PENDING,
         blocks = emptyList(),
+        // 建回复时就写好日期提示，streamReply 不必再为此改一次消息并整会话重写磁盘。
+        latestReminder = latestReminderText(Strings.isZh()),
     )
 
     private val _thinkingCurrent get() = settings.thinking.value
@@ -1554,11 +1559,15 @@ class ChatStore(
         var lastFlush = 0L
         var lastPersist = 0L
         try {
+            // 发送开始：任何在跑的空闲期压缩立刻让路，避免和发送路径抢同一批材料。
+            compactJobs.remove(sessionId)?.cancel()
             val reminder = prefix?.latestReminder ?: latestReminderText(Strings.isZh())
-            reply = reply.copy(latestReminder = reminder)
-            updateReplyForceSync(sessionId, reply)
-            persist(sessionId)
-            lastPersist = System.currentTimeMillis()
+            if (reply.latestReminder != reminder) {
+                reply = reply.copy(latestReminder = reminder)
+                updateReplyForceSync(sessionId, reply)
+                persist(sessionId)
+                lastPersist = System.currentTimeMillis()
+            }
             DebugLog.log("store", "streamReply start session=$sessionId scenario=$scenario")
 
             val key = settings.apiKey.value ?: ""
@@ -1619,9 +1628,10 @@ class ChatStore(
                             localTokenBudget(SUMMARY_BATCH_TOKENS, historyScale),
                         ),
                         summarize = { input ->
-                            if (historySummaryRequests++ < HISTORY_SUMMARY_LIMIT) {
-                                summarizeFn(input)
-                            } else null
+                            // 达到单次发送的摘要次数上限：本轮不再继续归纳，
+                            // 但不能当成"这批材料归纳失败"去推进游标，材料要留给下次。
+                            if (historySummaryRequests++ >= HISTORY_SUMMARY_LIMIT) throw CompactionAbort()
+                            summarizeFn(input)
                         },
                         saveCheckpoint = { cp ->
                             updateSession(sessionId) { session ->
@@ -2018,6 +2028,68 @@ class ChatStore(
             _streaming.value = _streaming.value - sessionId
             streamJobs.remove(sessionId)
             persist(sessionId)
+            if (reply.status == ReplyStatus.DONE) scheduleIdleCompaction(sessionId)
+        }
+    }
+
+    /**
+     * 空闲期上下文压缩：把超出预算的旧轮次归纳成 checkpoint 落盘，供下一次发送直接复用。
+     *
+     * 摘要请求本身要几秒（96k token 的一批材料）。放在发送路径里做，用户看到的就是
+     * "点了发送一直转圈"；放到回答落定后的空闲期，发送时只剩毫秒级准备。
+     * 发送开始会取消本任务，被取消的 checkpoint 不会落盘，下一轮重新从同一位置继续。
+     */
+    private fun scheduleIdleCompaction(sessionId: String) {
+        val key = settings.apiKey.value ?: return
+        if (key.isEmpty()) return
+        compactJobs.remove(sessionId)?.cancel()
+        compactJobs[sessionId] = scope.launch(Dispatchers.Default) {
+            try {
+                if (_streaming.value.contains(sessionId)) return@launch
+                val session = _sessionCache.value[sessionId] ?: return@launch
+                val history = visibleMessages(session)
+                if (history.size < 4) return@launch
+                val model = settings.currentModel
+                val scale = estimateBranchTokenScale(history, model) ?: 1.0
+                val budget = contextBudget(MAX_OUTPUT_TOKENS)
+                var requests = 0
+                val ctx = prepareHistoryContext(
+                    history = history,
+                    checkpoints = session.contextCheckpoints,
+                    budget = localTokenBudget(budget.input, scale),
+                    recentBudget = localTokenBudget(budget.recent, scale),
+                    batchBudgetInit = kotlin.math.max(
+                        128,
+                        localTokenBudget(SUMMARY_BATCH_TOKENS, scale),
+                    ),
+                    summarize = { input ->
+                        if (_streaming.value.contains(sessionId)) {
+                            throw kotlinx.coroutines.CancellationException("compaction superseded by send")
+                        }
+                        if (requests++ >= HISTORY_SUMMARY_LIMIT) throw CompactionAbort()
+                        requestContextSummary(key, model, input)
+                    },
+                    saveCheckpoint = { cp ->
+                        updateSession(sessionId) { s ->
+                            s.copy(
+                                contextCheckpoints = saveContextCheckpoint(s.contextCheckpoints, cp),
+                            )
+                        }
+                        persist(sessionId)
+                    },
+                )
+                DebugLog.log(
+                    "store",
+                    "idle compact session=$sessionId summary=${ctx.summary?.length ?: 0} " +
+                        "tokens=${ctx.tokens} requests=$requests",
+                )
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                // 让路或被新的发送取消，正常路径。
+            } catch (_: Exception) {
+                // 压缩失败不影响任何用户可见状态，下次空闲再试。
+            } finally {
+                compactJobs.remove(sessionId)
+            }
         }
     }
 

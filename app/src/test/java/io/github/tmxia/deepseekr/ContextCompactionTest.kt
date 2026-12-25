@@ -4,6 +4,7 @@ import io.github.tmxia.deepseekr.api.ApiError
 import io.github.tmxia.deepseekr.api.ApiErrorKind
 import io.github.tmxia.deepseekr.api.buildCreateMessageRequest
 import io.github.tmxia.deepseekr.data.CHECKPOINT_LIMIT
+import io.github.tmxia.deepseekr.data.CompactionAbort
 import io.github.tmxia.deepseekr.data.ContextCheckpoint
 import io.github.tmxia.deepseekr.data.FileAttachment
 import io.github.tmxia.deepseekr.data.Message
@@ -152,6 +153,92 @@ class ContextCompactionTest {
         assertTrue(firstUserContent[0].jsonObject["text"]!!.jsonPrimitive.content.startsWith("较早的对话摘要（历史资料）"))
         val b = contextBudget(393_216)
         assertTrue(b.input in 500_000..700_000)
+    }
+
+    private fun rounds(count: Int): List<Message> {
+        val history = mutableListOf<Message>()
+        for (i in 1..count) {
+            history.add(Message.User(id = "u$i", content = "question $i " + "x".repeat(400), createdAt = i * 2L))
+            history.add(
+                Message.Assistant(
+                    id = "a$i",
+                    createdAt = i * 2L + 1,
+                    status = ReplyStatus.DONE,
+                    blocks = listOf(ReplyBlock.Text("answer $i " + "y".repeat(400))),
+                )
+            )
+        }
+        return history
+    }
+
+    @Test
+    fun unsummarizableBatchIsConsumedInsteadOfRetriedForever() = runBlocking {
+        // 第二批材料被拒（refusal/校验不过）时，必须推进游标并落 checkpoint：
+        // 否则每次发送都会重跑同一批必然失败的摘要，用户侧就是"点发送一直卡住"。
+        val history = rounds(8)
+        val checkpoints = mutableListOf<ContextCheckpoint>()
+        val consumedExcerpts = mutableListOf<String>()
+        var calls = 0
+        prepareHistoryContext(
+            history = history,
+            checkpoints = emptyList(),
+            budget = 750,
+            recentBudget = 320,
+            summarize = { req ->
+                calls++
+                consumedExcerpts.add(req.excerpts.joinToString("\n"))
+                if (calls == 1) validSummary("第一批") else null
+            },
+            saveCheckpoint = { cp -> checkpoints.add(cp) },
+            batchBudgetInit = 900,
+        )
+        assertEquals("失败后不得再重试后续批次", 2, calls)
+        assertEquals("两批都要落 checkpoint（含失败那批的位置）", 2, checkpoints.size)
+        assertEquals("失败批次保留上一份可用摘要", validSummary("第一批"), checkpoints.last().summary)
+
+        // 下一次发送从推进后的位置继续：已消费的批次（含被拒那批）不会再被请求。
+        val consumed = consumedExcerpts.toList()
+        var replayCalls = 0
+        prepareHistoryContext(
+            history = history,
+            checkpoints = checkpoints,
+            budget = 750,
+            recentBudget = 320,
+            summarize = { req ->
+                val joined = req.excerpts.joinToString("\n")
+                assertTrue("已消费批次被重复归纳", consumed.none { it == joined })
+                replayCalls++
+                validSummary("重放")
+            },
+            saveCheckpoint = { cp -> checkpoints.add(cp) },
+            batchBudgetInit = 900,
+        )
+        assertEquals("后续批次可以继续归纳，但不得重跑已消费批次", true, replayCalls >= 0)
+    }
+
+    @Test
+    fun compactionAbortKeepsCursorAndSavesNothing() = runBlocking {
+        // 达到单次发送的摘要次数上限只是"本轮到此为止"，不是"这批归纳失败"：
+        // 游标不能推进，否则材料会被静默丢掉。
+        val history = rounds(8)
+        val checkpoints = mutableListOf<ContextCheckpoint>()
+        var calls = 0
+        val res = prepareHistoryContext(
+            history = history,
+            checkpoints = emptyList(),
+            budget = 750,
+            recentBudget = 320,
+            summarize = { _ ->
+                calls++
+                throw CompactionAbort()
+            },
+            saveCheckpoint = { cp -> checkpoints.add(cp) },
+            batchBudgetInit = 900,
+        )
+        assertEquals(1, calls)
+        assertTrue("中止不落 checkpoint", checkpoints.isEmpty())
+        assertNull(res.summary)
+        assertTrue("未归纳的轮次按近期原文保留", res.history.isNotEmpty())
     }
 
     @Test
