@@ -102,11 +102,33 @@ fun ChatInput(
     }
     var focused by remember { mutableStateOf(false) }
     var focusAt by remember { mutableStateOf(0L) }
-    // 桌面无原生 EditText/InputMethodManager；焦点由 BasicTextField + FocusRequester 管，
-    // requestFocus 取焦、freeFocus 清焦；requester 未 attach 时抛异常由调用点 runCatching 兜底。
+    // 常规草稿的焦点由 BasicTextField + FocusRequester 管（requestFocus 取焦、freeFocus 清焦）；
+    // 超长草稿切到 AWT 编辑器后，焦点必须直接落在真实编辑控件上，FocusRequester 够不到它。
     val composerFocus = remember { FocusRequester() }
-    fun composerRequestFocus() { composerFocus.requestFocus() }
-    fun composerClearFocus() { composerFocus.freeFocus() }
+    val awtEditor = remember { mutableStateOf<java.awt.Component?>(null) }
+    fun composerRequestFocus() {
+        val awt = awtEditor.value
+        if (awt != null) {
+            awt.requestFocusInWindow()
+            return
+        }
+        composerFocus.requestFocus()
+    }
+    fun composerClearFocus() {
+        val awt = awtEditor.value
+        if (awt != null) {
+            // AWT 编辑器持有焦点时，Compose 的 freeFocus 既够不到它、requester 也尚未 attach，
+            // 直接把窗口焦点交还即可。
+            if (awt.isFocusOwner) {
+                runCatching {
+                    java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager()
+                        .clearGlobalFocusOwner()
+                }
+            }
+            return
+        }
+        composerFocus.freeFocus()
+    }
     val holdScope = androidx.compose.runtime.rememberCoroutineScope()
     
     
@@ -450,6 +472,9 @@ fun ChatInput(
                 hintColor = c.labelCaption,
                 fontFamily = DsTheme.fontFamily,
                 focusRequester = composerFocus,
+                // 超长草稿的 AWT 内核需要卡片底色（SwingPanel 压在 Compose 之上、透不出卡片）。
+                background = c.inputMajor,
+                onEditorReady = { awtEditor.value = it },
                 maxLines = if (editing) EDIT_FIELD_MAX_LINES else 7,
                 onFocusChanged = { hasFocus ->
                     focused = hasFocus
