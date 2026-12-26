@@ -197,6 +197,10 @@ fun SessionView(
     // 回底或补差贴底，否则回底滚动与锚点回滚争抢，视口被拽到底部。按会话重建，避免
     // 控制器闭包跨会话捕获旧状态引用。
     var restoreInFlight by remember(session?.id) { mutableStateOf(false) }
+    // 主动轮程序化定位（scrollToItem）也会让位置下移。编辑重提会把列表裁短一大截，
+    // 这次下移幅度最大，若不抑制，粘性跟随会立刻判成“用户上滑接管”（Held），
+    // 于是思考期不再跟随、出正文也不再锚到答案首句——表现为没回到生成结果顶部。
+    var anchorScrollInFlight by remember(session?.id) { mutableStateOf(false) }
     val foldController = remember(session?.id) {
         FoldAnchorController(
             save = { k, a -> bubbleAnchors[k] = a },
@@ -762,10 +766,13 @@ fun SessionView(
                 snapshotFlow { listState.firstVisibleItemIndex * 100000 + listState.firstVisibleItemScrollOffset }
                     .collect { pos ->
                         // 贴底恢复 Follow；上滑进入 Held 接管；其余保持当前状态。
-                        viewportMode = when {
-                            nearBottom -> ViewportMode.Follow
-                            pos < lastPos -> ViewportMode.Held
-                            else -> viewportMode
+                        // 自己发起的定位滚动不算用户上滑：位置记账照旧，模式切换跳过。
+                        if (!anchorScrollInFlight) {
+                            viewportMode = when {
+                                nearBottom -> ViewportMode.Follow
+                                pos < lastPos -> ViewportMode.Held
+                                else -> viewportMode
+                            }
                         }
                         lastPos = pos
                         // 同步视口中心所在消息：历史树打开时高亮实际浏览节点，而非固定末条。
@@ -775,7 +782,9 @@ fun SessionView(
             LaunchedEffect(session?.id) {
                 var lastSize = -1
                 var lastGrowth = -1
-                var wasAnswerLocked = false
+                // 每轮回复只在“首次出正文”时锚一次，按回复 id 记账：上一轮遗留的锁定态
+                // 不能吞掉本轮（尤其编辑重提后的新一轮）的答案顶部锚定。
+                var anchoredAnswerId: String? = null
                 snapshotFlow {
                     // 以窗口内的条数为准：列表只挂载 shown，和 visible 全量对不上。
                     val msgs = curShown
@@ -809,12 +818,14 @@ fun SessionView(
                     val isOutgoingTurn = lastMsg != null && lastMsg.id == outgoingReplyId
                     // 主动轮次一旦开始输出正文答案（非空 Text 块），锁定视口：不再跟随答案
                     // 增长置底，交由用户手动下滑查看后续结果。
-                    val answerLocked = isOutgoingTurn &&
-                        lastMsg.blocks.any { it is ReplyBlock.Text && it.text.isNotEmpty() }
+                    val answerMsg = lastMsg
+                    val answerLocked = isOutgoingTurn && answerMsg != null &&
+                        answerMsg.blocks.any { it is ReplyBlock.Text && it.text.isNotEmpty() }
                     // 出正文沿：思考阶段视口锚在思考区附近，正文刚露头时先把本轮回复上移到
                     // 可读区上部，让答案首句避开底部输入框浮层；只定位一次，随后进入锁定，
                     // 不再跟随后续增长置底。用户已上滑接管（Held）时不强行拉回。
-                    if (answerLocked && !wasAnswerLocked && viewportMode == ViewportMode.Follow) {
+                    if (answerLocked && answerMsg != null && anchoredAnswerId != answerMsg.id &&
+                        viewportMode == ViewportMode.Follow) {
                         val anchorTopExtra = if (windowStart > 0) 1 else 0
                         val lastUserIdx = curVisible.indexOfLast { it is Message.User }
                         val replyShownIdx = lastUserIdx + 1 - windowStart
@@ -824,7 +835,7 @@ fun SessionView(
                             listState.scrollToItem(replyShownIdx + anchorTopExtra, headAnchorPx)
                         }
                     }
-                    wasAnswerLocked = answerLocked
+                    if (answerLocked && answerMsg != null) anchoredAnswerId = answerMsg.id
                     if (viewportMode == ViewportMode.Follow && !answerLocked && size > 0 &&
                         !versionSwitchLock && !restoreInFlight) {
                         val info = listState.layoutInfo
@@ -899,16 +910,27 @@ fun SessionView(
                         else -> -1
                     }
                     if (targetIdx >= 0) {
-                        // 中部裁剪重排后目标条目下标 / 测量可能尚未就绪，先等两帧布局落定再定位，
-                        // 否则 scrollToItem 落在旧下标上，视口停在被裁掉的旧内容处。
-                        withFrameNanos { }
-                        withFrameNanos { }
-                        // 初始把思考条目放到视口中下部：顶部留出约三分之一高度给上方提问气泡；
-                        // 后续思考增长由粘性跟随把思考窗底部带到可视区底部。
-                        val viewportH = listState.layoutInfo.viewportSize.height
-                        val initialOffset = if (viewportH > 0) (viewportH * 0.32f).toInt() else 0
-                        listState.scrollToItem(targetIdx + topExtra, initialOffset)
+                        anchorScrollInFlight = true
+                        try {
+                            // 中部裁剪重排后目标条目下标 / 测量可能尚未就绪，先等两帧布局落定再定位，
+                            // 否则 scrollToItem 落在旧下标上，视口停在被裁掉的旧内容处。
+                            withFrameNanos { }
+                            withFrameNanos { }
+                            // 初始把思考条目放到视口中下部：顶部留出约三分之一高度给上方提问气泡；
+                            // 后续思考增长由粘性跟随把思考窗底部带到可视区底部。
+                            val viewportH = listState.layoutInfo.viewportSize.height
+                            val initialOffset = if (viewportH > 0) (viewportH * 0.32f).toInt() else 0
+                            listState.scrollToItem(targetIdx + topExtra, initialOffset)
+                            // 再等两帧让这次定位产生的位置变化先被跟随协程消费掉，再放开抑制。
+                            withFrameNanos { }
+                            withFrameNanos { }
+                        } finally {
+                            anchorScrollInFlight = false
+                        }
                     }
+                    // 定位落定后重新确认跟随：编辑重提裁短列表后若停在 Held，思考增长不再贴底、
+                    // 出正文也不再锚答案首句，就会表现为“没回到生成结果顶部”。
+                    viewportMode = ViewportMode.Follow
                     // 定位完成后解除首帧透明遮罩，否则列表保持 alpha=0 整屏空白。
                     bottomPositioned = true
                 } else {
