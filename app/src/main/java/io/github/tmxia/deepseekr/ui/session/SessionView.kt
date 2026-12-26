@@ -854,21 +854,35 @@ fun SessionView(
             }
             // 末条消息 id 变化（发送 / 重生成 / 进入会话产生新末条）时重新定位。
             // 同一条回复流式增长时 id 不变，不重复触发，由上面的粘性增长跟随接管。
+            // 新一轮主动发起（发送 / 重生成 / 编辑重发）一定会重新定位：提交瞬间清掉上一次
+            // 版本切换留下的抑制/锁定标记，避免它们把本轮定位吞掉或冻住粘性跟随。
+            LaunchedEffect(outgoingReplyId) {
+                if (outgoingReplyId == null) return@LaunchedEffect
+                versionSwitchPending = false
+                versionSwitchLock = false
+            }
             LaunchedEffect(visible.lastOrNull()?.id) {
+                val last = visible.lastOrNull()
+                // 末条即最近一次主动发起产生、且仍在生成中的回复，才判定为发送 / 重生成 / 编辑重发；
+                // 进入 / 切换历史会话时末条是历史回复（已 DONE），id 即使相同也不走这一支。
+                val isOutgoing = last != null && last.id == outgoingReplyId &&
+                    last is Message.Assistant &&
+                    (last.status == ReplyStatus.STREAMING || last.status == ReplyStatus.PENDING)
                 // 用户主动切换回复版本：锚点已在切换前存入还原协程，这里跳过回底，
                 // 视口保持在切换处，由还原协程把列表落回切换前位置。
+                // 但主动发起的定位优先：切换中间轮的版本不改变末条 id，抑制标记会一直悬着，
+                // 若在此无条件 return，就会把随后的编辑重提 / 发送整段吞掉——视口停在旧位置
+                // 或被粘性跟随拽到错处，历史树高亮也随之落到错误节点。
                 if (versionSwitchPending) {
                     versionSwitchPending = false
-                    bottomPositioned = true
-                    return@LaunchedEffect
+                    if (!isOutgoing) {
+                        bottomPositioned = true
+                        return@LaunchedEffect
+                    }
                 }
                 val msgs = curShown
                 // 顶部有「加载更早」行时，消息整体下移一位，下标要加回这一位。
                 val topExtra = if (windowStart > 0) 1 else 0
-                // 末条即最近一次主动发起产生的回复，才判定为发送 / 重生成 / 编辑重发；
-                // 进入 / 切换历史会话时末条是历史回复，id 不匹配，走回底分支。
-                val isOutgoing = visible.lastOrNull()?.id != null &&
-                    visible.lastOrNull()?.id == outgoingReplyId
                 if (isOutgoing && msgs.isNotEmpty()) {
                     // 主动发送 / 重生成：进入 Follow，思考窗随内容增长上滚、最新思考停在
                     // 可视区底部附近；一旦本轮开始输出正文答案，跟随协程先把正文开头带入可读
@@ -1162,7 +1176,12 @@ fun SessionView(
             ) {
                 HistoryTreePanel(
                     session = session,
-                    currentId = viewedMessageId ?: session?.let { visibleMessages(it).lastOrNull()?.id },
+                    // 编辑重提会物理移除被编辑轮及其后的旧消息：视口高亮仍停在被删 id 上时，
+                    // 历史树会找不到节点（高亮丢失 / 落到错处）。此处按消息是否仍存在校验，
+                    // 失效则回退到当前可见链末条。
+                    currentId = viewedMessageId
+                        ?.takeIf { id -> session?.messages?.any { it.id == id } == true }
+                        ?: session?.let { visibleMessages(it).lastOrNull()?.id },
                     onSelect = { id -> treeOpen = false; jumpToMessageRef?.invoke(id) },
                 )
             }
